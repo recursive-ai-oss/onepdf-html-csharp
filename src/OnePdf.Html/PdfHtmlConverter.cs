@@ -171,26 +171,66 @@ public sealed class PdfHtmlConverter : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, PageCount);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var assets = new AssetStore(sink, Options, pageIndex);
-        PdfHtmlPageAnalysis? analysis = null;
+        return RenderPrepared(Prepare(pageIndex, sink, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>One page between its analysis and its serialisation: what an emitter that joins pages keeps until its neighbour is known.</summary>
+    private sealed class Prepared
+    {
+        internal int PageIndex;
+        internal AssetStore Assets = null!;
+        internal PdfHtmlPageAnalysis? Analysis;
+        internal EmitContext? Context;
+        internal HtmlBuilder? Builder;
+        internal object? Model;
+        internal Exception? Error;
+    }
+
+    private Prepared Prepare(int pageIndex, IPdfHtmlSink sink, CancellationToken cancellationToken)
+    {
+        var p = new Prepared { PageIndex = pageIndex, Assets = new AssetStore(sink, Options, pageIndex) };
         try
         {
-            analysis = PageAnalyzer.Analyze(_context, pageIndex, cancellationToken);
-            var builder = new HtmlBuilder(Options);
-            var ctx = new EmitContext(_context, analysis, sink, builder, assets, cancellationToken);
-            RecursiveAI.OneHtml.Mutation.MutableNode node = _emitter.Emit(ctx);
-            string html = builder.Serialize(node);
-            long total = (long)html.Length + assets.Bytes;
+            p.Analysis = PageAnalyzer.Analyze(_context, pageIndex, cancellationToken);
+            p.Builder = new HtmlBuilder(Options);
+            p.Context = new EmitContext(_context, p.Analysis, sink, p.Builder, p.Assets, cancellationToken);
+            if (_emitter.JoinsPages)
+            {
+                p.Model = _emitter.Prepare(p.Context);
+            }
+        }
+        catch (Exception ex) when (ex is PdfException or PdfHtmlLimitException or RecursiveAI.OneHtml.Mutation.DomException)
+        {
+            p.Error = ex;
+        }
+
+        return p;
+    }
+
+    private PdfHtmlPage RenderPrepared(Prepared p, CancellationToken cancellationToken)
+    {
+        int pageIndex = p.PageIndex;
+        try
+        {
+            if (p.Error is not null)
+            {
+                throw p.Error;
+            }
+
+            RecursiveAI.OneHtml.Mutation.MutableNode node = _emitter.JoinsPages ? _emitter.Render(p.Context!, p.Model!) : _emitter.Emit(p.Context!);
+            string html = p.Builder!.Serialize(node);
+            long total = (long)html.Length + p.Assets.Bytes;
             if (total > Options.MaxOutputBytesPerPage)
             {
                 throw new PdfHtmlLimitException($"Page {pageIndex + 1} would produce more than {Options.MaxOutputBytesPerPage} bytes.");
             }
 
-            return Finish(pageIndex, analysis.Width, analysis.Height, html, assets.Assets, analysis.Diagnostics);
+            return Finish(pageIndex, p.Analysis!.Width, p.Analysis.Height, html, p.Assets.Assets, p.Analysis.Diagnostics);
         }
         catch (Exception ex) when (ex is PdfException or PdfHtmlLimitException or RecursiveAI.OneHtml.Mutation.DomException)
         {
             // One bad page does not stop the document: it is written empty and the reason is reported.
+            PdfHtmlPageAnalysis? analysis = p.Analysis;
             var diagnostics = new List<PdfHtmlDiagnostic>(analysis?.Diagnostics ?? [])
             {
                 new(PdfSeverity.Error, PdfHtmlDiagnosticSource.Converter, pageIndex, "page-failed", "the page could not be converted and is empty: " + ex.Message),
@@ -229,7 +269,11 @@ public sealed class PdfHtmlConverter : IDisposable
         sink.BeginDocument(shell);
         int degree = Options.EffectiveDegree();
         SharedImages? shared = sink.PagesShareDocument ? new SharedImages() : null;
-        if (degree == 1 || pages.Count <= 1)
+        if (_emitter.JoinsPages)
+        {
+            ConvertJoined(sink, pages, degree, cancellationToken);
+        }
+        else if (degree == 1 || pages.Count <= 1)
         {
             foreach (int i in pages)
             {
@@ -262,6 +306,106 @@ public sealed class PdfHtmlConverter : IDisposable
         }
 
         sink.EndDocument(DocumentShellBuilder.BuildIndex(_context, sink, shell));
+    }
+
+    /// <summary>
+    /// Converts pages for an emitter that joins what a page break cut (a paragraph, a list, a table): a window of pages is prepared in parallel, each page is
+    /// joined to the one before it in page order, and a page is written once the page after it is known. Only the last page of a window waits for the next window.
+    /// </summary>
+    private void ConvertJoined(IPdfHtmlSink sink, IReadOnlyList<int> pages, int degree, CancellationToken cancellationToken)
+    {
+        Prepared? carry = null;
+        int window = Math.Max(1, degree * 2);
+        for (int start = 0; start < pages.Count; start += window)
+        {
+            int count = Math.Min(window, pages.Count - start);
+            var batch = new Prepared[count];
+            if (degree == 1 || count == 1)
+            {
+                for (int k = 0; k < count; k++)
+                {
+                    batch[k] = Prepare(pages[start + k], sink, cancellationToken);
+                }
+            }
+            else
+            {
+                try
+                {
+                    Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = cancellationToken },
+                        k => batch[k] = Prepare(pages[start + k], sink, cancellationToken));
+                }
+                catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
+                {
+                    ExceptionDispatchInfo.Capture(ae.InnerExceptions[0]).Throw();
+                }
+            }
+
+            // A page whose content moved up into the one before it is empty; the next page continues what that one left, so it joins the last page that still has content.
+            Prepared? before = carry;
+            int lastIndex = carry?.PageIndex ?? -2;
+            foreach (Prepared p in batch)
+            {
+                if (before is not null && lastIndex + 1 == p.PageIndex && before.Model is not null && p.Model is not null)
+                {
+                    _emitter.Join(before.Model, p.Model);
+                }
+
+                if (p.Model is null || !_emitter.IsEmpty(p.Model) || before is null)
+                {
+                    before = p;
+                }
+
+                lastIndex = p.PageIndex;
+            }
+
+            var ready = new List<Prepared>(count);
+            if (carry is not null)
+            {
+                ready.Add(carry);
+            }
+
+            for (int k = 0; k < count - 1; k++)
+            {
+                ready.Add(batch[k]);
+            }
+
+            carry = batch[^1];
+            WriteReady(sink, ready, degree, cancellationToken);
+        }
+
+        if (carry is not null)
+        {
+            WriteReady(sink, [carry], 1, cancellationToken);
+        }
+    }
+
+    private void WriteReady(IPdfHtmlSink sink, List<Prepared> ready, int degree, CancellationToken cancellationToken)
+    {
+        var pagesOut = new PdfHtmlPage[ready.Count];
+        if (degree == 1 || ready.Count == 1)
+        {
+            for (int k = 0; k < ready.Count; k++)
+            {
+                pagesOut[k] = RenderPrepared(ready[k], cancellationToken);
+            }
+        }
+        else
+        {
+            try
+            {
+                Parallel.For(0, ready.Count, new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = cancellationToken },
+                    k => pagesOut[k] = RenderPrepared(ready[k], cancellationToken));
+            }
+            catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
+            {
+                ExceptionDispatchInfo.Capture(ae.InnerExceptions[0]).Throw();
+            }
+        }
+
+        foreach (PdfHtmlPage p in pagesOut)
+        {
+            sink.WritePage(p);
+        }
     }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);

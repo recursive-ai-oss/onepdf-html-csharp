@@ -15,8 +15,8 @@ public class ConverterTests
         string html = PdfHtml.Convert(ThreePages());
         Assert.Contains("<html lang=\"en-GB\">", html, StringComparison.Ordinal);
         Assert.Contains("<title>Three chapters</title>", html, StringComparison.Ordinal);
-        Assert.Matches("<h1>(<a [^>]*>)?Chapter One(</a>)?</h1>", html);
-        Assert.Contains("<h1>Chapter Three</h1>", html, StringComparison.Ordinal);
+        Assert.Matches("<h1[^>]*>(<a [^>]*>)?Chapter One(</a>)?</h1>", html);
+        Assert.Matches("<h1[^>]*>Chapter Three</h1>", html);
         Assert.Contains("href=\"#page-2\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"#page-1\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"page-3\"", html, StringComparison.Ordinal);

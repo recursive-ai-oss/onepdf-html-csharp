@@ -1,0 +1,1136 @@
+using System.Globalization;
+using OnePdf.Text;
+
+namespace OnePdf.Html;
+
+/// <summary>What the page's builders share: the text statistics, the converter's link policy for this page and the run styles that follow from the options.</summary>
+internal sealed class SemanticPageContext
+{
+    private readonly string?[] _hrefs;
+    private readonly bool[] _resolved;
+    private int _lineSeq;
+    private int _noteSeq;
+
+    internal SemanticPageContext(EmitContext context, TextStats stats)
+    {
+        Context = context;
+        Stats = stats;
+        _hrefs = new string?[context.Analysis.Links.Count];
+        _resolved = new bool[_hrefs.Length];
+        LinkUsed = new bool[_hrefs.Length];
+    }
+
+    internal EmitContext Context { get; }
+
+    internal TextStats Stats { get; }
+
+    internal PdfHtmlPageAnalysis Analysis => Context.Analysis;
+
+    internal bool[] LinkUsed { get; }
+
+    internal int NextLine() => ++_lineSeq;
+
+    internal string NextNoteId(out string refId)
+    {
+        int n = ++_noteSeq;
+        string page = RunBuilder.Num(Analysis.PageIndex + 1);
+        refId = "fnref-" + page + "-" + RunBuilder.Num(n);
+        return "fn-" + page + "-" + RunBuilder.Num(n);
+    }
+
+    /// <summary>The kept link target for the word, or null. Marks the link as placed.</summary>
+    internal string? HrefFor(PdfRectangle word)
+    {
+        int link = SemanticEmitter.FindLink(Analysis.Links, word);
+        if (link < 0)
+        {
+            return null;
+        }
+
+        if (!_resolved[link])
+        {
+            _hrefs[link] = Context.ResolveHref(Analysis.Links[link]);
+            _resolved[link] = true;
+        }
+
+        if (_hrefs[link] is not null)
+        {
+            LinkUsed[link] = true;
+        }
+
+        return _hrefs[link];
+    }
+
+    /// <summary>The style of a word of a line: weight and slant from its font, super- or subscript from where it stands against the line, and a family mark when the font differs from the document's.</summary>
+    internal RunStyle StyleOf(PdfHtmlTextWord w, PdfHtmlTextLine line, double lineSize, string? lang = null)
+    {
+        RunKind kind = RunKind.Normal;
+        string? family = null;
+        if (lineSize > 0 && w.FontSize < lineSize * 0.82 && line.Words.Count > 1 || w.NoSpaceBefore && lineSize > 0 && w.FontSize < lineSize * 0.82)
+        {
+            double mid = (w.Bounds.Bottom + w.Bounds.Top) / 2;
+            double lineMid = (line.Bounds.Bottom + line.Bounds.Top) / 2;
+            if (mid > lineMid + lineSize * 0.1)
+            {
+                kind = RunKind.Superscript;
+            }
+            else if (mid < lineMid - lineSize * 0.1)
+            {
+                kind = RunKind.Subscript;
+            }
+        }
+
+        if (Context.Options.FontMapping == PdfHtmlFontMapping.Generic && w.FontName is not null)
+        {
+            string f = FontStyle.Family(w.FontName);
+            if (f != Stats.Family)
+            {
+                if (f == "mono")
+                {
+                    kind = kind == RunKind.Normal ? RunKind.Code : kind;
+                }
+                else
+                {
+                    family = f;
+                }
+            }
+        }
+
+        return new RunStyle(w.IsBold, w.IsItalic, kind, HrefFor(w.Bounds), lang, family);
+    }
+}
+
+/// <summary>
+/// Builds the page model of a page that has no usable structure tree: headings from size, weight and the outline, paragraphs from the lines OnePDF grouped,
+/// lists from their markers and indents, figures from the images the page draws, notes from small print, and the form fields and comments the page carries.
+/// Tables are written in <see cref="AddTableBlock"/>, which is the one place a table detector plugs in.
+/// </summary>
+internal sealed partial class UntaggedBuilder
+{
+    private const string TerminalPunctuation = ".!?:;\u2026\u3002\uFF01\uFF1F\uFF1A\uFF1B\u0964\u06D4\u061F\"\u201D\u2019\u00BB)]}";
+
+    private readonly SemanticPageContext _p;
+    private readonly PageObjects _objects;
+    private readonly List<OutlineEntry> _outline;
+    private readonly List<Flow> _flow = [];
+    private readonly SPage _page = new();
+    private readonly List<(SNode Note, string Marker, string Id, string RefId)> _notes = [];
+
+    internal UntaggedBuilder(SemanticPageContext context, PageObjects objects)
+    {
+        _p = context;
+        _objects = objects;
+        _outline = context.Context.Document.Outline.TryGetValue(context.Analysis.PageIndex, out List<OutlineEntry>? o) ? [.. o] : [];
+    }
+
+    private sealed class Flow(SNode node, PdfRectangle bounds)
+    {
+        internal SNode Node { get; } = node;
+
+        internal PdfRectangle Bounds { get; set; } = bounds;
+    }
+
+    private double Body => _p.Stats.BodySize;
+
+    internal SPage Build()
+    {
+        EmitContext c = _p.Context;
+        PdfHtmlOptions options = c.Options;
+        SNode? header = null;
+        SNode? footer = null;
+        PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
+        foreach (PdfHtmlTextBlock block in _p.Analysis.Text.Blocks)
+        {
+            c.CancellationToken.ThrowIfCancellationRequested();
+            if (block.Lines.Count == 0)
+            {
+                continue;
+            }
+
+            PdfTextRole role = block.Role;
+            if (role == PdfTextRole.Body && TextStats.FurnitureKey(block, page) is { } fk && _p.Stats.Furniture.Contains(fk))
+            {
+                // The text layer of a single page cannot tell what repeats; the document sample can.
+                role = fk[0] == 'T' ? PdfTextRole.Header : PdfTextRole.Footer;
+            }
+
+            bool furniture = role is PdfTextRole.Header or PdfTextRole.Footer;
+            if (furniture && options.HeadersAndFooters == PdfHtmlHeaderFooter.Drop)
+            {
+                continue;
+            }
+
+            if (furniture && options.HeadersAndFooters == PdfHtmlHeaderFooter.Mark)
+            {
+                bool isHeader = role == PdfTextRole.Header;
+                SNode holder = isHeader ? header ??= Furniture("doc-pageheader") : footer ??= Furniture("doc-pagefooter");
+                foreach (PdfHtmlTextLine line in block.Lines)
+                {
+                    SNode p = new("p");
+                    FillRuns(p, [line], bold: false);
+                    if (p.Runs is { Count: > 0 })
+                    {
+                        holder.Kids.Add(p);
+                    }
+                }
+
+                continue;
+            }
+
+            AddBlock(block);
+        }
+
+        if (header is not null)
+        {
+            _page.Header.Add(header);
+        }
+
+        if (footer is not null)
+        {
+            _page.Footer.Add(footer);
+        }
+
+        MergeLists();
+        foreach (Flow f in _flow)
+        {
+            if (f.Node.Tag is "ul" or "ol")
+            {
+                FixupLists(f.Node, _markers);
+            }
+        }
+
+        MergeBlockContinuations();
+        PlaceObjects();
+        LinkNotes();
+        foreach (Flow f in _flow)
+        {
+            _page.Blocks.Add(f.Node);
+        }
+
+        for (int i = 0; i < _p.LinkUsed.Length; i++)
+        {
+            if (!_p.LinkUsed[i])
+            {
+                c.Report(PdfSeverity.Info, "link-unplaced", "a link that covers no text was left out of the reflowing output");
+            }
+        }
+
+        return _page;
+    }
+
+    private static SNode Furniture(string role)
+    {
+        var n = new SNode("div");
+        n.Set("role", role);
+        n.Set("class", role == "doc-pageheader" ? "header" : "footer");
+        return n;
+    }
+
+    // ------------------------------------------------------------------ blocks
+
+    private void AddBlock(PdfHtmlTextBlock block)
+    {
+        IReadOnlyList<PdfHtmlTextLine> lines = [.. block.Lines.Where(static l => l.Words.Count > 0)];
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        var profiles = new LineProfile[lines.Count];
+        for (int i = 0; i < lines.Count; i++)
+        {
+            profiles[i] = LineProfile.Of(lines[i]);
+        }
+
+        // A line that is exactly an outline entry's title is a heading whatever its look: it stands alone.
+        var titled = new bool[lines.Count];
+        if (_outline.Count > 0)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string key = DocumentContext.NormalizeKey(lines[i].Text);
+                titled[i] = key.Length > 0 && _outline.Exists(e => e.Key == key);
+            }
+        }
+
+        int start = 0;
+        for (int i = 1; i <= lines.Count; i++)
+        {
+            if (i == lines.Count || titled[i - 1] || titled[i] || StyleBreak(profiles[i - 1], profiles[i]))
+            {
+                AddSegment(block, lines, profiles, start, i);
+                start = i;
+            }
+        }
+    }
+
+    private static bool StyleBreak(LineProfile a, LineProfile b)
+    {
+        if (a.Chars == 0 || b.Chars == 0)
+        {
+            return false;
+        }
+
+        if (Math.Abs(a.Size - b.Size) > Math.Max(0.75, 0.08 * Math.Max(a.Size, b.Size)))
+        {
+            return true;
+        }
+
+        // A bold line next to a regular one is a heading or a run-in label, not more of the same paragraph; but a regular size change inside a bold paragraph is not a break.
+        return a.Bold != b.Bold && (a.Bold ? a.Chars <= 160 : b.Chars <= 160);
+    }
+
+    private void AddSegment(PdfHtmlTextBlock block, IReadOnlyList<PdfHtmlTextLine> all, LineProfile[] profiles, int from, int to)
+    {
+        var lines = new List<PdfHtmlTextLine>(to - from);
+        for (int i = from; i < to; i++)
+        {
+            lines.Add(all[i]);
+        }
+
+        LineProfile first = profiles[from];
+        int chars = 0;
+        bool allBold = true;
+        double size = 0;
+        for (int i = from; i < to; i++)
+        {
+            chars += profiles[i].Chars;
+            allBold &= profiles[i].Bold;
+            size = Math.Max(size, profiles[i].Size);
+        }
+
+        _ = first;
+        int level = HeadingLevel(lines, size, allBold, chars, block, from > 0 || to < all.Count);
+        if (level > 0)
+        {
+            SNode h = new("h" + RunBuilder.Num(level));
+            FillRuns(h, lines, bold: false, stripBold: true);
+            if (h.Runs is { Count: > 0 })
+            {
+                SetDir(h, lines);
+                h.Size = size;
+                h.Left = Start(lines[0]);
+                FlowAdd(h, lines);
+            }
+
+            return;
+        }
+
+        if (block.IsTable)
+        {
+            AddTableBlock(lines);
+            return;
+        }
+
+        if (IsNote(block, lines, size))
+        {
+            AddNote(lines, size);
+            return;
+        }
+
+        AddBody(lines, size);
+    }
+
+    /// <summary>
+    /// Written for a block OnePDF flagged as a table: its lines as rows of text, one paragraph each. A table detector replaces the body of this method
+    /// and returns table nodes through <c>FlowAdd</c>.
+    /// </summary>
+    private void AddTableBlock(List<PdfHtmlTextLine> lines)
+    {
+        foreach (PdfHtmlTextLine line in lines)
+        {
+            var row = new SNode("p");
+            row.Set("class", "row");
+            FillRuns(row, [line], bold: false);
+            if (row.Runs is { Count: > 0 })
+            {
+                FlowAdd(row, [line]);
+            }
+        }
+    }
+
+    private int HeadingLevel(List<PdfHtmlTextLine> lines, double size, bool allBold, int chars, PdfHtmlTextBlock block, bool partOfBlock)
+    {
+        _ = block;
+        _ = partOfBlock;
+        string whole = DocumentContext.NormalizeKey(string.Join(' ', lines.Select(static l => l.Text)));
+        if (whole.Length == 0)
+        {
+            return 0;
+        }
+
+        int at = _outline.FindIndex(e => e.Key == whole);
+        if (at >= 0 && lines.Count <= 6)
+        {
+            int level = Math.Clamp(_outline[at].Level, 1, 6);
+            _outline.RemoveAt(at);
+            return level;
+        }
+
+        bool marked = StartsWithMarker(lines[0], out Marker? lead);
+        if (lines.Count > 4 || chars > 250 || marked && size < Body * 1.12 && !(allBold && lead is { Style: not '*' }))
+        {
+            return 0;
+        }
+
+        if (size >= Body * 1.12)
+        {
+            return _p.Stats.LevelOf(size, allBold);
+        }
+
+        if (allBold && size >= Body * 0.97 && lines.Count <= 2 && chars <= 160 && !EndsSentence(whole) && !block.IsTable)
+        {
+            return _p.Stats.LevelOf(size, true);
+        }
+
+        return 0;
+    }
+
+    private static bool EndsSentence(string text)
+    {
+        char c = text[^1];
+        return c is '.' or '!' or '?' or '\u3002' or ',' or ';';
+    }
+
+    // ------------------------------------------------------------------ body text: paragraphs and lists
+
+    private sealed class Unit
+    {
+        internal List<PdfHtmlTextLine> Lines { get; } = [];
+
+        internal Marker? Marker { get; set; }
+    }
+
+    private sealed record Marker(bool Ordered, char Style, int Value, int Words, double Left, string Text);
+
+    private readonly Dictionary<SNode, Marker> _markers = new(ReferenceEqualityComparer.Instance);
+
+    private void AddBody(List<PdfHtmlTextLine> lines, double size)
+    {
+        List<Unit> units = SplitUnits(lines, size);
+        // Alphabetic and roman markers are easily an initial ("J. Smith"): only a run of them in sequence is a list.
+        for (int i = 0; i < units.Count; i++)
+        {
+            Marker? m = units[i].Marker;
+            if (m is null || m.Style == '1' || m.Style == '*')
+            {
+                continue;
+            }
+
+            bool neighbour = i + 1 < units.Count && units[i + 1].Marker is { } n && n.Style == m.Style && n.Value == m.Value + 1
+                || i > 0 && units[i - 1].Marker is { } pr && pr.Style == m.Style && pr.Value == m.Value - 1;
+            if (!neighbour)
+            {
+                units[i].Marker = null;
+            }
+        }
+
+        var stack = new List<(SNode List, double Left, bool Ordered, char Style, SNode? LastItem)>();
+        var topLevel = new List<(SNode Node, PdfRectangle Bounds)>();
+
+        void Grow(int index, List<PdfHtmlTextLine> ls)
+        {
+            PdfRectangle b = Bounds(ls);
+            topLevel[index] = (topLevel[index].Node, Union(topLevel[index].Bounds, b));
+        }
+
+        foreach (Unit u in units)
+        {
+            if (u.Marker is null)
+            {
+                stack.Clear();
+                SNode p = MakeParagraph(u.Lines, size);
+                if (p.Runs is { Count: > 0 })
+                {
+                    topLevel.Add((p, Bounds(u.Lines)));
+                }
+
+                continue;
+            }
+
+            Marker m = u.Marker;
+            const double tol = 3;
+            while (stack.Count > 0 && m.Left < stack[^1].Left - tol)
+            {
+                stack.RemoveAt(stack.Count - 1);
+            }
+
+            if (stack.Count > 0 && Math.Abs(m.Left - stack[^1].Left) <= tol && (stack[^1].Ordered != m.Ordered || stack[^1].Style != m.Style && m.Ordered))
+            {
+                // Same indent, other kind of list: the old list ends and a new one starts beside it.
+                stack.RemoveAt(stack.Count - 1);
+                stack.Add(NewList(stack, topLevel, m, u.Lines));
+            }
+            else if (stack.Count == 0 || m.Left > stack[^1].Left + tol)
+            {
+                stack.Add(NewList(stack, topLevel, m, u.Lines));
+            }
+
+            (SNode list, double left, bool ordered, char style, SNode? _) = stack[^1];
+            SNode item = new("li");
+            SNode text = new("");
+            FillItemRuns(text, u, m);
+            item.Kids.Add(text);
+            item.Size = size;
+            list.Kids.Add(item);
+            _markers[item] = m;
+            list.NextNumber = m.Value + 1;
+            stack[^1] = (list, left, ordered, style, item);
+            int root = topLevel.FindIndex(t => t.Node == stack[0].List);
+            if (root >= 0)
+            {
+                Grow(root, u.Lines);
+            }
+        }
+
+        foreach ((SNode n, PdfRectangle bounds) in topLevel)
+        {
+            if (n.Tag is "ul" or "ol")
+            {
+                n.Left = ListLeft(n, _markers);
+            }
+
+            FlowAdd(n, bounds);
+        }
+    }
+
+    private static PdfRectangle Bounds(IReadOnlyList<PdfHtmlTextLine> lines)
+    {
+        double l = double.MaxValue;
+        double b = double.MaxValue;
+        double r = double.MinValue;
+        double t = double.MinValue;
+        foreach (PdfHtmlTextLine line in lines)
+        {
+            l = Math.Min(l, line.Bounds.Left);
+            r = Math.Max(r, line.Bounds.Right);
+            b = Math.Min(b, line.Bounds.Bottom);
+            t = Math.Max(t, line.Bounds.Top);
+        }
+
+        return new PdfRectangle(l, b, r, t);
+    }
+
+    private static PdfRectangle Union(PdfRectangle a, PdfRectangle b) =>
+        new(Math.Min(a.Left, b.Left), Math.Min(a.Bottom, b.Bottom), Math.Max(a.Right, b.Right), Math.Max(a.Top, b.Top));
+
+    private static double ListLeft(SNode list, Dictionary<SNode, Marker> markers) => list.Kids.Count > 0 && markers.TryGetValue(list.Kids[0], out Marker? m) ? m.Left : 0;
+
+    private static (SNode List, double Left, bool Ordered, char Style, SNode? LastItem) NewList(
+        List<(SNode List, double Left, bool Ordered, char Style, SNode? LastItem)> stack, List<(SNode Node, PdfRectangle Bounds)> topLevel, Marker m, List<PdfHtmlTextLine> lines)
+    {
+        SNode list = new(m.Ordered ? "ol" : "ul");
+        if (m.Ordered)
+        {
+            if (m.Value != 1)
+            {
+                list.Set("start", RunBuilder.Num(m.Value));
+            }
+
+            string? type = m.Style switch { 'a' => "a", 'A' => "A", 'i' => "i", 'I' => "I", _ => null };
+            if (type is not null)
+            {
+                list.Set("type", type);
+            }
+        }
+
+        if (stack.Count == 0)
+        {
+            topLevel.Add((list, Bounds(lines)));
+        }
+        else
+        {
+            (SNode parent, double _, bool _, char _, SNode? last) = stack[^1];
+            (last ?? parent).Kids.Add(list);
+        }
+
+        return (list, m.Left, m.Ordered, m.Style, null);
+    }
+
+    /// <summary>
+    /// A list of one item whose number is not 1 (or that is alphabetic) is more likely a paragraph that starts with a number: it is written as one,
+    /// with its marker put back in front of the text.
+    /// </summary>
+    private static void FixupLists(SNode root, Dictionary<SNode, Marker> markers)
+    {
+        var stack = new Stack<(SNode Parent, SNode Node)>();
+        stack.Push((root, root));
+        while (stack.Count > 0)
+        {
+            (SNode _, SNode n) = stack.Pop();
+            foreach (SNode k in n.Kids)
+            {
+                stack.Push((n, k));
+            }
+
+            if (n.Tag == "ol" && n.Kids.Count == 1 && markers.TryGetValue(n.Kids[0], out Marker? m) && (m.Value != 1 || m.Style != '1'))
+            {
+                SNode li = n.Kids[0];
+                n.Tag = "div";
+                n.Attrs = null;
+                li.Tag = "p";
+                if (li.Kids.Count > 0 && li.Kids[0].Runs is { Count: > 0 } runs)
+                {
+                    li.Runs = runs;
+                    li.Kids.RemoveAt(0);
+                    runs[0].Text = m.Text + " " + runs[0].Text;
+                }
+            }
+        }
+    }
+
+    private void FillItemRuns(SNode text, Unit u, Marker m)
+    {
+        var runs = new List<SRun>();
+        var rb = new RunBuilder(runs);
+        bool firstLine = true;
+        foreach (PdfHtmlTextLine line in u.Lines)
+        {
+            int id = _p.NextLine();
+            double lineSize = LineProfile.Of(line).Size;
+            int skip = firstLine ? m.Words : 0;
+            bool glued = firstLine && m.Words == 0;
+            firstLine = false;
+            int index = 0;
+            foreach (PdfHtmlTextWord w in line.Words)
+            {
+                if (index++ < skip)
+                {
+                    continue;
+                }
+
+                if (glued && index == 1)
+                {
+                    // A bullet stuck to the first word: the word without it.
+                    string rest = w.Text[m.Text.Length..];
+                    if (rest.Length > 0)
+                    {
+                        rb.AddText(rest, id, false, _p.StyleOf(w, line, lineSize));
+                    }
+
+                    continue;
+                }
+
+                rb.Add(w, id, _p.StyleOf(w, line, lineSize));
+            }
+        }
+
+        text.Runs = runs;
+        ClearUniformStyle(runs);
+    }
+
+    private static List<Unit> SplitUnits(List<PdfHtmlTextLine> lines, double size)
+    {
+        var units = new List<Unit>();
+        double typical = TypicalPitch(lines, size);
+        double minStart = double.MaxValue;
+        double maxEnd = double.MinValue;
+        foreach (PdfHtmlTextLine l in lines)
+        {
+            minStart = Math.Min(minStart, Start(l));
+            maxEnd = Math.Max(maxEnd, End(l));
+        }
+
+        Unit? cur = null;
+        PdfHtmlTextLine? prev = null;
+        foreach (PdfHtmlTextLine line in lines)
+        {
+            Marker? marker = StartsWithMarker(line, out Marker? mk) ? mk : null;
+            bool isNew = cur is null || marker is not null || ParagraphBreak(prev!, line, cur, typical, size, minStart, maxEnd);
+            if (isNew)
+            {
+                cur = new Unit { Marker = marker };
+                units.Add(cur);
+            }
+
+            cur!.Lines.Add(line);
+            prev = line;
+        }
+
+        return units;
+    }
+
+    private static bool ParagraphBreak(PdfHtmlTextLine p, PdfHtmlTextLine c, Unit unit, double typical, double size, double minStart, double maxEnd)
+    {
+        double dy = p.Bounds.Top - c.Bounds.Top;
+        if (p.IsVertical || c.IsVertical)
+        {
+            return false;
+        }
+
+        if (dy > typical * 1.55 && dy > size * 1.7)
+        {
+            return true;
+        }
+
+        // A first-line indent starts a paragraph, unless the previous line is indented just as far (a block indent).
+        double indent = Start(c) - minStart;
+        if (indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
+        {
+            return true;
+        }
+
+        // A short line that closes a sentence ends its paragraph.
+        if (End(p) < maxEnd - size * 2.5 && EndsTerminal(p.Text) && Math.Abs(Start(c) - Start(p)) < size * 0.6)
+        {
+            return unit.Lines.Count >= 1 && char.IsUpper(FirstChar(c.Text)) || char.IsDigit(FirstChar(c.Text));
+        }
+
+        return false;
+    }
+
+    private static double TypicalPitch(List<PdfHtmlTextLine> lines, double size)
+    {
+        if (lines.Count < 3)
+        {
+            return size * 1.3;
+        }
+
+        var gaps = new List<double>(lines.Count - 1);
+        for (int i = 1; i < lines.Count; i++)
+        {
+            double d = lines[i - 1].Bounds.Top - lines[i].Bounds.Top;
+            if (d > 0)
+            {
+                gaps.Add(d);
+            }
+        }
+
+        if (gaps.Count == 0)
+        {
+            return size * 1.3;
+        }
+
+        gaps.Sort();
+        return gaps[gaps.Count / 2];
+    }
+
+    private SNode MakeParagraph(List<PdfHtmlTextLine> lines, double size)
+    {
+        bool mono = Body > 0 && _p.Context.Options.FontMapping == PdfHtmlFontMapping.Generic && _p.Stats.Family != "mono"
+            && lines.All(l => l.Words.Count > 0 && l.Words.All(w => w.FontName is not null && FontStyle.Family(w.FontName) == "mono"));
+        if (mono)
+        {
+            var pre = new SNode("pre");
+            var sb = new System.Text.StringBuilder();
+            foreach (PdfHtmlTextLine l in lines)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append('\n');
+                }
+
+                sb.Append(RunBuilder.StripSoftHyphens(string.Join(' ', l.Words.Select(static w => w.Text))));
+            }
+
+            pre.Runs = [new SRun { Text = sb.ToString(), Kind = RunKind.Code }];
+            return pre;
+        }
+
+        var p = new SNode("p");
+        FillRuns(p, lines, bold: false);
+        SetDir(p, lines);
+        p.Size = size;
+        p.Left = lines.Min(Start);
+        p.Right = lines.Max(End);
+        p.OpenEnd = p.Runs is { Count: > 0 } r && !EndsTerminal(RunBuilder.PlainText(r));
+        PdfHtmlTextLine last = lines[^1];
+        p.FullEnd = End(last) >= p.Right - size * 1.5 && lines.Count >= 1;
+        string firstText = lines[0].Text;
+        p.OpenStart = Start(lines[0]) - p.Left < size * 0.9;
+        p.LowerStart = firstText.Length > 0 && char.IsLower(FirstChar(firstText));
+        p.StartsUpper = firstText.Length > 0 && (char.IsUpper(FirstChar(firstText)) || char.IsDigit(FirstChar(firstText)));
+        return p;
+    }
+
+    private static char FirstChar(string s) => s.Length > 0 ? s[0] : ' ';
+
+    private static bool EndsTerminal(string text)
+    {
+        string t = text.TrimEnd();
+        return t.Length == 0 || TerminalPunctuation.Contains(t[^1], StringComparison.Ordinal);
+    }
+
+    private static double Start(PdfHtmlTextLine l) => l.Direction == PdfTextDirection.RightToLeft ? -l.Bounds.Right : l.Bounds.Left;
+
+    private static double End(PdfHtmlTextLine l) => l.Direction == PdfTextDirection.RightToLeft ? -l.Bounds.Left : l.Bounds.Right;
+
+    private static void SetDir(SNode n, List<PdfHtmlTextLine> lines)
+    {
+        int rtl = lines.Count(static l => l.Direction == PdfTextDirection.RightToLeft);
+        if (rtl * 2 > lines.Count)
+        {
+            n.Set("dir", "rtl");
+        }
+    }
+
+    // ------------------------------------------------------------------ runs
+
+    /// <summary>Fills a node's runs from lines of words. A paragraph set wholly in bold or wholly in italic is not marked up: its style is the paragraph's own.</summary>
+    private void FillRuns(SNode node, IReadOnlyList<PdfHtmlTextLine> lines, bool bold, bool stripBold = false)
+    {
+        _ = bold;
+        var runs = new List<SRun>();
+        var rb = new RunBuilder(runs);
+        foreach (PdfHtmlTextLine line in lines)
+        {
+            int id = _p.NextLine();
+            double lineSize = LineProfile.Of(line).Size;
+            foreach (PdfHtmlTextWord w in line.Words)
+            {
+                RunStyle s = _p.StyleOf(w, line, lineSize);
+                rb.Add(w, id, stripBold ? s with { Bold = false } : s);
+            }
+        }
+
+        ClearUniformStyle(runs);
+        node.Runs = runs;
+    }
+
+    private static void ClearUniformStyle(List<SRun> runs)
+    {
+        if (runs.Count == 0)
+        {
+            return;
+        }
+
+        bool allBold = true;
+        bool allItalic = true;
+        foreach (SRun r in runs)
+        {
+            allBold &= r.Bold;
+            allItalic &= r.Italic;
+        }
+
+        if (allBold || allItalic)
+        {
+            foreach (SRun r in runs)
+            {
+                if (allBold)
+                {
+                    r.Bold = false;
+                }
+
+                if (allItalic)
+                {
+                    r.Italic = false;
+                }
+            }
+
+            MergeRuns(runs);
+        }
+    }
+
+    private static void MergeRuns(List<SRun> runs)
+    {
+        for (int i = runs.Count - 1; i > 0; i--)
+        {
+            if (runs[i - 1].SameStyle(runs[i]))
+            {
+                runs[i - 1].Text += runs[i].SpaceBefore ? " " + runs[i].Text : runs[i].Text;
+                runs.RemoveAt(i);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ list markers
+
+    private static readonly string Bullets = "\u2022\u00B7\u25AA\u25A0\u25CF\u25CB\u25E6\u2023\u27A2\u27A4\u25BA\u2043\u25AB\u25A1\u2756\u2713\u2714\u29BF\u25C6\u25C7\u2219\uF0B7\uF0A7\uF0D8";
+
+    private static bool StartsWithMarker(PdfHtmlTextLine line, out Marker? marker)
+    {
+        marker = null;
+        if (line.Words.Count == 0 || line.IsVertical)
+        {
+            return false;
+        }
+
+        PdfHtmlTextWord w0 = line.Words[0];
+        string t = w0.Text;
+        if (t.Length == 0)
+        {
+            return false;
+        }
+
+        // A bullet is a lone symbol, or a strong bullet glued to the text.
+        if (t.Length == 1 && (Bullets.Contains(t[0], StringComparison.Ordinal) || t[0] is '-' or '\u2013' or '\u2014' or '*' or '\u2212') && line.Words.Count > 1)
+        {
+            marker = new Marker(false, '*', 0, 1, w0.Bounds.Left, t);
+            return true;
+        }
+
+        if (t.Length > 1 && Bullets.Contains(t[0], StringComparison.Ordinal))
+        {
+            marker = new Marker(false, '*', 0, 0, w0.Bounds.Left, t[..1]);
+            return true;
+        }
+
+        if (line.Words.Count < 2 || t.Length > 8)
+        {
+            return false;
+        }
+
+        string core = t;
+        bool paren = false;
+        if (core.Length >= 3 && core[0] == '(' && core[^1] == ')')
+        {
+            core = core[1..^1];
+            paren = true;
+        }
+        else if (core.Length >= 2 && core[^1] is '.' or ')')
+        {
+            core = core[..^1];
+        }
+        else
+        {
+            return false;
+        }
+
+        _ = paren;
+        if (core.Length is >= 1 and <= 3 && core.All(char.IsAsciiDigit) && int.TryParse(core, NumberStyles.None, CultureInfo.InvariantCulture, out int num) && num <= 999)
+        {
+            marker = new Marker(true, '1', num, 1, w0.Bounds.Left, t);
+            return true;
+        }
+
+        if (core.Length == 1 && char.IsAsciiLetter(core[0]))
+        {
+            char c = core[0];
+            bool upper = char.IsAsciiLetterUpper(c);
+            if (core is "i" or "v" or "x" or "I" or "V" or "X")
+            {
+                marker = new Marker(true, upper ? 'I' : 'i', Roman(core), 1, w0.Bounds.Left, t);
+                return true;
+            }
+
+            marker = new Marker(true, upper ? 'A' : 'a', char.ToLowerInvariant(c) - 'a' + 1, 1, w0.Bounds.Left, t);
+            return true;
+        }
+
+        int rv = Roman(core);
+        if (rv > 0 && core.Length <= 6 && (core.All(static ch => ch is 'i' or 'v' or 'x') || core.All(static ch => ch is 'I' or 'V' or 'X')))
+        {
+            marker = new Marker(true, char.IsAsciiLetterUpper(core[0]) ? 'I' : 'i', rv, 1, w0.Bounds.Left, t);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int Roman(string s)
+    {
+        int total = 0;
+        int prev = 0;
+        for (int i = s.Length - 1; i >= 0; i--)
+        {
+            int v = char.ToLowerInvariant(s[i]) switch { 'i' => 1, 'v' => 5, 'x' => 10, _ => 0 };
+            if (v == 0)
+            {
+                return 0;
+            }
+
+            total += v < prev ? -v : v;
+            prev = Math.Max(prev, v);
+        }
+
+        return total;
+    }
+
+    // ------------------------------------------------------------------ notes
+
+    private bool IsNote(PdfHtmlTextBlock block, List<PdfHtmlTextLine> lines, double size)
+    {
+        if (block.IsTable || lines.Count > 10 || size > Body * 0.93 || size < Body * 0.6 || !_p.Stats.Measured)
+        {
+            return false;
+        }
+
+        string text = string.Join(' ', lines.Select(static l => l.Text));
+        if (CaptionLike(text))
+        {
+            return false;
+        }
+
+        bool marker = NoteMarker(lines[0], out _);
+        bool bottom = block.Bounds.Top < _p.Analysis.Height * 0.35;
+        return marker || bottom || _p.Stats.SmallShare < 0.3;
+    }
+
+    private static readonly string[] CaptionWords =
+    [
+        "figure", "fig.", "fig ", "table", "chart", "photo", "image", "illustration", "plate", "diagram", "map", "source", "abb.", "abbildung", "tabelle", "figura", "tabla", "tableau", "\u56FE", "\u8868", "\u56F3",
+    ];
+
+    private static bool CaptionLike(string text)
+    {
+        string t = text.TrimStart();
+        foreach (string w in CaptionWords)
+        {
+            if (t.StartsWith(w, StringComparison.OrdinalIgnoreCase))
+            {
+                string rest = t[w.Length..].TrimStart();
+                if (rest.Length > 0 && (char.IsDigit(rest[0]) || w is "source" or "map") && (w != "source" || rest.StartsWith(':') || rest.StartsWith('.')))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool NoteMarker(PdfHtmlTextLine line, out string marker)
+    {
+        marker = string.Empty;
+        if (line.Words.Count < 2)
+        {
+            return false;
+        }
+
+        string t = line.Words[0].Text;
+        string core = t.Trim('[', ']', '(', ')', '.', ':');
+        if (core.Length is >= 1 and <= 3 && (core.All(char.IsAsciiDigit) || core.All(static c => c is '*' or '\u2020' or '\u2021' or '\u00A7' or '\u00B6' or '#')))
+        {
+            marker = core;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void AddNote(List<PdfHtmlTextLine> lines, double size)
+    {
+        string marker = string.Empty;
+        bool hasMarker = NoteMarker(lines[0], out marker);
+        var note = new SNode("aside");
+        string id = _p.NextNoteId(out string refId);
+        note.Set("id", id);
+        note.Set("role", "doc-footnote");
+        var body = new SNode("p");
+        if (hasMarker)
+        {
+            // The marker is the label of the note; the text after it is the note.
+            var runs = new List<SRun>();
+            var rb = new RunBuilder(runs);
+            for (int li = 0; li < lines.Count; li++)
+            {
+                PdfHtmlTextLine line = lines[li];
+                int lid = _p.NextLine();
+                double ls = LineProfile.Of(line).Size;
+                for (int wi = 0; wi < line.Words.Count; wi++)
+                {
+                    if (li == 0 && wi == 0)
+                    {
+                        continue;
+                    }
+
+                    rb.Add(line.Words[wi], lid, _p.StyleOf(line.Words[wi], line, ls));
+                }
+            }
+
+            ClearUniformStyle(runs);
+            body.Runs = runs;
+        }
+        else
+        {
+            FillRuns(body, lines, bold: false);
+        }
+
+        if (body.Runs is not { Count: > 0 })
+        {
+            return;
+        }
+
+        SetDir(body, lines);
+        note.Kids.Add(body);
+        note.Size = size;
+        _notes.Add((note, hasMarker ? marker : string.Empty, id, refId));
+        FlowAdd(note, lines);
+    }
+
+    /// <summary>Links each note that has a marker to the first matching superscript in the page's text, and back.</summary>
+    private void LinkNotes()
+    {
+        foreach ((SNode note, string marker, string id, string refId) in _notes)
+        {
+            if (marker.Length == 0)
+            {
+                continue;
+            }
+
+            SRun? found = null;
+            foreach (Flow f in _flow)
+            {
+                if (f.Node == note || f.Node.Tag is "aside")
+                {
+                    continue;
+                }
+
+                found = FindSuperscript(f.Node, marker);
+                if (found is not null)
+                {
+                    break;
+                }
+            }
+
+            if (found is null)
+            {
+                continue;
+            }
+
+            found.NoteTarget = id;
+            found.NoteSourceId = refId;
+            var back = new SNode("a");
+            back.Set("href", "#" + refId).Set("role", "doc-backlink").Set("class", "backlink").Set("aria-label", "Back to text");
+            note.Kids.Add(back);
+        }
+    }
+
+    private static SRun? FindSuperscript(SNode root, string marker)
+    {
+        var stack = new Stack<SNode>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            SNode n = stack.Pop();
+            if (n.Runs is not null)
+            {
+                foreach (SRun r in n.Runs)
+                {
+                    if (r.Kind == RunKind.Superscript && r.NoteTarget is null && r.Text == marker)
+                    {
+                        return r;
+                    }
+                }
+            }
+
+            for (int i = n.Kids.Count - 1; i >= 0; i--)
+            {
+                stack.Push(n.Kids[i]);
+            }
+        }
+
+        return null;
+    }
+
+    // ------------------------------------------------------------------ flow
+
+    private void FlowAdd(SNode node, IReadOnlyList<PdfHtmlTextLine> lines)
+    {
+        double l = double.MaxValue;
+        double b = double.MaxValue;
+        double r = double.MinValue;
+        double t = double.MinValue;
+        foreach (PdfHtmlTextLine line in lines)
+        {
+            l = Math.Min(l, line.Bounds.Left);
+            r = Math.Max(r, line.Bounds.Right);
+            b = Math.Min(b, line.Bounds.Bottom);
+            t = Math.Max(t, line.Bounds.Top);
+        }
+
+        _flow.Add(new Flow(node, new PdfRectangle(l, b, r, t)));
+    }
+
+    private void FlowAdd(SNode node, PdfRectangle bounds) => _flow.Add(new Flow(node, bounds));
+}

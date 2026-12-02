@@ -29,6 +29,18 @@ An emitter implements `PageEmitter.Emit(EmitContext)`: it reads the analysis, bu
 
 `OnePdf.Html.Ocr` implements `IPdfHtmlTextSource`. `OnePdf.Html.Tool` is the `onepdf-html` command; its `IConversionCommand` list (`Cli.cs`) is where each direction plugs in.
 
+## Semantic output (`Semantic/`)
+
+The reflowing mode builds a small model per page (`SPage` of `SNode`s and styled `SRun`s) and renders it afterwards, so what a page break cuts can be joined first.
+
+- **Two phases.** `PageEmitter.Prepare` builds a page's model (pages of a window in parallel), `Join` moves what continues from the next page into the page before (a paragraph, a list, a table, a note; one that ends a page and goes on at the top of the next is written once), `Render` writes the DOM. A page whose content all moved up is empty, and the next page joins the last page that still has content. Output is the same at any degree of parallelism.
+- **Tagged pages** (`TaggedBuilder`): when at least four fifths of a page's visible text belongs to marked content the structure tree gives the page, the tree is the structure: headings, paragraphs, lists (`Lbl` dropped, `LBody` kept), tables (`THead`/`TBody`/`TFoot`, `TH` scope, spans), figures with alt text, captions (next to a figure they go in its `figcaption`), notes (`Note` and `FENote`), formulas, quotes, code, links, `Span` language and `ActualText`; `/RoleMap` is followed and artifacts are dropped. A page the tree misses is built as an untagged page.
+- **Untagged pages** (`UntaggedBuilder`): blocks come from OnePDF's extraction (columns, RTL, vertical text). Headings come from the outline (a line that is exactly an outline title stands alone), then from size and weight against the document's type facts (`TextStats`, a sample of at most 40 pages). Paragraph lines are joined, with line-end hyphens removed when the next line starts in lower case, and without spaces between CJK lines. Bullet and numbered lists nest by marker and indent and keep their start number. Small print at the foot of a page, led by a marker or set apart, becomes a note linked both ways. Pictures become figures (JPEG passed through, otherwise PNG) with a caption attached when one stands next to them. Form fields and annotations are written as text or real controls and as asides.
+- **Headers and footers.** The text layer of one page cannot tell what repeats, so the document sample decides: text in the top or bottom 12 % of a page that repeats, with its digits masked, on at least two sampled pages and 40 % of them. `PdfHtmlOptions.HeadersAndFooters` marks them (`doc-pageheader` / `doc-pagefooter`, the default), keeps them in the flow or drops them.
+- **Page boundaries.** A zero-size `doc-pagebreak` marker with the id `page-N` by default; `PdfHtmlPageBoundaries.Section` wraps each page.
+- **Landmark.** The pages sit in one `main`.
+- **Table hook.** `UntaggedBuilder.AddTableBlock` is the one place where a table detector for untagged pages plugs in: it receives the lines of a block OnePDF flagged as a table and today writes one paragraph per line. Tables the tags describe are already tables. A table that continues on the next page is joined when its tags say so; untagged continued tables belong with the detector.
+
 ## Output safety
 
 - Every string that comes from a PDF reaches the output through OneHtml's serialiser (`HtmlBuilder`). No code writes markup built from document text.
@@ -42,7 +54,7 @@ No emitter reads the clock, the culture or thread identity. Numbers are formatte
 
 ## Known gaps in this version
 
-- Semantic: tables are written as rows of text, there are no lists, images, figures or footnotes, and lines are joined with a space (no de-hyphenation).
+- Semantic: untagged tables are written as rows of text until the table detector exists; figures made of vector graphics are written as empty figures (with their caption and alt text, but no picture); pictures the tree puts inside text are written as figures, not inline; fonts are only marked as serif, sans or mono (no web fonts yet); a page whose tree covers less than four fifths of its text is built as untagged, so text outside the tree stays.
 - Fixed layout: vector content, text and images are drawn as markup in painting order; no page picture is used unless a diagnostic with code `raster-fallback` says which element and why. Elements that fall back (cropped from one render of the page, PNG, or JPEG for large pieces): mesh shadings (types 4 to 7: browsers have no mesh gradient, and tessellating into triangles leaves seams and per-pixel colour differences), function-based shadings, radial shadings whose inner circle is not extended, tiling patterns whose cells overlap, and image masks painted with a pattern. If a page's display list cannot be built, the whole page is a picture.
 - Fixed layout, not shown: overprint (a browser composites by alpha and blend mode only; reported once per page as `overprint`), knockout groups (drawn as ordinary groups; `knockout-group`), a soft mask's backdrop colour and the pattern `ExtGState`. A soft mask's transfer function is written as an SVG filter on the mask content, so areas the mask does not paint at all keep the transfer of zero only approximately.
 - Fixed layout: only images are shared between pages (written once per document); clip paths, patterns and gradients are repeated on each page. Large opaque non-JPEG images are written as PNG.

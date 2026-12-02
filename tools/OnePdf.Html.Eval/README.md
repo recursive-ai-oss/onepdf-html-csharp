@@ -74,6 +74,8 @@ Each file is converted **without its tags** (they are removed first; `--tagged` 
 
 The mapping from HTML (see `HtmlMap.cs`): `h1`-`h6` (or `role=heading` with `aria-level`), `p`, `ul`/`ol` and `li`, `table` with `tr`/`th`/`td` (`colspan`, `rowspan`) and `caption`, `figure` or `img` (`alt`) with `figcaption`, `a[href]`, and any element with `role="doc-footnote"` or `"doc-endnote"` as a note. Everything else is a transparent container.
 
+A figure is scored by presence and position (its place among the figures in document order) when the converter is given the PDF with its tags removed, because such a file carries no alt text to find; the row "Figure alt" reports separately how many of the figures that have alt text in the truth got the same text. With `--tagged` the alt text is part of the match. Every converter is scored the same way.
+
 Results: `semantic-results.md`, `semantic-files.csv`.
 
 ### Other converters

@@ -25,6 +25,7 @@ internal sealed class DocumentContext
             RemoveBidiControls = true,
         });
         _outline = new Lazy<Dictionary<int, List<OutlineEntry>>>(BuildOutline, LazyThreadSafetyMode.ExecutionAndPublication);
+        Facts = new DocumentFacts(this);
     }
 
     internal PdfDocument Document { get; }
@@ -36,6 +37,9 @@ internal sealed class DocumentContext
     internal IPdfHtmlTextSource TextSource { get; }
 
     internal PdfTextExtractor Extractor { get; }
+
+    /// <summary>Document-wide facts for the reflowing output (type statistics, structure tree by page, form fields).</summary>
+    internal DocumentFacts Facts { get; }
 
     /// <summary>The zero-based indices being converted, ascending.</summary>
     internal IReadOnlyList<int> SelectedPages { get; set; } = [];

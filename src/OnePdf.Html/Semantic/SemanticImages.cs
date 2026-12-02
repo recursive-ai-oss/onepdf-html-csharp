@@ -1,0 +1,173 @@
+using OneImage;
+using OneImage.Pdf;
+using OnePdf.Text;
+
+namespace OnePdf.Html;
+
+/// <summary>Writes the images of a page as assets (a JPEG passed through when a browser can show it as stored, otherwise PNG) and wraps them in <c>figure</c> nodes.</summary>
+internal static class SemanticImages
+{
+    private static int s_registered;
+
+    internal static SNode? Figure(EmitContext c, PageImage im, string? alt)
+    {
+        SNode? img = Image(c, im, alt);
+        if (img is null)
+        {
+            return null;
+        }
+
+        var fig = new SNode("figure");
+        fig.Kids.Add(img);
+        return fig;
+    }
+
+    internal static SNode? Image(EmitContext c, PageImage im, string? alt)
+    {
+        if (Interlocked.Exchange(ref s_registered, 1) == 0)
+        {
+            PdfImageCodecs.Register(PdfImageDecoderRegistry.Default);
+        }
+
+        c.CancellationToken.ThrowIfCancellationRequested();
+        PdfImageData data;
+        try
+        {
+            PdfImageData? first = im.Image.GetData(new PdfImageOptions { PreferEncoded = true }, c.CancellationToken);
+            if (first is null || first.IsStencil)
+            {
+                return null;
+            }
+
+            data = first;
+            string? url;
+            int w = data.Width;
+            int h = data.Height;
+            if (CanPassThrough(data))
+            {
+                url = c.Assets.Add("image/jpeg", "jpg", data.EncodedData.ToArray());
+            }
+            else
+            {
+                if (!data.IsDecoded)
+                {
+                    data = im.Image.GetData(PdfImageOptions.Default, c.CancellationToken) ?? data;
+                }
+
+                byte[]? png = EncodePng(c, data);
+                if (png is null)
+                {
+                    c.Report(PdfSeverity.Info, "image-skipped", "an image that cannot be shown as a picture (no decoder or an unsupported colour space) was left out");
+                    return null;
+                }
+
+                url = c.Assets.Add("image/png", "png", png);
+                w = data.Width;
+                h = data.Height;
+            }
+
+            if (url is null)
+            {
+                c.Report(PdfSeverity.Warning, "assets-limit", "an image was left out because the page reached its asset limit");
+                return null;
+            }
+
+            var img = new SNode("img");
+            img.Set("src", url).Set("alt", alt ?? string.Empty).Set("width", RunBuilder.Num(w)).Set("height", RunBuilder.Num(h)).Set("loading", "lazy").Set("decoding", "async");
+            if (alt is null)
+            {
+                c.Report(PdfSeverity.Info, "image-no-alt", "an image has no description in the PDF; it is written with empty alternative text");
+            }
+
+            return img;
+        }
+        catch (PdfException ex)
+        {
+            c.Report(PdfSeverity.Warning, "image-failed", "an image could not be read and was left out: " + ex.Message);
+            return null;
+        }
+    }
+
+    private static bool CanPassThrough(PdfImageData d)
+    {
+        if (d.EncodedFilter != "DCTDecode" || d.EncodedData.Length == 0 || d.Alpha is not null)
+        {
+            return false;
+        }
+
+        PdfImageSemantics s = d.Semantics;
+        int comps = s.ColorSpace?.ComponentCount ?? 0;
+        return s.Decode is null && s.ColorKeyMask is null && comps is 1 or 3 && IsJpeg(d.EncodedData.Span);
+    }
+
+    private static bool IsJpeg(ReadOnlySpan<byte> b) => b.Length > 4 && b[0] == 0xFF && b[1] == 0xD8;
+
+    private static byte[]? EncodePng(EmitContext c, PdfImageData d)
+    {
+        if (!d.IsDecoded || d.ColorSpace is null || d.Width <= 0 || d.Height <= 0)
+        {
+            return null;
+        }
+
+        long pixels = (long)d.Width * d.Height;
+        if (pixels > c.Options.MaxRasterPixels)
+        {
+            c.Report(PdfSeverity.Warning, "image-too-large", "an image with more pixels than the raster limit was left out");
+            return null;
+        }
+
+        int comps = d.ColorSpace.ComponentCount;
+        ReadOnlySpan<byte> s = d.Samples.Span;
+        if (comps is not (1 or 3 or 4) || s.Length < pixels * comps)
+        {
+            return null;
+        }
+
+        var px = new Rgba32[pixels];
+        PdfImageAlpha? alpha = d.Alpha;
+        for (int y = 0; y < d.Height; y++)
+        {
+            for (int x = 0; x < d.Width; x++)
+            {
+                int i = y * d.Width + x;
+                int o = i * comps;
+                byte r;
+                byte g;
+                byte b;
+                switch (comps)
+                {
+                    case 1:
+                        r = g = b = s[o];
+                        break;
+                    case 3:
+                        r = s[o];
+                        g = s[o + 1];
+                        b = s[o + 2];
+                        break;
+                    default:
+                        // CMYK, 0 = no ink: the simple device conversion; a colour-managed one is the picture reader's business.
+                        int k = 255 - s[o + 3];
+                        r = (byte)((255 - s[o]) * k / 255);
+                        g = (byte)((255 - s[o + 1]) * k / 255);
+                        b = (byte)((255 - s[o + 2]) * k / 255);
+                        break;
+                }
+
+                byte a = 255;
+                if (alpha is not null && alpha.Width > 0 && alpha.Height > 0)
+                {
+                    int ax = (int)((long)x * alpha.Width / d.Width);
+                    int ay = (int)((long)y * alpha.Height / d.Height);
+                    a = alpha.Values.Span[(ay * alpha.Width) + ax];
+                }
+
+                px[i] = new Rgba32(r, g, b, a);
+            }
+        }
+
+        OneImage.Image image = OneImage.Image.FromPixels<Rgba32>(px, d.Width, d.Height);
+        using var ms = new MemoryStream();
+        image.Save(ms, PngFormat.Instance, cancellationToken: c.CancellationToken);
+        return ms.ToArray();
+    }
+}
