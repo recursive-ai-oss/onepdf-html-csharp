@@ -1,0 +1,306 @@
+using OnePdf.Text;
+
+namespace OnePdf.Html;
+
+/// <summary>The size and weight of one line of text, summed over its words by characters.</summary>
+internal readonly record struct LineProfile(double Size, bool Bold, bool Italic, int Chars, string? Font)
+{
+    internal static LineProfile Of(PdfHtmlTextLine line)
+    {
+        // The size most characters have; ties go to the smaller size so a lone large initial does not make a line a heading.
+        Span<(double Size, int Chars)> sizes = stackalloc (double, int)[8];
+        int n = 0;
+        int chars = 0;
+        int bold = 0;
+        int italic = 0;
+        string? font = null;
+        int fontChars = 0;
+        foreach (PdfHtmlTextWord w in line.Words)
+        {
+            int len = w.Text.Length;
+            if (len == 0)
+            {
+                continue;
+            }
+
+            chars += len;
+            if (w.IsBold)
+            {
+                bold += len;
+            }
+
+            if (w.IsItalic)
+            {
+                italic += len;
+            }
+
+            if (len > fontChars)
+            {
+                fontChars = len;
+                font = w.FontName;
+            }
+
+            double size = Math.Round(w.FontSize * 2) / 2;
+            int k = 0;
+            while (k < n && sizes[k].Size != size)
+            {
+                k++;
+            }
+
+            if (k < n)
+            {
+                sizes[k].Chars += len;
+            }
+            else if (n < sizes.Length)
+            {
+                sizes[n++] = (size, len);
+            }
+        }
+
+        if (chars == 0)
+        {
+            return new LineProfile(0, false, false, 0, null);
+        }
+
+        double best = sizes[0].Size;
+        int bestChars = sizes[0].Chars;
+        for (int i = 1; i < n; i++)
+        {
+            if (sizes[i].Chars > bestChars || sizes[i].Chars == bestChars && sizes[i].Size < best)
+            {
+                best = sizes[i].Size;
+                bestChars = sizes[i].Chars;
+            }
+        }
+
+        return new LineProfile(best, bold * 10 >= chars * 7, italic * 10 >= chars * 7, chars, font);
+    }
+}
+
+/// <summary>
+/// What the whole document says about its type, found by reading a bounded sample of pages: the size of body text, which larger sizes are headings and
+/// in what order, how much of the text is small print, and the main font family. The same sample on the same file always gives the same answer.
+/// </summary>
+internal sealed class TextStats
+{
+    private const int MaxSamplePages = 40;
+
+    private readonly double[] _tiers;
+
+    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured)
+    {
+        BodySize = body;
+        _tiers = tiers;
+        SmallShare = smallShare;
+        Family = family;
+        Measured = measured;
+    }
+
+    /// <summary>The size of the text most of the document is set in, in points.</summary>
+    internal double BodySize { get; }
+
+    /// <summary>The share of characters set clearly smaller than the body text (0 to 1).</summary>
+    internal double SmallShare { get; }
+
+    /// <summary>The generic family ("serif", "sans" or "mono") most characters are set in.</summary>
+    internal string Family { get; }
+
+    /// <summary>False when the sample held no text (a scanned file), so the values are guesses.</summary>
+    internal bool Measured { get; }
+
+    /// <summary>The heading sizes, largest first.</summary>
+    internal IReadOnlyList<double> Tiers => _tiers;
+
+    internal static TextStats Unmeasured { get; } = new(10, [], 0, "sans", false);
+
+    /// <summary>The heading level a size gets: the largest heading size is 1, the next 2, and so on up to 6.</summary>
+    internal int LevelOf(double size, bool bold)
+    {
+        if (size >= BodySize * 1.12)
+        {
+            int rank = 1;
+            foreach (double t in _tiers)
+            {
+                if (t > size + 0.6)
+                {
+                    rank++;
+                }
+            }
+
+            return Math.Min(rank, 6);
+        }
+
+        _ = bold;
+        return Math.Min(_tiers.Length + 1, 6);
+    }
+
+    internal static TextStats Measure(DocumentContext ctx, CancellationToken cancellationToken)
+    {
+        int count = ctx.Document.Pages.Count;
+        int step = Math.Max(1, (count + MaxSamplePages - 1) / MaxSamplePages);
+        var pages = new List<PdfHtmlPageText>();
+        for (int i = 0; i < count; i += step)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            PdfPageText layer;
+            try
+            {
+                layer = ctx.Extractor.ExtractPage(i, cancellationToken);
+            }
+            catch (PdfException)
+            {
+                continue;
+            }
+
+            if (PdfHtmlTextSources.IsTextLayerUsable(layer))
+            {
+                pages.Add(PdfHtmlPageText.FromTextLayer(layer));
+            }
+        }
+
+        return From(pages);
+    }
+
+    /// <summary>The statistics of one page alone, for a document whose sample held no text of its own (a scan whose text is recognised page by page).</summary>
+    internal static TextStats OfPage(PdfHtmlPageText page) => From([page]);
+
+    private static TextStats From(IReadOnlyList<PdfHtmlPageText> pages)
+    {
+        var sizeChars = new Dictionary<double, long>();
+        var tierLines = new Dictionary<double, int>();
+        var lineSizes = new List<(double Size, int Chars)>();
+        var familyChars = new Dictionary<string, long>(StringComparer.Ordinal);
+        long total = 0;
+        foreach (PdfHtmlPageText page in pages)
+        {
+            foreach (PdfHtmlTextBlock b in page.Blocks)
+            {
+                if (b.Role != PdfTextRole.Body)
+                {
+                    continue;
+                }
+
+                foreach (PdfHtmlTextLine l in b.Lines)
+                {
+                    foreach (PdfHtmlTextWord w in l.Words)
+                    {
+                        if (w.Text.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        double s = Math.Round(w.FontSize * 2) / 2;
+                        sizeChars[s] = sizeChars.GetValueOrDefault(s) + w.Text.Length;
+                        string fam = FontStyle.Family(w.FontName);
+                        familyChars[fam] = familyChars.GetValueOrDefault(fam) + w.Text.Length;
+                        total += w.Text.Length;
+                    }
+
+                    LineProfile p = LineProfile.Of(l);
+                    if (p.Chars > 0)
+                    {
+                        lineSizes.Add((p.Size, p.Chars));
+                    }
+                }
+            }
+        }
+
+        if (total == 0)
+        {
+            return Unmeasured;
+        }
+
+        double body = 0;
+        long bodyChars = -1;
+        foreach (KeyValuePair<double, long> kv in sizeChars.OrderBy(static k => k.Key))
+        {
+            if (kv.Value > bodyChars)
+            {
+                body = kv.Key;
+                bodyChars = kv.Value;
+            }
+        }
+
+        long small = 0;
+        foreach (KeyValuePair<double, long> kv in sizeChars)
+        {
+            if (kv.Key <= body * 0.93 && kv.Key >= body * 0.6)
+            {
+                small += kv.Value;
+            }
+        }
+
+        foreach ((double size, int chars) in lineSizes)
+        {
+            if (size >= body * 1.12 && chars <= 200)
+            {
+                tierLines[size] = tierLines.GetValueOrDefault(size) + 1;
+            }
+        }
+
+        // Neighbouring sizes (a few tenths apart) are one tier.
+        var tiers = new List<double>();
+        foreach (double s in tierLines.Keys.OrderByDescending(static k => k))
+        {
+            if (tiers.Count == 0 || tiers[^1] - s > 0.6)
+            {
+                tiers.Add(s);
+            }
+        }
+
+        string family = familyChars.OrderByDescending(static k => k.Value).ThenBy(static k => k.Key, StringComparer.Ordinal).First().Key;
+        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true);
+    }
+}
+
+/// <summary>The document-wide facts the reflowing output needs, each worked out once on first use and shared by every page.</summary>
+internal sealed class DocumentFacts
+{
+    private readonly DocumentContext _context;
+    private readonly Lazy<TextStats> _stats;
+    private readonly Lazy<TagIndex?> _tags;
+    private readonly Lazy<Dictionary<PdfDictionary, PdfFormField>> _widgets;
+
+    internal DocumentFacts(DocumentContext context)
+    {
+        _context = context;
+        _stats = new Lazy<TextStats>(() => TextStats.Measure(_context, CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication);
+        _tags = new Lazy<TagIndex?>(() => TagIndex.Build(_context.Document, CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication);
+        _widgets = new Lazy<Dictionary<PdfDictionary, PdfFormField>>(BuildWidgets, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>The type facts of the document, from a bounded sample of its pages.</summary>
+    internal TextStats Stats => _stats.Value;
+
+    /// <summary>The structure tree cut up by page, or null when the file is untagged or its tree holds no page content.</summary>
+    internal TagIndex? Tags => _tags.Value;
+
+    /// <summary>The form field a widget annotation belongs to, or null.</summary>
+    internal PdfFormField? FieldOf(PdfDictionary widget) => _widgets.Value.TryGetValue(widget, out PdfFormField? f) ? f : null;
+
+    private Dictionary<PdfDictionary, PdfFormField> BuildWidgets()
+    {
+        var map = new Dictionary<PdfDictionary, PdfFormField>(ReferenceEqualityComparer.Instance);
+        PdfAcroForm? form = _context.Document.Form;
+        if (form is null)
+        {
+            return map;
+        }
+
+        int seen = 0;
+        foreach (PdfFormField f in form.TerminalFields)
+        {
+            if (++seen > 100_000)
+            {
+                break;
+            }
+
+            foreach (PdfDictionary w in f.Widgets)
+            {
+                map[w] = f;
+            }
+        }
+
+        return map;
+    }
+}

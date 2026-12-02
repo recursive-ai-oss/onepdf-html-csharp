@@ -107,6 +107,24 @@ internal abstract class PageEmitter
     /// <summary>The class on <c>body</c>.</summary>
     internal abstract string BodyClass { get; }
 
+    /// <summary>The stylesheet text for the document head of this document. Defaults to <see cref="Css"/>.</summary>
+    internal virtual string CssFor(DocumentContext document) => Css;
+
+    /// <summary>
+    /// True for an emitter that builds a model of each page first and joins a page to its predecessor before writing it, so what a page break cuts
+    /// (a paragraph, a list, a table) is written once. Such an emitter implements <see cref="Prepare"/>, <see cref="Join"/> and <see cref="Render"/>.
+    /// </summary>
+    internal virtual bool JoinsPages => false;
+
+    /// <summary>Builds the model of one page. Called once per page, possibly on several threads.</summary>
+    internal virtual object Prepare(EmitContext context) => throw new NotSupportedException();
+
+    /// <summary>Joins the model of a page to the model of the page that follows it directly. Called in page order on one thread.</summary>
+    internal virtual void Join(object previous, object next) => throw new NotSupportedException();
+
+    /// <summary>Writes a prepared (and joined) page into the context's builder.</summary>
+    internal virtual RecursiveAI.OneHtml.Mutation.MutableNode Render(EmitContext context, object model) => throw new NotSupportedException();
+
     /// <summary>Builds the page's element in <paramref name="context"/>'s builder; the caller serialises it.</summary>
     internal abstract RecursiveAI.OneHtml.Mutation.MutableNode Emit(EmitContext context);
 }

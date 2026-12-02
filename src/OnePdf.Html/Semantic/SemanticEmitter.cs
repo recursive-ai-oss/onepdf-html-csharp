@@ -1,183 +1,99 @@
 using System.Globalization;
-using System.Text;
 using OnePdf.Text;
 using RecursiveAI.OneHtml.Mutation;
 
 namespace OnePdf.Html;
 
 /// <summary>
-/// Reflowing output: each page is a <c>section</c> holding its blocks, in reading order, as paragraphs. A block whose text is the title of an outline
-/// entry pointing at the page becomes a heading of the entry's depth. Words that lie under a link are wrapped in an anchor.
+/// Reflowing output: headings, paragraphs, lists, tables, figures and notes in reading order, in plain semantic HTML. A tagged file's structure tree
+/// decides the elements; any other page is read from its layout. A paragraph, list or table that a page break cuts is written once.
 /// </summary>
 internal sealed class SemanticEmitter : PageEmitter
 {
     internal override string BodyClass => "onepdf-semantic";
 
-    internal override string Css =>
-        "body{font-family:system-ui,sans-serif;line-height:1.5;max-width:50rem;margin:0 auto;padding:1rem}" +
-        ".page{border-bottom:1px solid #ccc;margin-bottom:2rem;padding-bottom:1rem}" +
-        ".page p{margin:.5em 0}.page .header,.page .footer{color:#555;font-size:.85em}";
+    internal override string Css => CssWith("system-ui,sans-serif");
 
-    internal override MutableNode Emit(EmitContext c)
+    internal override string CssFor(DocumentContext document)
     {
+        if (document.Options.FontMapping == PdfHtmlFontMapping.None)
+        {
+            return Css;
+        }
+
+        return CssWith(document.Facts.Stats.Family switch
+        {
+            "serif" => "Georgia,'Times New Roman',serif",
+            "mono" => "ui-monospace,Menlo,Consolas,monospace",
+            _ => "system-ui,sans-serif",
+        });
+    }
+
+    private static string CssWith(string family) =>
+        "body{font-family:" + family + ";line-height:1.5;max-width:50rem;margin:0 auto;padding:1rem}" +
+        "img{max-width:100%;height:auto}figure{margin:1em 0}figcaption,caption{font-size:.9em;color:#444}" +
+        ".page{border-bottom:1px solid #ccc;margin-bottom:2rem;padding-bottom:1rem}.page-marker{display:block;height:0}" +
+        "p{margin:.5em 0}.header,.footer{color:#555;font-size:.85em}pre{white-space:pre-wrap}" +
+        "table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.2em .5em;text-align:left}" +
+        ".annotation{border-left:3px solid #ccc;padding-left:.75em;color:#444;font-size:.9em}" +
+        "aside[role=doc-footnote]{font-size:.85em;margin:1em 0}.backlink::before{content:\"\\21A9\"}" +
+        ".ff-serif{font-family:Georgia,'Times New Roman',serif}.ff-sans{font-family:system-ui,Arial,sans-serif}";
+
+    internal override bool JoinsPages => true;
+
+    internal override object Prepare(EmitContext c)
+    {
+        DocumentContext doc = c.Document;
+        PdfHtmlPageAnalysis a = c.Analysis;
+        TextStats stats = doc.Facts.Stats;
+        if (!stats.Measured)
+        {
+            stats = TextStats.OfPage(a.Text);
+        }
+
+        var pc = new SemanticPageContext(c, stats);
+        PageObjects objects = PageObjects.For(doc, a);
+        TagIndex? tags = doc.Facts.Tags;
+        if (tags is not null && TaggedBuilder.Covers(a, tags))
+        {
+            return TaggedBuilder.Build(pc, objects, tags);
+        }
+
+        return new UntaggedBuilder(pc, objects).Build();
+    }
+
+    internal override void Join(object previous, object next)
+    {
+        SPage a = (SPage)previous;
+        SPage b = (SPage)next;
+        PageJoiner.Join(a, b);
+    }
+
+    internal override MutableNode Render(EmitContext c, object model)
+    {
+        var page = (SPage)model;
         HtmlBuilder b = c.Builder;
         PdfHtmlPageAnalysis a = c.Analysis;
         string n = (a.PageIndex + 1).ToString(CultureInfo.InvariantCulture);
-        MutableNode section = b.Element("section", ("id", "page-" + n), ("class", "page"), ("data-page", n));
-
-        List<OutlineEntry>? outline = c.Document.Outline.TryGetValue(a.PageIndex, out List<OutlineEntry>? o) ? o : null;
-        var used = new bool[a.Links.Count];
-        foreach (PdfHtmlTextBlock block in a.Text.Blocks)
+        MutableNode root;
+        if (c.Options.PageBoundaries == PdfHtmlPageBoundaries.Section)
         {
-            c.CancellationToken.ThrowIfCancellationRequested();
-            if (block.Lines.Count == 0)
-            {
-                continue;
-            }
-
-            if (block.IsTable)
-            {
-                foreach (PdfHtmlTextLine line in block.Lines)
-                {
-                    MutableNode row = b.Add(section, "p", ("class", "row"));
-                    AddInline(c, row, [line], used);
-                }
-
-                continue;
-            }
-
-            string tag = "p";
-            string? cls = null;
-            IReadOnlyList<PdfHtmlTextLine> lines = block.Lines;
-            if (block.Role == PdfTextRole.Header)
-            {
-                cls = "header";
-            }
-            else if (block.Role == PdfTextRole.Footer)
-            {
-                cls = "footer";
-            }
-            else if (outline is not null)
-            {
-                // A heading is a block (or the first line of one) that reads exactly like an outline entry pointing at this page.
-                string whole = DocumentContext.NormalizeKey(string.Join(' ', block.Lines.Select(static l => l.Text)));
-                string firstLine = DocumentContext.NormalizeKey(block.Lines[0].Text);
-                int at = outline.FindIndex(e => e.Key == whole);
-                int take = block.Lines.Count;
-                if (at < 0)
-                {
-                    at = outline.FindIndex(e => e.Key == firstLine);
-                    take = 1;
-                }
-
-                if (at >= 0)
-                {
-                    string h = "h" + Math.Clamp(outline[at].Level, 1, 6).ToString(CultureInfo.InvariantCulture);
-                    outline.RemoveAt(at);
-                    MutableNode headingEl = b.Add(section, h);
-                    SetDirection(headingEl, block);
-                    AddInline(c, headingEl, [.. block.Lines.Take(take)], used);
-                    lines = [.. block.Lines.Skip(take)];
-                }
-            }
-
-            if (lines.Count == 0)
-            {
-                continue;
-            }
-
-            MutableNode el = b.Add(section, tag);
-            if (cls is not null)
-            {
-                el.SetAttribute("class", cls);
-            }
-
-            SetDirection(el, block);
-            AddInline(c, el, lines, used);
+            root = b.Element("section", ("id", "page-" + n), ("class", "page"), ("data-page", n));
+        }
+        else
+        {
+            root = b.Document.CreateDocumentFragment();
+            string label = c.Document.Document.PageLabels?.GetLabel(a.PageIndex) is { Length: > 0 and <= 64 } l ? l : n;
+            b.Add(root, "span", ("id", "page-" + n), ("class", "page-marker"), ("role", "doc-pagebreak"), ("aria-label", "Page " + label));
         }
 
-        for (int i = 0; i < used.Length; i++)
-        {
-            if (!used[i])
-            {
-                c.Report(PdfSeverity.Info, "link-unplaced", "a link that covers no text was left out of the reflowing output");
-            }
-        }
-
-        return section;
+        SemanticRenderer.Render(b, root, page.Header);
+        SemanticRenderer.Render(b, root, page.Blocks);
+        SemanticRenderer.Render(b, root, page.Footer);
+        return root;
     }
 
-    private static void SetDirection(MutableNode el, PdfHtmlTextBlock block)
-    {
-        if (block.Direction == PdfTextDirection.RightToLeft)
-        {
-            el.SetAttribute("dir", "rtl");
-        }
-    }
-
-    private static void AddInline(EmitContext c, MutableNode parent, IReadOnlyList<PdfHtmlTextLine> lines, bool[] used)
-    {
-        HtmlBuilder b = c.Builder;
-        var text = new StringBuilder();
-        MutableNode current = parent;
-        int currentLink = -1;
-        bool first = true;
-
-        void Flush()
-        {
-            if (text.Length > 0)
-            {
-                b.AddText(current, text.ToString());
-                text.Clear();
-            }
-        }
-
-        foreach (PdfHtmlTextLine line in lines)
-        {
-            foreach (PdfHtmlTextWord w in line.Words)
-            {
-                if (w.Text.Length == 0)
-                {
-                    continue;
-                }
-
-                int link = FindLink(c.Analysis.Links, w.Bounds);
-                string? href = link >= 0 ? c.ResolveHref(c.Analysis.Links[link]) : null;
-                if (href is null)
-                {
-                    link = -1;
-                }
-
-                if (link != currentLink)
-                {
-                    // The separating space belongs outside the anchor, so the link text is the words only.
-                    if (!first)
-                    {
-                        text.Append(' ');
-                    }
-
-                    Flush();
-                    current = parent;
-                    if (link >= 0)
-                    {
-                        current = b.Add(parent, "a", ("href", href!), ("rel", "noopener noreferrer"));
-                        used[link] = true;
-                    }
-
-                    currentLink = link;
-                }
-                else if (!first)
-                {
-                    text.Append(' ');
-                }
-
-                text.Append(w.Text);
-                first = false;
-            }
-        }
-
-        Flush();
-    }
+    internal override MutableNode Emit(EmitContext context) => Render(context, Prepare(context));
 
     internal static int FindLink(IReadOnlyList<PdfHtmlLink> links, PdfRectangle word)
     {
@@ -193,5 +109,90 @@ internal sealed class SemanticEmitter : PageEmitter
         }
 
         return -1;
+    }
+}
+
+/// <summary>Joins the end of one page's model to the start of the next page's: what a page break cut in two is written once.</summary>
+internal static class PageJoiner
+{
+    internal static void Join(SPage a, SPage b)
+    {
+        if (a.Blocks.Count == 0 || b.Blocks.Count == 0)
+        {
+            return;
+        }
+
+        // Walk down the last element of the first page and the first element of the second while they are the same element (same structure element, or an
+        // untagged paragraph or list that goes on).
+        var pairs = new List<(SNode Left, SNode Right, List<SNode> RightList)>();
+        List<SNode> left = a.Blocks;
+        List<SNode> right = b.Blocks;
+        while (left.Count > 0 && right.Count > 0 && pairs.Count < 256)
+        {
+            SNode x = left[^1];
+            SNode y = right[0];
+            if (!Same(x, y))
+            {
+                break;
+            }
+
+            pairs.Add((x, y, right));
+            left = x.Kids;
+            right = y.Kids;
+        }
+
+        // The unit that continues is the outermost matched element that is a text block, list or table; the containers above it (a document, a section)
+        // stay with their own pages, so the rest of the second page is not pulled into the first.
+        int unit = pairs.FindIndex(static p => IsUnit(p.Left.Tag));
+        if (unit < 0)
+        {
+            return;
+        }
+
+        for (int k = pairs.Count - 1; k >= unit; k--)
+        {
+            (SNode x, SNode y, List<SNode> list) = pairs[k];
+            if (x.Runs is not null && y.Runs is not null)
+            {
+                RunBuilder.Append(x.Runs, y.Runs);
+                x.OpenEnd = y.OpenEnd;
+                x.FullEnd = y.FullEnd;
+            }
+            else if (y.Runs is not null)
+            {
+                x.Runs = y.Runs;
+            }
+
+            if (x.Tag is "ul" or "ol")
+            {
+                x.NextNumber = y.NextNumber;
+            }
+
+            x.Kids.AddRange(y.Kids);
+            list.RemoveAt(0);
+        }
+
+        // A container the move left empty has nothing to show on the second page.
+        for (int k = unit - 1; k >= 0; k--)
+        {
+            (SNode _, SNode y, List<SNode> list) = pairs[k];
+            if (y.Kids.Count == 0 && y.Runs is null)
+            {
+                list.RemoveAt(0);
+            }
+        }
+    }
+
+    private static bool IsUnit(string tag) =>
+        tag is "p" or "ul" or "ol" or "table" or "aside" or "blockquote" or "figure" or "pre" or "figcaption" or "dl" || tag.Length == 2 && tag[0] == 'h' && tag[1] is >= '1' and <= '6';
+
+    private static bool Same(SNode x, SNode y)
+    {
+        if (x.Key is not null || y.Key is not null)
+        {
+            return x.Key is not null && y.Key is not null && x.Key.Equals(y.Key) && x.Tag == y.Tag;
+        }
+
+        return UntaggedBuilder.Continues(x, y) || UntaggedBuilder.ContinuesList(x, y);
     }
 }
