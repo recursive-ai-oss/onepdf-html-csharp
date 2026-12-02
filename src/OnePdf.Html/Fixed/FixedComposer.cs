@@ -20,6 +20,7 @@ internal sealed partial class FixedComposer : PdfDevice
     private readonly FixedTextContext? _textContext;
     private readonly PdfMatrix _out;
     private readonly string? _colorOverride;
+    private readonly bool _isCell;
     private readonly Dictionary<int, string> _masks = [];
     private readonly Stack<Canvas> _canvases = new();
     private Canvas _cv;
@@ -44,6 +45,7 @@ internal sealed partial class FixedComposer : PdfDevice
         _s = state;
         _b = builder;
         _out = outMatrix;
+        _isCell = true;
         _colorOverride = colorOverride;
         _cv = new Canvas(null, forceSvg: true);
     }

@@ -805,6 +805,12 @@ internal sealed partial class FixedComposer
     private void RasterFallback(PdfBounds px, string reason)
     {
         _s.CountFallback(reason);
+        if (_isCell)
+        {
+            // A pattern cell has its own space; the page picture can't stand in for it.
+            return;
+        }
+
         double x0 = Math.Max(0, Math.Floor(px.Left - 1));
         double y0 = Math.Max(0, Math.Floor(px.Bottom - 1));
         double x1 = Math.Min(_s.WidthPx, Math.Ceiling(px.Right + 1));

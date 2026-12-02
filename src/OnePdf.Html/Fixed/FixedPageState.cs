@@ -58,8 +58,20 @@ internal sealed class FixedPageState
     {
         Image piece = raster.Crop(x, y, w, h);
         using var ms = new MemoryStream();
-        piece.Save(ms, PngFormat.Instance, cancellationToken: Emit.CancellationToken);
-        return Emit.Assets.Add("image/png", "png", ms.ToArray());
+        // The picture is opaque (the page on white paper): a large piece is a smooth area such as a gradient or a photograph, which JPEG stores in a fraction of the size.
+        bool jpeg = (long)w * h >= 40_000;
+        if (jpeg)
+        {
+            piece.Save(ms, JpegFormat.Instance, new SaveOptions { EncoderOptions = new JpegEncoderOptions { Quality = 88 } }, Emit.CancellationToken);
+        }
+        else
+        {
+            piece.Save(ms, PngFormat.Instance, cancellationToken: Emit.CancellationToken);
+        }
+
+        byte[] data = ms.ToArray();
+        string key = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(data).AsSpan(0, 9)).Replace('+', '-').Replace('/', '_');
+        return Emit.Assets.Add(jpeg ? "image/jpeg" : "image/png", jpeg ? "jpg" : "png", data, key);
     }
 
     /// <summary>A new id, unique in the document: page number and a counter.</summary>

@@ -188,7 +188,7 @@ public class FixedVectorTests
     {
         string fn = RawPdf.Stream("/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 2 copy mul }");
         string html = RawPdf.Fixed(RawPdf.Build("/S1 sh", "/Shading << /S1 << /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Matrix [200 0 0 200 0 0] /Function 5 0 R >> >>", 200, 200, fn), out IReadOnlyList<PdfHtmlDiagnostic> diagnostics);
-        Assert.Contains("href=\"data:image/png", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"data:image/", html, StringComparison.Ordinal);
         Assert.Contains(diagnostics, static d => d.Code == "raster-fallback" && d.Message.Contains("function-based shading", StringComparison.Ordinal));
     }
 
