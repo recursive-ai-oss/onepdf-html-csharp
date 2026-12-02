@@ -52,7 +52,8 @@ public sealed class PdfHtmlConverter : IDisposable
             foreach (PdfDiagnostic d in Document.Diagnostics
                 .OrderBy(static d => d.ObjectNumber).ThenBy(static d => d.Offset).ThenBy(static d => d.Message, StringComparer.Ordinal))
             {
-                list.Add(new PdfHtmlDiagnostic(d.Severity, PdfHtmlDiagnosticSource.Pdf, -1, string.Empty, d.ToString()));
+                list.Add(new PdfHtmlDiagnostic(d.Severity, PdfHtmlDiagnosticSource.Pdf, -1, string.Empty,
+                    d.Message + (d.ObjectNumber >= 0 ? $" (object {d.ObjectNumber})" : string.Empty) + (d.Offset >= 0 ? $" (offset {d.Offset})" : string.Empty)));
                 if (list.Count >= MaxStoredDiagnostics)
                 {
                     return list;
@@ -175,7 +176,7 @@ public sealed class PdfHtmlConverter : IDisposable
         try
         {
             analysis = PageAnalyzer.Analyze(_context, pageIndex, cancellationToken);
-            var builder = new HtmlBuilder();
+            var builder = new HtmlBuilder(Options);
             var ctx = new EmitContext(_context, analysis, sink, builder, assets, cancellationToken);
             RecursiveAI.OneHtml.Mutation.MutableNode node = _emitter.Emit(ctx);
             string html = builder.Serialize(node);
@@ -187,7 +188,7 @@ public sealed class PdfHtmlConverter : IDisposable
 
             return Finish(pageIndex, analysis.Width, analysis.Height, html, assets.Assets, analysis.Diagnostics);
         }
-        catch (Exception ex) when (ex is PdfException or PdfHtmlLimitException)
+        catch (Exception ex) when (ex is PdfException or PdfHtmlLimitException or RecursiveAI.OneHtml.Mutation.DomException)
         {
             // One bad page does not stop the document: it is written empty and the reason is reported.
             var diagnostics = new List<PdfHtmlDiagnostic>(analysis?.Diagnostics ?? [])

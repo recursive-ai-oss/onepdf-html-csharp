@@ -12,6 +12,16 @@ internal sealed class HtmlBuilder
 
     internal HtmlBuilder() => _doc = MutableDocument.Parse(string.Empty);
 
+    /// <summary>
+    /// A builder whose single values (an attribute such as an inline image, or one paragraph) may be as large as the page's output limit allows;
+    /// OneHtml's own default of 1 MiB per value would refuse a picture inlined as a <c>data:</c> URI.
+    /// </summary>
+    internal HtmlBuilder(PdfHtmlOptions options)
+    {
+        long value = Math.Min(int.MaxValue / 4, (options.MaxOutputBytesPerPage / 3 * 4) + 4096);
+        _doc = MutableDocument.Parse(string.Empty, null, new MutableDocumentOptions { MaxValueLength = (int)value, MaxValueStoreChars = value * 2 });
+    }
+
     internal MutableDocument Document => _doc;
 
     /// <summary>A detached element with the given attributes (name, value pairs).</summary>
