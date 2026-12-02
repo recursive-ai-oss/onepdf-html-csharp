@@ -1,0 +1,129 @@
+namespace OnePdf.Html;
+
+/// <summary>Which kind of HTML a conversion writes.</summary>
+public enum PdfHtmlMode
+{
+    /// <summary>Reflowing HTML: the text of each page as paragraphs and headings in reading order, with links and document metadata. No page images.</summary>
+    Semantic = 0,
+
+    /// <summary>Each page is a box of the page's size, drawn as a picture, with the page's text laid over it as transparent, selectable, positioned text.</summary>
+    FixedLayout = 1,
+}
+
+/// <summary>How the output is split into files by the path-based conversion methods.</summary>
+public enum PdfHtmlOutputLayout
+{
+    /// <summary>One HTML file holding every page.</summary>
+    SingleFile = 0,
+
+    /// <summary>A directory with one HTML file per page (<c>page-0001.html</c>, ...) and an <c>index.html</c> that links them.</summary>
+    PagePerFile = 1,
+}
+
+/// <summary>Where images produced by the conversion are stored.</summary>
+public enum PdfHtmlAssetMode
+{
+    /// <summary>Inside the HTML as <c>data:</c> URIs; the output needs no other file.</summary>
+    Inline = 0,
+
+    /// <summary>As separate files next to the HTML, referenced by relative paths.</summary>
+    Files = 1,
+}
+
+/// <summary>
+/// Options for a conversion. Every property has a default that is safe for untrusted input; an instance is immutable once built
+/// and can be shared between conversions and threads.
+/// </summary>
+public sealed class PdfHtmlOptions
+{
+    /// <summary>The options with every default.</summary>
+    public static PdfHtmlOptions Default { get; } = new();
+
+    /// <summary>The kind of HTML to write. Default <see cref="PdfHtmlMode.Semantic"/>.</summary>
+    public PdfHtmlMode Mode { get; init; } = PdfHtmlMode.Semantic;
+
+    /// <summary>The pages to convert. Default: every page. Pages outside the document are ignored with a diagnostic.</summary>
+    public PdfHtmlPageRanges PageRanges { get; init; } = PdfHtmlPageRanges.All;
+
+    /// <summary>
+    /// The password for an encrypted document, tried as the user password and then as the owner password. Null or empty means the empty password.
+    /// A wrong password raises <see cref="PdfPasswordException"/> when the document is opened.
+    /// </summary>
+    public string? Password { get; init; }
+
+    /// <summary>The parsing and interpretation bounds of OnePDF. Default <see cref="PdfLimits.Default"/>.</summary>
+    public PdfLimits Limits { get; init; } = PdfLimits.Default;
+
+    /// <summary>When true, every repair OnePDF would make while reading the file raises <see cref="PdfFormatException"/> instead. Default false.</summary>
+    public bool Strict { get; init; }
+
+    /// <summary>The most bytes the input may have when it is read into memory (a path or a stream). Default 1 GiB.</summary>
+    public long MaxInputBytes { get; init; } = 1L << 30;
+
+    /// <summary>
+    /// The most bytes one page may produce, HTML and assets together. A page over the bound is replaced by an empty page with an error diagnostic.
+    /// Default 256 MiB.
+    /// </summary>
+    public long MaxOutputBytesPerPage { get; init; } = 256L << 20;
+
+    /// <summary>The most asset files (or inline images) one page may produce; beyond it the remaining images are left out with a diagnostic. Default 4,096.</summary>
+    public int MaxAssetsPerPage { get; init; } = 4096;
+
+    /// <summary>
+    /// The most pages converted at once. Pages are analysed in parallel and written in page order, so memory is bounded by this degree, not by the page count.
+    /// 0 (the default) means the smaller of 4 and the number of processors; 1 converts on the calling thread. The output does not depend on it.
+    /// </summary>
+    public int MaxDegreeOfParallelism { get; init; }
+
+    /// <summary>How the path-based methods split the output. Default <see cref="PdfHtmlOutputLayout.SingleFile"/>. Ignored by methods that take a sink or a stream.</summary>
+    public PdfHtmlOutputLayout Layout { get; init; } = PdfHtmlOutputLayout.SingleFile;
+
+    /// <summary>Where the path-based methods put images. Default <see cref="PdfHtmlAssetMode.Inline"/>. Ignored by methods that take a sink or a stream.</summary>
+    public PdfHtmlAssetMode Assets { get; init; } = PdfHtmlAssetMode.Inline;
+
+    /// <summary>The scale of fixed-layout pages: 1 is 96 CSS pixels per inch of page. Between 0.1 and 10. Default 1.</summary>
+    public double Zoom { get; init; } = 1;
+
+    /// <summary>The resolution of the page picture in fixed-layout mode, in dots per inch of page. Between 36 and 600. Default 144.</summary>
+    public double RasterDpi { get; init; } = 144;
+
+    /// <summary>The most pixels in one page picture; a page that would be larger is drawn at a lower resolution with a diagnostic. Default 2^26.</summary>
+    public long MaxRasterPixels { get; init; } = 1L << 26;
+
+    /// <summary>
+    /// Decides per page whether the PDF's own text is used or text is recognised instead. Default null: the text layer of the PDF
+    /// (<see cref="PdfHtmlTextSources.TextLayer"/>).
+    /// </summary>
+    public IPdfHtmlTextSource? TextSource { get; init; }
+
+    internal int EffectiveDegree()
+    {
+        int d = MaxDegreeOfParallelism;
+        if (d <= 0)
+        {
+            d = Math.Min(4, Environment.ProcessorCount);
+        }
+
+        return Math.Max(1, d);
+    }
+
+    internal void Validate()
+    {
+        ArgumentNullException.ThrowIfNull(PageRanges);
+        ArgumentNullException.ThrowIfNull(Limits);
+        if (!(Zoom >= 0.1 && Zoom <= 10))
+        {
+            throw new ArgumentOutOfRangeException(nameof(Zoom), Zoom, "Zoom must be between 0.1 and 10.");
+        }
+
+        if (!(RasterDpi >= 36 && RasterDpi <= 600))
+        {
+            throw new ArgumentOutOfRangeException(nameof(RasterDpi), RasterDpi, "RasterDpi must be between 36 and 600.");
+        }
+
+        if (MaxInputBytes <= 0 || MaxOutputBytesPerPage <= 0 || MaxAssetsPerPage < 0 || MaxRasterPixels <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxInputBytes), "Limits must be positive.");
+        }
+    }
+}

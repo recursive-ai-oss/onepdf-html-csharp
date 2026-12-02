@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTool>true</IsTool>
+    <AssemblyName>onepdf-html</AssemblyName>
+    <RootNamespace>$(LibName).Tool</RootNamespace>
+    <PackageId>$(PackagePrefix)$(LibName).Tool</PackageId>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>onepdf-html</ToolCommandName>
+    <Description>Command-line PDF to HTML converter: onepdf-html in.pdf -o out.html, in reflowing semantic or fixed-layout mode.</Description>
+    <PackageTags>pdf;html;pdf-to-html;converter;cli;dotnet-tool</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(LibName).Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OnePdf.Html/OnePdf.Html.csproj" />
+  </ItemGroup>
+
+</Project>
