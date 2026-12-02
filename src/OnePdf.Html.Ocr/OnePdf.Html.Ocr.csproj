@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(LibName).Ocr</AssemblyName>
+    <RootNamespace>$(LibName).Ocr</RootNamespace>
+    <PackageId>$(PackagePrefix)$(LibName).Ocr</PackageId>
+    <Description>A text source for RecursiveAI.OnePdf.Html that supplies recognised text for scanned PDF pages and pages with a missing or broken text layer.</Description>
+    <PackageTags>pdf;html;ocr;pdf-to-html;scanned;nativeaot;trimmable</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(LibName).Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OnePdf.Html/OnePdf.Html.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RecursiveAI.OneOcr" />
+  </ItemGroup>
+
+</Project>

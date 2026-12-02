@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OnePdf.Html/OnePdf.Html.csproj" />
+    <Project Path="src/OnePdf.Html.Ocr/OnePdf.Html.Ocr.csproj" />
+    <Project Path="src/OnePdf.Html.Tool/OnePdf.Html.Tool.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OnePdf.Html.Tests/OnePdf.Html.Tests.csproj" />
+    <Project Path="tests/OnePdf.Html.AotSmoke/OnePdf.Html.AotSmoke.csproj" />
+  </Folder>
+</Solution>

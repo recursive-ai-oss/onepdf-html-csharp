@@ -1,0 +1,93 @@
+<Project>
+
+  <PropertyGroup Label="Name">
+    <!-- The one place the project name lives. Assembly and namespace names stay $(LibName). -->
+    <LibName>OnePdf.Html</LibName>
+    <!-- NuGet package IDs carry the publisher prefix; this is the only place it is written. -->
+    <PackagePrefix>RecursiveAI.</PackagePrefix>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Output">
+    <!-- Build output stays out of the source folders. Set ONEPDF_HTML_ARTIFACTS to choose where; the default is artifacts/ at the
+         repository root, which .gitignore covers. -->
+    <ArtifactsPath Condition="'$(ONEPDF_HTML_ARTIFACTS)' != ''">$(ONEPDF_HTML_ARTIFACTS)</ArtifactsPath>
+    <ArtifactsPath Condition="'$(ONEPDF_HTML_ARTIFACTS)' == ''">$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Local package feeds">
+    <!-- Packages that are not on nuget.org yet are read from a sibling library's local feed when that folder exists. A clone without
+         the siblings (CI) restores from nuget.org alone. -->
+    <_FamilyRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..'))</_FamilyRoot>
+    <_FamilyRoot Condition="'$(ONEPDF_HTML_FAMILY_ROOT)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ONEPDF_HTML_FAMILY_ROOT)'))</_FamilyRoot>
+    <_FeedFont>$(_FamilyRoot)onefont/csharp/feed</_FeedFont>
+    <_FeedPdf>$(_FamilyRoot)onepdf/csharp/feed</_FeedPdf>
+    <_FeedImage>$(_FamilyRoot)oneimage/csharp/feed</_FeedImage>
+    <_FeedHtml>$(_FamilyRoot)onehtml/csharp/feed</_FeedHtml>
+    <_FeedOcr>$(_FamilyRoot)oneocr/csharp/feed</_FeedOcr>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedFont)')">$(RestoreAdditionalProjectSources);$(_FeedFont)</RestoreAdditionalProjectSources>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedPdf)')">$(RestoreAdditionalProjectSources);$(_FeedPdf)</RestoreAdditionalProjectSources>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedImage)')">$(RestoreAdditionalProjectSources);$(_FeedImage)</RestoreAdditionalProjectSources>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedHtml)')">$(RestoreAdditionalProjectSources);$(_FeedHtml)</RestoreAdditionalProjectSources>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedOcr)')">$(RestoreAdditionalProjectSources);$(_FeedOcr)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Language and analysis">
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Safe, bounds-checked C# throughout: no pointers, no reinterpret casts. -->
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Reproducible packages">
+    <!-- Path mapping is for the packages only (projects under src/); test projects keep real paths. -->
+    <_ProjectDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_ProjectDir>
+    <_SrcDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src'))</_SrcDir>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' and $(_ProjectDir.StartsWith('$(_SrcDir)'))">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package validation">
+    <!-- Switched on after the first release, with the baseline set to the last published version. -->
+    <EnablePackageValidation>false</EnablePackageValidation>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Package metadata">
+    <Authors>Recursive AI, LLC</Authors>
+    <Company>Recursive AI, LLC</Company>
+    <Copyright>Copyright (c) Recursive AI, LLC</Copyright>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <!-- The one place the package version lives; all three packages share it. -->
+    <Version>0.1.0</Version>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/recursive-ai-oss/onepdf-html-csharp</RepositoryUrl>
+    <PackageProjectUrl>https://recursiveai.org/onepdf-html/</PackageProjectUrl>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Packages" Condition="$(_ProjectDir.StartsWith('$(_SrcDir)'))">
+    <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable Condition="'$(IsTool)' != 'true'">true</IsTrimmable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="$(_ProjectDir.StartsWith('$(_SrcDir)'))">
+    <None Include="$(MSBuildThisFileDirectory)PACKAGE.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)LICENSE-MIT" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)LICENSE-APACHE" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)assets/icon.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>
