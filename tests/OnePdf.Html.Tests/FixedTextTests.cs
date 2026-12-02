@@ -158,7 +158,7 @@ public partial class FixedTextTests
     {
         // A 12 pt glyph at (100, 50), upright in a y-down page: local x runs right, local y runs down.
         var m = new PdfMatrix(12, 0, 0, -12, 100, 50);
-        LineFrame frame = LineFrame.Create(m)!.Value;
+        LineFrame frame = LineFrame.Create(m, 1.0)!.Value;
         Assert.True(frame.TryPlace(new PdfMatrix(12, 0, 0, -12, 130, 50), out double u, out double v, out double size));
         Assert.Equal(30 / 12.0 * frame.Scale, u, 6);
         Assert.Equal(0, v, 6);

@@ -12,7 +12,7 @@ internal readonly struct LineFrame
 
     private readonly double _a, _b, _c, _d, _det;
 
-    private LineFrame(PdfMatrix m, double scale)
+    private LineFrame(PdfMatrix m, double scale, double pxPerPt)
     {
         _a = m.A;
         _b = m.B;
@@ -22,6 +22,7 @@ internal readonly struct LineFrame
         OriginX = m.E;
         OriginY = m.F;
         Scale = scale;
+        PxPerPt = pxPerPt;
     }
 
     internal double OriginX { get; }
@@ -31,11 +32,13 @@ internal readonly struct LineFrame
     /// <summary>Local CSS pixels per em of the first glyph.</summary>
     internal double Scale { get; }
 
+    internal double PxPerPt { get; }
+
     /// <summary>The em size of the first glyph in points.</summary>
     internal double EmPoints => Scale == 0 ? 0 : Math.Sqrt((_c * _c) + (_d * _d));
 
     /// <summary>Starts a frame at a glyph. Null when the matrix cannot carry text (no area, not finite).</summary>
-    internal static LineFrame? Create(PdfMatrix m)
+    internal static LineFrame? Create(PdfMatrix m, double pxPerPt)
     {
         double em = Math.Sqrt((m.C * m.C) + (m.D * m.D));
         double det = (m.A * m.D) - (m.B * m.C);
@@ -44,9 +47,11 @@ internal readonly struct LineFrame
             return null;
         }
 
-        // Chrome keeps tiny font sizes from shrinking below its minimum, so a frame of small text is drawn at a larger local size and scaled down.
-        double scale = em >= 10 ? em : 10;
-        return new LineFrame(m, scale);
+        // The frame's em is the glyph's size in page pixels, so upright text needs no scaling at all and is laid out like ordinary text. Chrome keeps
+        // tiny font sizes from shrinking below its minimum, so a frame of very small text is drawn at a larger local size and scaled down.
+        double px = em * pxPerPt;
+        double scale = px >= 10 ? px : 10;
+        return new LineFrame(m, scale, pxPerPt);
     }
 
     /// <summary>
@@ -77,8 +82,9 @@ internal readonly struct LineFrame
     }
 
     /// <summary>The CSS <c>transform</c> that maps the frame to the page's CSS pixels, with the frame's origin <paramref name="shift"/> local pixels along the baseline.</summary>
-    internal string Transform(double pxPerPt, double shift)
+    internal string Transform(double shift)
     {
+        double pxPerPt = PxPerPt;
         double k = pxPerPt / Scale;
         double ox = OriginX + (_a * shift / Scale);
         double oy = OriginY + (_b * shift / Scale);

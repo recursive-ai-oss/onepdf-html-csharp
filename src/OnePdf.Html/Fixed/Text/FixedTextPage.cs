@@ -48,7 +48,7 @@ internal sealed class FixedTextPage
                 for (int i = 0; i < r.GlyphCount; i++)
                 {
                     CapturedGlyph g = _cap.Glyphs[r.FirstGlyph + i];
-                    if (g.Shape is { Blank: false } && LineFrame.Create(g.Matrix) is null)
+                    if (g.Shape is { Blank: false } && LineFrame.Create(g.Matrix, 1) is null)
                     {
                         r.Decor = false;
                         break;
@@ -237,7 +237,7 @@ internal sealed class FixedTextPage
         if (chain.Entries.Count > 0 && chain.Frame is { } frame)
         {
             HtmlBuilder b = _ctx.Builder;
-            MutableNode div = b.Add(parent, "div", ("class", "t d"), ("aria-hidden", "true"), ("style", "transform:" + frame.Transform(_ctx.PxPerPt, 0)));
+            MutableNode div = b.Add(parent, "div", ("class", "t d"), ("aria-hidden", "true"), ("style", "transform:" + frame.Transform(0)));
             foreach (PackedSpan s in SpanPacker.Pack(chain.Entries))
             {
                 SpanStyle st = chain.Styles[s.Key];
@@ -289,21 +289,31 @@ internal sealed class FixedTextPage
 
         internal List<SpanStyle> Styles { get; } = [];
 
-        internal void Start(PdfMatrix m) => Frame = LineFrame.Create(m);
+        internal void Start(PdfMatrix m) => Frame = LineFrame.Create(m, _owner._ctx.PxPerPt);
+
+        /// <summary>Whether glyphs far from the first one's baseline may join the chain: true only for vertical text, whose glyphs stack along it.</summary>
+        internal bool AllowDrop { get; set; }
 
         internal bool TryAdd(PdfMatrix m, out double u, out double v, out double size)
         {
             u = v = size = 0;
             if (Frame is null)
             {
-                Frame = LineFrame.Create(m);
+                Frame = LineFrame.Create(m, _owner._ctx.PxPerPt);
                 if (Frame is null)
                 {
                     return false;
                 }
             }
 
-            return Frame.Value.TryPlace(m, out u, out v, out size);
+            // A glyph on another line starts a frame of its own: placing a whole page in one line would rest every later line on the browser's
+            // idea of how wide the lines before it were.
+            if (!Frame.Value.TryPlace(m, out u, out v, out size))
+            {
+                return false;
+            }
+
+            return AllowDrop || Math.Abs(v) <= 0.6 * size;
         }
 
         internal int StyleKey(SpanStyle s)
@@ -324,7 +334,6 @@ internal sealed class FixedTextPage
             Entries.Clear();
             Styles.Clear();
             _keys.Clear();
-            _ = _owner;
         }
     }
 
@@ -334,7 +343,7 @@ internal sealed class FixedTextPage
     {
         PdfPageText layer = _ctx.Analysis.TextLayer;
         bool recognised = _ctx.Analysis.Text.Origin == PdfHtmlTextOrigin.Recognized;
-        List<(List<Entry> Entries, bool Rtl)>? lines = recognised ? null : CollectLines(layer);
+        List<(List<Entry> Entries, bool Rtl, bool Vertical)>? lines = recognised ? null : CollectLines(layer);
         if (lines is null)
         {
             WordOverlay(container);
@@ -342,16 +351,16 @@ internal sealed class FixedTextPage
         }
 
         CountAdvances(lines);
-        foreach ((List<Entry> entries, bool rtl) in lines)
+        foreach ((List<Entry> entries, bool rtl, bool vertical) in lines)
         {
-            EmitLine(container, entries, rtl);
+            EmitLine(container, entries, rtl, vertical);
         }
     }
 
-    private List<(List<Entry>, bool)>? CollectLines(PdfPageText layer)
+    private List<(List<Entry>, bool, bool)>? CollectLines(PdfPageText layer)
     {
         IReadOnlyList<PdfTextGlyph> glyphs = layer.Glyphs;
-        var lines = new List<(List<Entry>, bool)>();
+        var lines = new List<(List<Entry>, bool, bool)>();
         int matched = 0;
         int missing = 0;
         IndexGlyphs();
@@ -381,7 +390,7 @@ internal sealed class FixedTextPage
 
                 if (entries.Count > 0)
                 {
-                    lines.Add((entries, rtl));
+                    lines.Add((entries, rtl, line.IsVertical));
                 }
             }
         }
@@ -531,9 +540,9 @@ internal sealed class FixedTextPage
         return sb.ToString();
     }
 
-    private void CountAdvances(List<(List<Entry> Entries, bool Rtl)> lines)
+    private void CountAdvances(List<(List<Entry> Entries, bool Rtl, bool Vertical)> lines)
     {
-        foreach ((List<Entry> entries, _) in lines)
+        foreach ((List<Entry> entries, _, _) in lines)
         {
             foreach (Entry e in entries)
             {
@@ -647,9 +656,9 @@ internal sealed class FixedTextPage
         return sum / 1000.0 * size;
     }
 
-    private void EmitLine(MutableNode container, List<Entry> entries, bool rtl)
+    private void EmitLine(MutableNode container, List<Entry> entries, bool rtl, bool vertical)
     {
-        var chain = new ChainBuilder(this);
+        var chain = new ChainBuilder(this) { AllowDrop = vertical };
         var spanEntries = new List<(Entry E, int Index)>();
         double lastSize = 0;
         int lastKey = 0;
@@ -720,7 +729,7 @@ internal sealed class FixedTextPage
         }
 
         HtmlBuilder b = _ctx.Builder;
-        MutableNode div = b.Add(container, "div", ("class", rtl ? "t o r" : "t o"), ("style", "transform:" + frame.Transform(_ctx.PxPerPt, shift)));
+        MutableNode div = b.Add(container, "div", ("class", rtl ? "t o r" : "t o"), ("style", "transform:" + frame.Transform(shift)));
         foreach (PackedSpan s in SpanPacker.Pack(entries))
         {
             SpanStyle st = chain.Styles[s.Key];

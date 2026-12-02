@@ -39,7 +39,7 @@ internal static class SpanPacker
         {
             PackEntry e = entries[i];
             double gap = e.HasPos ? e.Pos - pen : 0;
-            double tol = (0.008 * e.Size) + 0.02;
+            double tol = (0.015 * e.Size) + 0.05;
             bool same = cur is not null && cur.Key == e.Key;
             if (same && Math.Abs(gap) <= tol)
             {
