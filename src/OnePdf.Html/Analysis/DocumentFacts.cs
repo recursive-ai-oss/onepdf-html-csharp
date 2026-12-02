@@ -87,14 +87,23 @@ internal sealed class TextStats
 
     private readonly double[] _tiers;
 
-    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured)
+    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null)
     {
+        Furniture = furniture ?? EmptyFurniture;
         BodySize = body;
         _tiers = tiers;
         SmallShare = smallShare;
         Family = family;
         Measured = measured;
     }
+
+    private static readonly HashSet<string> EmptyFurniture = [];
+
+    /// <summary>
+    /// Keys of the running heads, running feet and page numbers: text in the top or bottom band of a page that repeats, with its digits masked,
+    /// on at least two sampled pages and at least 40 % of them. See <see cref="FurnitureKey"/>.
+    /// </summary>
+    internal IReadOnlySet<string> Furniture { get; }
 
     /// <summary>The size of the text most of the document is set in, in points.</summary>
     internal double BodySize { get; }
@@ -139,6 +148,7 @@ internal sealed class TextStats
         int count = ctx.Document.Pages.Count;
         int step = Math.Max(1, (count + MaxSamplePages - 1) / MaxSamplePages);
         var pages = new List<PdfHtmlPageText>();
+        var boxes = new List<PdfRectangle>();
         for (int i = 0; i < count; i += step)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -155,10 +165,102 @@ internal sealed class TextStats
             if (PdfHtmlTextSources.IsTextLayerUsable(layer))
             {
                 pages.Add(PdfHtmlPageText.FromTextLayer(layer));
+                boxes.Add(ctx.Document.Pages[i].CropBox);
             }
         }
 
-        return From(pages);
+        TextStats stats = From(pages);
+        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes)) : stats;
+    }
+
+    private const double BandShare = 0.12;
+
+    /// <summary>
+    /// What marks a block as running head, foot or page number: which band of the page it sits in and its text with every run of digits masked,
+    /// so "Page 3" and "Page 4" are one thing. Null when the block is not in a band, is empty or is long.
+    /// </summary>
+    internal static string? FurnitureKey(PdfHtmlTextBlock block, PdfRectangle page)
+    {
+        if (block.Lines.Count is 0 or > 3)
+        {
+            return null;
+        }
+
+        double band = page.Height * BandShare;
+        string where = block.Bounds.Bottom >= page.Top - band ? "T" : block.Bounds.Top <= page.Bottom + band ? "B" : "";
+        if (where.Length == 0)
+        {
+            return null;
+        }
+
+        var sb = new System.Text.StringBuilder(where, 64);
+        sb.Append('|');
+        bool digits = false;
+        foreach (PdfHtmlTextLine l in block.Lines)
+        {
+            foreach (PdfHtmlTextWord w in l.Words)
+            {
+                foreach (char c in w.Text)
+                {
+                    if (char.IsAsciiDigit(c))
+                    {
+                        if (!digits)
+                        {
+                            sb.Append('#');
+                        }
+
+                        digits = true;
+                    }
+                    else
+                    {
+                        digits = false;
+                        sb.Append(char.ToLowerInvariant(c));
+                    }
+                }
+
+                digits = false;
+                sb.Append(' ');
+                if (sb.Length > 200)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return sb.Length > 3 ? sb.ToString() : null;
+    }
+
+    private static HashSet<string> FindFurniture(List<PdfHtmlPageText> pages, List<PdfRectangle> boxes)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (pages.Count < 2)
+        {
+            return result;
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < pages.Count; i++)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (PdfHtmlTextBlock b in pages[i].Blocks)
+            {
+                if (FurnitureKey(b, boxes[i]) is { } key && seen.Add(key))
+                {
+                    counts[key] = counts.GetValueOrDefault(key) + 1;
+                }
+            }
+        }
+
+        int need = Math.Max(2, (int)Math.Ceiling(pages.Count * 0.4));
+        foreach (KeyValuePair<string, int> kv in counts)
+        {
+            if (kv.Value >= need)
+            {
+                result.Add(kv.Key);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>The statistics of one page alone, for a document whose sample held no text of its own (a scan whose text is recognised page by page).</summary>

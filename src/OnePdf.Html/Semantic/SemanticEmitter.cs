@@ -12,6 +12,8 @@ internal sealed class SemanticEmitter : PageEmitter
 {
     internal override string BodyClass => "onepdf-semantic";
 
+    internal override bool WrapInMain => true;
+
     internal override string Css => CssWith("system-ui,sans-serif");
 
     internal override string CssFor(DocumentContext document)
@@ -61,6 +63,8 @@ internal sealed class SemanticEmitter : PageEmitter
 
         return new UntaggedBuilder(pc, objects).Build();
     }
+
+    internal override bool IsEmpty(object model) => model is SPage { Blocks.Count: 0 };
 
     internal override void Join(object previous, object next)
     {

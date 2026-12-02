@@ -138,6 +138,7 @@ internal sealed partial class UntaggedBuilder
         PdfHtmlOptions options = c.Options;
         SNode? header = null;
         SNode? footer = null;
+        PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
         foreach (PdfHtmlTextBlock block in _p.Analysis.Text.Blocks)
         {
             c.CancellationToken.ThrowIfCancellationRequested();
@@ -146,7 +147,14 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
-            bool furniture = block.Role is PdfTextRole.Header or PdfTextRole.Footer;
+            PdfTextRole role = block.Role;
+            if (role == PdfTextRole.Body && TextStats.FurnitureKey(block, page) is { } fk && _p.Stats.Furniture.Contains(fk))
+            {
+                // The text layer of a single page cannot tell what repeats; the document sample can.
+                role = fk[0] == 'T' ? PdfTextRole.Header : PdfTextRole.Footer;
+            }
+
+            bool furniture = role is PdfTextRole.Header or PdfTextRole.Footer;
             if (furniture && options.HeadersAndFooters == PdfHtmlHeaderFooter.Drop)
             {
                 continue;
@@ -154,7 +162,7 @@ internal sealed partial class UntaggedBuilder
 
             if (furniture && options.HeadersAndFooters == PdfHtmlHeaderFooter.Mark)
             {
-                bool isHeader = block.Role == PdfTextRole.Header;
+                bool isHeader = role == PdfTextRole.Header;
                 SNode holder = isHeader ? header ??= Furniture("doc-pageheader") : footer ??= Furniture("doc-pagefooter");
                 foreach (PdfHtmlTextLine line in block.Lines)
                 {
@@ -234,10 +242,21 @@ internal sealed partial class UntaggedBuilder
             profiles[i] = LineProfile.Of(lines[i]);
         }
 
+        // A line that is exactly an outline entry's title is a heading whatever its look: it stands alone.
+        var titled = new bool[lines.Count];
+        if (_outline.Count > 0)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string key = DocumentContext.NormalizeKey(lines[i].Text);
+                titled[i] = key.Length > 0 && _outline.Exists(e => e.Key == key);
+            }
+        }
+
         int start = 0;
         for (int i = 1; i <= lines.Count; i++)
         {
-            if (i == lines.Count || StyleBreak(profiles[i - 1], profiles[i]))
+            if (i == lines.Count || titled[i - 1] || titled[i] || StyleBreak(profiles[i - 1], profiles[i]))
             {
                 AddSegment(block, lines, profiles, start, i);
                 start = i;

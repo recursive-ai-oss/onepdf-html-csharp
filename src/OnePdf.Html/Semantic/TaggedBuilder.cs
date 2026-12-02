@@ -612,7 +612,28 @@ internal sealed class TaggedBuilder
             }
 
             bool noSpace = false;
-            if (_lastWord.TryGetValue(target, out (PdfRectangle Bounds, PdfHtmlTextLine Line) last) && ReferenceEquals(last.Line, line))
+            bool sameLine = _lastWord.TryGetValue(target, out (PdfRectangle Bounds, PdfHtmlTextLine Line) last) && ReferenceEquals(last.Line, line);
+            if (!sameLine)
+            {
+                // The text direction of a block is the direction most of its lines have.
+                (int rtl, int ltr) = _dirVotes.GetValueOrDefault(target);
+                if (line.Direction == PdfTextDirection.RightToLeft)
+                {
+                    rtl++;
+                }
+                else
+                {
+                    ltr++;
+                }
+
+                _dirVotes[target] = (rtl, ltr);
+                if (rtl > ltr)
+                {
+                    target.Set("dir", "rtl");
+                }
+            }
+
+            if (sameLine)
             {
                 double gap = line.Direction == PdfTextDirection.RightToLeft ? last.Bounds.Left - w.Bounds.Right : w.Bounds.Left - last.Bounds.Right;
                 noSpace = gap < w.FontSize * 0.08;
@@ -627,6 +648,8 @@ internal sealed class TaggedBuilder
             _lastWord[target] = (w.Bounds, line);
         }
     }
+
+    private readonly Dictionary<SNode, (int Rtl, int Ltr)> _dirVotes = new(ReferenceEqualityComparer.Instance);
 
     private int LineId(PdfHtmlTextLine line)
     {

@@ -338,15 +338,22 @@ public sealed class PdfHtmlConverter : IDisposable
                 }
             }
 
+            // A page whose content moved up into the one before it is empty; the next page continues what that one left, so it joins the last page that still has content.
             Prepared? before = carry;
+            int lastIndex = carry?.PageIndex ?? -2;
             foreach (Prepared p in batch)
             {
-                if (before is not null && before.PageIndex + 1 == p.PageIndex && before.Model is not null && p.Model is not null)
+                if (before is not null && lastIndex + 1 == p.PageIndex && before.Model is not null && p.Model is not null)
                 {
                     _emitter.Join(before.Model, p.Model);
                 }
 
-                before = p;
+                if (p.Model is null || !_emitter.IsEmpty(p.Model) || before is null)
+                {
+                    before = p;
+                }
+
+                lastIndex = p.PageIndex;
             }
 
             var ready = new List<Prepared>(count);

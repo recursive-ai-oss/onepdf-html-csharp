@@ -17,7 +17,7 @@ public class PasswordTests
         string? pw = CorpusTests.PasswordFor("generated/enc-raw-aes-128.pdf");
         Assert.False(string.IsNullOrEmpty(pw));
         string html = PdfHtml.Convert(Encrypted, new PdfHtmlOptions { Password = pw });
-        Assert.Contains("<section", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"page-1\"", html, StringComparison.Ordinal);
         string fixedHtml = PdfHtml.Convert(Encrypted, new PdfHtmlOptions { Password = pw, Mode = PdfHtmlMode.FixedLayout, PageRanges = PdfHtmlPageRanges.Parse("1") });
         Assert.Contains("<img", fixedHtml, StringComparison.Ordinal);
     }
