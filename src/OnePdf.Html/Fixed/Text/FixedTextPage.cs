@@ -7,33 +7,83 @@ using RecursiveAI.OneHtml.Mutation;
 namespace OnePdf.Html;
 
 /// <summary>
-/// The text renderer's state for one page. Visible text is drawn in painting order as private-use characters of a font made of the glyphs the
-/// page shows (generated content, so it is never selected or copied); the text a reader selects and copies is laid over the page, last, in reading
-/// order, as transparent text in a font with the same advances. Painting order and reading order can differ as much as they like, because each is
-/// its own layer.
+/// The text renderer's state for one page. The page's text is written once, as real text: spans of the extracted Unicode in web fonts whose character map
+/// leads each character (or run of characters, for ligatures and clusters) to the glyph shape the PDF drew. The lines are in the text layer's reading order,
+/// inside one container that is not a stacking context, and every line carries a z-index from the composer, so painting order comes from stacking and
+/// selecting and copying follow reading order. A glyph the extraction has no text for is mapped to a private-use character that is neither selected nor read.
+/// Text that is not painted by the text itself (invisible, stroked, clipping, Type 3, pattern-filled) is written as transparent text in a font that only
+/// carries the advances. Text under a frame the composer cannot lift out (a soft mask, a group, a blend mode) is written in that frame.
 /// </summary>
 internal sealed class FixedTextPage
 {
+    // The longest run of characters one glyph may stand for; longer texts (an ActualText over a paragraph) are not ligatures any more.
+    private const int MaxSequence = 64;
+
     private readonly record struct SpanStyle(string Family, double Size, string? Color, double V);
 
-    private sealed class Entry
+    private enum Kind
+    {
+        Single,
+        Sequence,
+        Private,
+    }
+
+    /// <summary>One piece of a line: a glyph with its text, or a space the extraction has between two words.</summary>
+    private sealed class Ent
     {
         internal CapturedGlyph? Glyph;
-        internal string Text = string.Empty;
+        internal string? Text;
         internal int Font;
+        internal bool Synthetic;
+        internal bool Ghost;
+        internal int Target = -1;
+    }
+
+    /// <summary>The entries of one line (or of one run of unmatched glyphs) that go to the same place.</summary>
+    private sealed class Piece
+    {
+        internal readonly List<Ent> Ents = [];
+        internal bool Rtl;
+        internal bool Vertical;
+        internal int Target = -1;
+    }
+
+    /// <summary>One web font of visible text: glyph shapes of one PDF font that its characters can lead to without clashing.</summary>
+    private sealed class Variant
+    {
+        internal int Id;
+        internal int Font;
+        internal Kind Kind;
+        internal bool Rtl;
+        internal string Family = string.Empty;
+        internal readonly SortedDictionary<int, GlyphShape> Singles = [];
+        internal readonly SortedDictionary<string, (int[] Cps, GlyphShape Shape)> Sequences = new(StringComparer.Ordinal);
+        internal readonly List<GlyphShape> Shapes = [];
+        internal readonly HashSet<GlyphShape> ShapeSet = new(ReferenceEqualityComparer.Instance);
+
+        internal void Use(GlyphShape s)
+        {
+            if (ShapeSet.Add(s))
+            {
+                Shapes.Add(s);
+            }
+        }
     }
 
     private readonly FixedTextContext _ctx;
     private readonly TextCapture _cap;
     private readonly Dictionary<RunKey, Queue<int>> _byKey = [];
-    private readonly List<List<int>> _groups = [];
-    private readonly List<MutableNode?> _shells = [];
+    private readonly List<MutableNode> _shells = [];
     private readonly string _prefix;
-    private readonly SortedDictionary<int, SortedSet<int>> _usedShapes = [];
+    private readonly List<Variant> _variants = [];
+    private readonly Dictionary<(int Font, Kind Kind, bool Rtl), List<Variant>> _variantsOf = [];
+    private readonly Dictionary<int, GlyphShape> _spaceShapes = [];
+    private readonly HashSet<string> _privateFamilies = [];
     private readonly Dictionary<int, Dictionary<int, Dictionary<int, int>>> _charAdvances = [];
     private readonly Dictionary<int, Dictionary<int, int>> _ghostAdvance = [];
     private Dictionary<(long, long), List<int>>? _grid;
     private HashSet<int>? _taken;
+    private CapturedRun? _lastShellRun;
     private bool _finished;
 
     internal FixedTextPage(FixedTextContext ctx)
@@ -63,37 +113,9 @@ internal sealed class FixedTextPage
 
             q.Enqueue(r.Index);
         }
-
-        BuildGroups();
     }
 
-    private void BuildGroups()
-    {
-        int cur = -1;
-        CapturedRun? last = null;
-        foreach (CapturedRun r in _cap.Runs)
-        {
-            if (!r.Decor || r.GlyphCount == 0)
-            {
-                cur = -1;
-                last = null;
-                continue;
-            }
-
-            bool join = cur >= 0 && last is not null && !r.IsVertical && !last.IsVertical && last.Barrier == r.Barrier && last.Annotation == r.Annotation
-                && string.Equals(last.Compositing, r.Compositing, StringComparison.Ordinal);
-            if (!join)
-            {
-                _groups.Add([]);
-                _shells.Add(null);
-                cur = _groups.Count - 1;
-            }
-
-            _groups[cur].Add(r.Index);
-            r.Group = cur;
-            last = r;
-        }
-    }
+    // ---------------------------------------------------------------- the composer's calls
 
     internal FixedTextResult Render(in PdfGlyphRun run, in PdfGraphicsState state, string? fillCss, bool visible)
     {
@@ -105,20 +127,68 @@ internal sealed class FixedTextPage
         CapturedRun cr = _cap.Runs[q.Dequeue()];
         cr.Called = true;
         cr.FillCss = fillCss;
-        cr.Visible = visible && fillCss is not null;
-        if (!cr.Decor || !cr.Visible)
+        cr.Visible = visible && fillCss is not null && cr.Decor;
+        cr.Z = _ctx.SupportsDetach ? _ctx.Z : 0;
+        if (!cr.Visible)
         {
             return new FixedTextResult(null, false);
         }
 
-        if (_shells[cr.Group] is null)
+        if (_ctx.SupportsDetach && !_ctx.InFrame && InsideClip(cr))
         {
-            MutableNode shell = _ctx.Builder.Element("div", ("class", "g"));
-            _shells[cr.Group] = shell;
-            return new FixedTextResult(shell, true);
+            cr.Shell = -1;
+            _lastShellRun = null;
+            return new FixedTextResult(null, true, true);
         }
 
-        return new FixedTextResult(null, true);
+        // The text has to stay inside its frame: a shell goes where the run is painted, and runs that nothing separates share it.
+        CapturedRun? last = _lastShellRun;
+        bool join = last is not null && !cr.IsVertical && !last.IsVertical && last.Barrier == cr.Barrier && last.Annotation == cr.Annotation
+            && string.Equals(last.Compositing, cr.Compositing, StringComparison.Ordinal);
+        _lastShellRun = cr;
+        if (join)
+        {
+            cr.Shell = last!.Shell;
+            return new FixedTextResult(null, true);
+        }
+
+        MutableNode shell = _ctx.Builder.Element("div", ("class", "g"));
+        _shells.Add(shell);
+        cr.Shell = _shells.Count - 1;
+        return new FixedTextResult(shell, true);
+    }
+
+    /// <summary>Whether the rectangular clips around a run leave all of its text visible, so the clip can be left out when the text is lifted out of it.</summary>
+    private bool InsideClip(CapturedRun cr)
+    {
+        if (_ctx.ClipBoundsPx is not { } clip)
+        {
+            return true;
+        }
+
+        double f = _ctx.PxPerPt;
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue, em = 0;
+        for (int i = 0; i < cr.GlyphCount; i++)
+        {
+            PdfMatrix m = _cap.Glyphs[cr.FirstGlyph + i].Matrix;
+            double x = m.E * f;
+            double y = m.F * f;
+            minX = Math.Min(minX, x);
+            maxX = Math.Max(maxX, x + (Math.Abs(m.A) * f));
+            minY = Math.Min(minY, y);
+            maxY = Math.Max(maxY, y);
+            em = Math.Max(em, Math.Sqrt((m.C * m.C) + (m.D * m.D)) * f);
+        }
+
+        if (minX > maxX)
+        {
+            return true;
+        }
+
+        double margin = 0.5 * em;
+        double top = Math.Min(clip.Top, clip.Bottom);
+        double bottom = Math.Max(clip.Top, clip.Bottom);
+        return minX - margin >= clip.Left && maxX + margin <= clip.Right && minY - margin >= top && maxY + margin <= bottom;
     }
 
     internal MutableNode? Finish()
@@ -130,36 +200,47 @@ internal sealed class FixedTextPage
 
         _finished = true;
         HtmlBuilder b = _ctx.Builder;
-        MutableNode container = b.Element("div", ("class", "ov"));
+        MutableNode container = b.Element("div", ("class", "tx"));
         MutableNode style = b.Add(container, "style");
-        for (int g = 0; g < _groups.Count; g++)
+
+        var pieces = new List<Piece>();
+        PdfPageText layer = _ctx.Analysis.TextLayer;
+        bool recognised = _ctx.Analysis.Text.Origin == PdfHtmlTextOrigin.Recognized;
+        List<Piece>? lines = recognised ? null : CollectLines(layer);
+        if (lines is null)
         {
-            if (_shells[g] is { } shell)
-            {
-                BuildDecor(_groups[g], shell);
-            }
+            WordOverlay(container);
+        }
+        else
+        {
+            pieces.AddRange(lines);
         }
 
-        BuildOverlay(container);
+        AddOrphans(pieces);
+        CountAdvances(pieces);
+        foreach (Piece p in pieces)
+        {
+            EmitPiece(p, p.Target >= 0 ? _shells[p.Target] : container);
+        }
 
         var css = new StringBuilder();
-        foreach ((int font, SortedSet<int> shapes) in _usedShapes)
+        foreach (Variant v in _variants)
         {
-            string family = _prefix + "d" + font.ToString(CultureInfo.InvariantCulture);
-            AddFace(css, family, BuildDecorFont(_cap.Fonts[font], shapes));
+            AddFace(css, v.Family, BuildVariantFont(v), v.Kind == Kind.Private);
         }
 
         foreach ((int font, Dictionary<int, int> table) in _ghostAdvance)
         {
-            string family = _prefix + "g" + font.ToString(CultureInfo.InvariantCulture);
-            AddFace(css, family, BuildGhostFont(table));
+            AddFace(css, GhostFamily(font), BuildGhostFont(table), false);
         }
 
         b.AddText(style, css.ToString());
         return container;
     }
 
-    private void AddFace(StringBuilder css, string family, byte[]? woff2)
+    private string GhostFamily(int font) => _prefix + "g" + font.ToString(CultureInfo.InvariantCulture);
+
+    private void AddFace(StringBuilder css, string family, byte[]? woff2, bool noSelect)
     {
         if (woff2 is null)
         {
@@ -174,232 +255,241 @@ internal sealed class FixedTextPage
         }
 
         css.Append("@font-face{font-family:").Append(family).Append(";src:url(\"").Append(url).Append("\") format(\"woff2\")}.")
-            .Append(family).Append('{').Append("font-family:").Append(family).Append('}');
+            .Append(family).Append("{font-family:").Append(family).Append(noSelect ? ";user-select:none" : string.Empty).Append('}');
     }
 
-    // ---------------------------------------------------------------- visible text
+    // ---------------------------------------------------------------- fonts of the visible text
 
-    private void BuildDecor(List<int> runs, MutableNode shell)
+    private Variant NewVariant(int font, Kind kind, bool rtl)
     {
-        var chain = new ChainBuilder(this);
-        foreach (int ri in runs)
+        var v = new Variant { Id = _variants.Count, Font = font, Kind = kind, Rtl = rtl };
+        v.Family = _prefix + "f" + v.Id.ToString(CultureInfo.InvariantCulture);
+        _variants.Add(v);
+        if (!_variantsOf.TryGetValue((font, kind, rtl), out List<Variant>? list))
         {
-            CapturedRun cr = _cap.Runs[ri];
-            if (!cr.Called || !cr.Visible || cr.FillCss is null)
-            {
-                continue;
-            }
-
-            for (int i = 0; i < cr.GlyphCount; i++)
-            {
-                CapturedGlyph g = _cap.Glyphs[cr.FirstGlyph + i];
-                if (g.Shape is not { } shape)
-                {
-                    continue;
-                }
-
-                // Spaces are glyphs of the font too, so a line stays one span instead of one per word.
-                if (shape.Blank && chain.Entries.Count == 0)
-                {
-                    continue;
-                }
-
-                if (!chain.TryAdd(g.Matrix, out double u, out double v, out double size))
-                {
-                    FlushDecor(chain, shell);
-                    chain.Start(g.Matrix);
-                    if (shape.Blank || !chain.TryAdd(g.Matrix, out u, out v, out size))
-                    {
-                        continue;
-                    }
-                }
-
-                string family = _prefix + "d" + g.Font.ToString(CultureInfo.InvariantCulture);
-                int key = chain.StyleKey(new SpanStyle(family, Math.Round(size, 3), cr.FillCss, Math.Round(v, 3)));
-                chain.Entries.Add(new PackEntry
-                {
-                    Pos = u,
-                    HasPos = true,
-                    Adv = shape.Advance / 1000.0 * size,
-                    Size = size,
-                    Key = key,
-                    Text = char.ConvertFromUtf32(shape.Character),
-                });
-                if (!_usedShapes.TryGetValue(g.Font, out SortedSet<int>? set))
-                {
-                    _usedShapes[g.Font] = set = [];
-                }
-
-                set.Add(shape.Id);
-                if (cr.IsVertical)
-                {
-                    FlushDecor(chain, shell);
-                }
-            }
+            _variantsOf[(font, kind, rtl)] = list = [];
         }
 
-        FlushDecor(chain, shell);
+        list.Add(v);
+        if (kind == Kind.Private)
+        {
+            _privateFamilies.Add(v.Family);
+        }
+
+        return v;
     }
 
-    private void FlushDecor(ChainBuilder chain, MutableNode parent)
+    private IEnumerable<Variant> VariantsOf(int font, Kind kind, bool rtl) =>
+        _variantsOf.TryGetValue((font, kind, rtl), out List<Variant>? list) ? list : [];
+
+    /// <summary>The font in which a character leads to this shape. A character that leads to another shape in every font so far gets a font of its own.</summary>
+    private Variant ForSingle(int font, bool rtl, int cp, GlyphShape shape)
     {
-        if (chain.Entries.Count > 0 && chain.Frame is { } frame)
+        int key = rtl ? Mirror(cp) : cp;
+        Variant? v = null;
+        foreach (Variant c in VariantsOf(font, Kind.Single, rtl))
         {
-            HtmlBuilder b = _ctx.Builder;
-            List<PackedSpan> spans = SpanPacker.Pack(chain.Entries);
-            SpanStyle first = chain.Styles[spans[0].Key];
-            MutableNode div = b.Add(parent, "div", ("class", "t d " + first.Family), ("aria-hidden", "true"), ("style", BoxCss(frame.Transform(0), first)));
-            foreach (PackedSpan s in spans)
+            if (!c.Singles.TryGetValue(key, out GlyphShape? existing) || ReferenceEquals(existing, shape))
             {
-                SpanStyle st = chain.Styles[s.Key];
-                MutableNode span = b.Add(div, "span", ("class", st.Family == first.Family ? "n" : "n " + st.Family), ("data-g", s.Text.ToString()));
-                string css = SpanCss(st, first, s, false);
-                if (css.Length > 0)
-                {
-                    span.SetAttribute("style", css);
-                }
+                v = c;
+                break;
             }
         }
 
-        chain.Reset();
+        v ??= NewVariant(font, Kind.Single, rtl);
+        v.Singles[key] = shape;
+        v.Use(shape);
+        return v;
     }
 
-    private static string SpanCss(SpanStyle st, SpanStyle chain, PackedSpan s, bool rtl)
+    private Variant ForSequence(int font, bool rtl, int[] cps, GlyphShape shape)
     {
-        var sb = new StringBuilder();
-        void Add(string name, string value)
+        int[] key = rtl ? cps.Select(Mirror).ToArray() : cps;
+        string id = string.Join(',', key);
+        Variant? v = null;
+        foreach (Variant c in VariantsOf(font, Kind.Sequence, rtl))
         {
-            if (sb.Length > 0)
+            if (!c.Sequences.TryGetValue(id, out (int[] Cps, GlyphShape Shape) existing) || ReferenceEquals(existing.Shape, shape))
             {
-                sb.Append(';');
+                v = c;
+                break;
             }
-
-            sb.Append(name).Append(':').Append(value);
         }
 
-        // Every span sets its size: the box itself stays at size 0 (see BoxCss).
-        Add("font-size", CssFormat.Px(st.Size));
-
-        if (st.Color != chain.Color && st.Color is not null)
-        {
-            Add("color", st.Color);
-        }
-
-        if (Math.Abs(s.Margin) >= 0.0005)
-        {
-            Add(rtl ? "margin-right" : "margin-left", CssFormat.Px(s.Margin));
-        }
-
-        if (Math.Abs(s.Letter) >= 0.0005)
-        {
-            Add("letter-spacing", CssFormat.Px(s.Letter));
-        }
-
-        if (Math.Abs(st.V) >= 0.01)
-        {
-            Add("position", "relative");
-            Add("top", CssFormat.Px(st.V));
-        }
-
-        return sb.ToString();
+        v ??= NewVariant(font, Kind.Sequence, rtl);
+        v.Sequences[id] = (key, shape);
+        v.Use(shape);
+        return v;
     }
 
-    /// <summary>
-    /// The style the chain's box carries for its spans: the first span's font family (by class) and colour. The box keeps font size 0 on purpose. A browser rounds
-    /// a font's ascent and descent to whole pixels and, when the descent rounds down, moves one pixel from the ascent to it; a line whose strut had a size would
-    /// then sit that pixel higher or lower depending on the size. With a zero strut every span's zero-height box sits at or below the baseline and the baseline stays at the top of the box.
-    /// </summary>
-    private static string BoxCss(string transform, SpanStyle st)
+    private Variant ForPrivate(int font, GlyphShape shape)
     {
-        string css = "transform:" + transform;
-        return st.Color is null ? css : css + ";color:" + st.Color;
+        Variant v = VariantsOf(font, Kind.Private, false).FirstOrDefault() ?? NewVariant(font, Kind.Private, false);
+        v.Singles[shape.Character] = shape;
+        v.Use(shape);
+        return v;
     }
 
-    private sealed class ChainBuilder
+    private GlyphShape SpaceShape(int font)
     {
-        private readonly FixedTextPage _owner;
-        private readonly Dictionary<SpanStyle, int> _keys = [];
-
-        internal ChainBuilder(FixedTextPage owner) => _owner = owner;
-
-        internal LineFrame? Frame { get; private set; }
-
-        internal List<PackEntry> Entries { get; } = [];
-
-        internal List<SpanStyle> Styles { get; } = [];
-
-        internal void Start(PdfMatrix m) => Frame = LineFrame.Create(m, _owner._ctx.PxPerPt);
-
-        /// <summary>Whether glyphs far from the first one's baseline may join the chain: true only for vertical text, whose glyphs stack along it.</summary>
-        internal bool AllowDrop { get; set; }
-
-        internal bool TryAdd(PdfMatrix m, out double u, out double v, out double size)
+        if (!_spaceShapes.TryGetValue(font, out GlyphShape? s))
         {
-            u = v = size = 0;
-            if (Frame is null)
-            {
-                Frame = LineFrame.Create(m, _owner._ctx.PxPerPt);
-                if (Frame is null)
-                {
-                    return false;
-                }
-            }
-
-            // A glyph on another line starts a frame of its own: placing a whole page in one line would rest every later line on the browser's
-            // idea of how wide the lines before it were.
-            if (!Frame.Value.TryPlace(m, out u, out v, out size))
-            {
-                return false;
-            }
-
-            return AllowDrop || Math.Abs(v) <= 0.6 * size;
+            _spaceShapes[font] = s = new GlyphShape(font, -1, null, SpaceAdvance(font), true);
         }
 
-        internal int StyleKey(SpanStyle s)
-        {
-            if (!_keys.TryGetValue(s, out int k))
-            {
-                k = Styles.Count;
-                Styles.Add(s);
-                _keys[s] = k;
-            }
-
-            return k;
-        }
-
-        internal void Reset()
-        {
-            Frame = null;
-            Entries.Clear();
-            Styles.Clear();
-            _keys.Clear();
-        }
+        return s;
     }
 
-    // ---------------------------------------------------------------- selectable text
-
-    private void BuildOverlay(MutableNode container)
+    /// <summary>The font that carries the space between two words: the one the word before it is in, when that can map a space.</summary>
+    private Variant ForSpace(Variant? previous, int font, bool rtl)
     {
-        PdfPageText layer = _ctx.Analysis.TextLayer;
-        bool recognised = _ctx.Analysis.Text.Origin == PdfHtmlTextOrigin.Recognized;
-        List<(List<Entry> Entries, bool Rtl, bool Vertical)>? lines = recognised ? null : CollectLines(layer);
-        if (lines is null)
+        if (previous is { Kind: Kind.Single })
         {
-            WordOverlay(container);
-            return;
+            if (previous.Singles.ContainsKey(' '))
+            {
+                return previous;
+            }
+
+            previous.Singles[' '] = SpaceShape(font);
+            previous.Use(SpaceShape(font));
+            return previous;
         }
 
-        CountAdvances(lines);
-        foreach ((List<Entry> entries, bool rtl, bool vertical) in lines)
+        foreach (Variant c in VariantsOf(font, Kind.Single, rtl))
         {
-            EmitLine(container, entries, rtl, vertical);
+            if (c.Singles.ContainsKey(' '))
+            {
+                return c;
+            }
         }
+
+        return ForSingle(font, rtl, ' ', SpaceShape(font));
     }
 
-    private List<(List<Entry>, bool, bool)>? CollectLines(PdfPageText layer)
+    /// <summary>The character a mirrored (right-to-left) run looks up for a character that has a mirror image; a browser swaps them before it reaches the font.</summary>
+    private static int Mirror(int cp) => cp switch
+    {
+        '(' => ')',
+        ')' => '(',
+        '[' => ']',
+        ']' => '[',
+        '{' => '}',
+        '}' => '{',
+        '<' => '>',
+        '>' => '<',
+        0xAB => 0xBB,
+        0xBB => 0xAB,
+        0x2039 => 0x203A,
+        0x203A => 0x2039,
+        0x2045 => 0x2046,
+        0x2046 => 0x2045,
+        0x207D => 0x207E,
+        0x207E => 0x207D,
+        0x208D => 0x208E,
+        0x208E => 0x208D,
+        0x2264 => 0x2265,
+        0x2265 => 0x2264,
+        0x2208 => 0x220B,
+        0x220B => 0x2208,
+        0x2329 => 0x232A,
+        0x232A => 0x2329,
+        0x3008 => 0x3009,
+        0x3009 => 0x3008,
+        0x300A => 0x300B,
+        0x300B => 0x300A,
+        0x300C => 0x300D,
+        0x300D => 0x300C,
+        0x300E => 0x300F,
+        0x300F => 0x300E,
+        0x3010 => 0x3011,
+        0x3011 => 0x3010,
+        _ => cp,
+    };
+
+    /// <summary>Characters a browser draws nothing for or treats specially in running text; a glyph with one of them as its text is mapped privately instead.</summary>
+    private static bool Unsafe(int cp) =>
+        cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp == 0xAD || cp == 0x34F || cp == 0x61C || cp == 0x115F || cp == 0x1160 || cp == 0x17B4 || cp == 0x17B5
+        || (cp >= 0x180B && cp <= 0x180F) || (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2060 && cp <= 0x206F)
+        || cp == 0x3164 || (cp >= 0xFE00 && cp <= 0xFE0F) || cp == 0xFEFF || cp == 0xFFA0 || (cp >= 0xFFF0 && cp <= 0xFFFB) || cp == 0xFFFD
+        || (cp >= 0xE0000 && cp <= 0xE0FFF) || (cp >= 0xD800 && cp <= 0xDFFF);
+
+    private static int[]? Characters(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var cps = new List<int>(text.Length);
+        foreach (Rune r in text.EnumerateRunes())
+        {
+            if (Unsafe(r.Value) || cps.Count >= MaxSequence)
+            {
+                return null;
+            }
+
+            cps.Add(r.Value);
+        }
+
+        return cps.ToArray();
+    }
+
+    private static byte[]? BuildVariantFont(Variant v)
+    {
+        var fb = new FontBuilder(1000) { FamilyName = "Page", Ascent = 500, Descent = -500 };
+        var ids = new Dictionary<GlyphShape, int>(ReferenceEqualityComparer.Instance);
+        foreach (GlyphShape s in v.Shapes)
+        {
+            ids[s] = fb.AddGlyph(s.Outline, s.Advance);
+        }
+
+        foreach ((int cp, GlyphShape s) in v.Singles)
+        {
+            fb.Map(cp, ids[s]);
+        }
+
+        foreach ((int[] cps, GlyphShape s) in v.Sequences.Values)
+        {
+            fb.MapSequence(cps, ids[s]);
+        }
+
+        return WebFont.ToWoff2(fb.Build());
+    }
+
+    private static byte[]? BuildGhostFont(Dictionary<int, int> table)
+    {
+        var fb = new FontBuilder(1000) { FamilyName = "Text", Ascent = 500, Descent = -500 };
+        var glyphByAdvance = new SortedDictionary<int, int>();
+        foreach (int adv in table.Values.Distinct().Order())
+        {
+            glyphByAdvance[adv] = fb.AddGlyph(null, adv);
+        }
+
+        foreach ((int cp, int adv) in table.OrderBy(static kv => kv.Key))
+        {
+            fb.Map(cp, glyphByAdvance[adv]);
+        }
+
+        return WebFont.ToWoff2(fb.Build());
+    }
+
+    // ---------------------------------------------------------------- lines of text
+
+    private bool IsVisible(CapturedGlyph g)
+    {
+        CapturedRun r = _cap.Runs[g.Run];
+        return r.Called && r.Visible && g.Shape is not null;
+    }
+
+    private int TargetOf(CapturedGlyph g) => IsVisible(g) ? _cap.Runs[g.Run].Shell : -1;
+
+    private Ent MakeEnt(CapturedGlyph g, string? text) =>
+        new() { Glyph = g, Text = text, Font = g.Font, Ghost = !IsVisible(g), Target = TargetOf(g) };
+
+    private List<Piece>? CollectLines(PdfPageText layer)
     {
         IReadOnlyList<PdfTextGlyph> glyphs = layer.Glyphs;
-        var lines = new List<(List<Entry>, bool, bool)>();
+        var pieces = new List<Piece>();
         int matched = 0;
         int missing = 0;
         IndexGlyphs();
@@ -408,29 +498,26 @@ internal sealed class FixedTextPage
             foreach (PdfTextLine line in block.Lines)
             {
                 bool rtl = line.Direction == PdfTextDirection.RightToLeft && !line.IsVertical;
-                var entries = new List<Entry>();
-                Entry? previous = null;
+                var ents = new List<Ent>();
+                Ent? previous = null;
                 foreach (PdfTextWord word in line.Words)
                 {
-                    var wordEntries = WordEntries(word, glyphs, rtl, ref matched, ref missing);
-                    if (wordEntries.Count == 0)
+                    List<Ent> wordEnts = WordEntries(word, glyphs, rtl, ref matched, ref missing);
+                    if (wordEnts.Count == 0)
                     {
                         continue;
                     }
 
                     if (previous is not null)
                     {
-                        entries.Add(new Entry { Text = " ", Font = previous.Font });
+                        ents.Add(new Ent { Text = " ", Font = previous.Font, Synthetic = true, Ghost = previous.Ghost, Target = previous.Target });
                     }
 
-                    entries.AddRange(wordEntries);
-                    previous = wordEntries[^1];
+                    ents.AddRange(wordEnts);
+                    previous = wordEnts[^1];
                 }
 
-                if (entries.Count > 0)
-                {
-                    lines.Add((entries, rtl, line.IsVertical));
-                }
+                SplitByTarget(ents, rtl, line.IsVertical, pieces);
             }
         }
 
@@ -442,10 +529,58 @@ internal sealed class FixedTextPage
                 _ctx.Emit.Report(PdfSeverity.Info, "text-unmatched", "the page's glyphs could not be matched to its drawing; its text is placed word by word");
             }
 
+            _taken?.Clear();
             return null;
         }
 
-        return lines;
+        return pieces;
+    }
+
+    private static void SplitByTarget(List<Ent> ents, bool rtl, bool vertical, List<Piece> into)
+    {
+        Piece? cur = null;
+        foreach (Ent e in ents)
+        {
+            if (cur is null || (!e.Synthetic && e.Target != cur.Target))
+            {
+                cur = new Piece { Rtl = rtl, Vertical = vertical, Target = e.Target };
+                into.Add(cur);
+            }
+
+            cur.Ents.Add(e);
+        }
+    }
+
+    // Glyphs the page draws that no word of the text layer has: duplicates the extraction collapsed, annotation appearances, text it left out. They are
+    // drawn like any other and mapped privately, so nothing is selected or read for them.
+    private void AddOrphans(List<Piece> pieces)
+    {
+        foreach (CapturedRun r in _cap.Runs)
+        {
+            if (!r.Called || !r.Visible)
+            {
+                continue;
+            }
+
+            Piece? piece = null;
+            for (int i = 0; i < r.GlyphCount; i++)
+            {
+                int gi = r.FirstGlyph + i;
+                CapturedGlyph g = _cap.Glyphs[gi];
+                if ((_taken is not null && _taken.Contains(gi)) || g.Shape is not { Blank: false })
+                {
+                    continue;
+                }
+
+                piece ??= new Piece { Vertical = r.IsVertical, Target = r.Shell };
+                piece.Ents.Add(MakeEnt(g, null));
+            }
+
+            if (piece is not null)
+            {
+                pieces.Add(piece);
+            }
+        }
     }
 
     // Page text and drawing both come from the same interpreter, so a glyph the extraction kept sits where the replay drew it: the two are matched by
@@ -523,9 +658,9 @@ internal sealed class FixedTextPage
         return _cap.Glyphs[best];
     }
 
-    private List<Entry> WordEntries(PdfTextWord word, IReadOnlyList<PdfTextGlyph> glyphs, bool lineRtl, ref int matched, ref int missing)
+    private List<Ent> WordEntries(PdfTextWord word, IReadOnlyList<PdfTextGlyph> glyphs, bool lineRtl, ref int matched, ref int missing)
     {
-        var visual = new List<Entry>();
+        var visual = new List<Ent>();
         foreach (int gi in word.GlyphIndices)
         {
             if (gi < 0 || gi >= glyphs.Count)
@@ -543,12 +678,13 @@ internal sealed class FixedTextPage
 
             matched++;
             string text = Clean(tg.Text);
-            if (text.Length == 0)
+            Ent e = MakeEnt(cg, text.Length == 0 ? null : text);
+            if (e.Text is null && e.Ghost)
             {
                 continue;
             }
 
-            visual.Add(new Entry { Glyph = cg, Text = text, Font = cg.Font });
+            visual.Add(e);
         }
 
         // DOM order is the word's logical order: the glyphs run in visual order, so a right-to-left word is turned round when that is what
@@ -556,7 +692,7 @@ internal sealed class FixedTextPage
         string forward = string.Concat(visual.Select(static e => e.Text));
         if (forward != word.Text)
         {
-            var reversed = new List<Entry>(visual);
+            var reversed = new List<Ent>(visual);
             reversed.Reverse();
             string backward = string.Concat(reversed.Select(static e => e.Text));
             if (backward == word.Text || (lineRtl && forward != word.Text))
@@ -579,18 +715,25 @@ internal sealed class FixedTextPage
         return sb.ToString();
     }
 
-    private void CountAdvances(List<(List<Entry> Entries, bool Rtl, bool Vertical)> lines)
+    // ---------------------------------------------------------------- advances of the transparent text
+
+    private void CountAdvances(List<Piece> pieces)
     {
-        foreach ((List<Entry> entries, _, _) in lines)
+        foreach (Piece p in pieces)
         {
-            foreach (Entry e in entries)
+            foreach (Ent e in p.Ents)
             {
-                if (e.Glyph is null)
+                if (!e.Ghost)
                 {
                     continue;
                 }
 
                 Dictionary<int, Dictionary<int, int>> table = FontTable(e.Font);
+                if (e.Glyph is null || e.Text is null)
+                {
+                    continue;
+                }
+
                 int adv = AdvanceOf(e.Glyph);
                 var runes = new List<int>();
                 foreach (Rune r in e.Text.EnumerateRunes())
@@ -683,7 +826,7 @@ internal sealed class FixedTextPage
         return t;
     }
 
-    private double TextAdvance(string text, int font, double size)
+    private double GhostAdvance(string text, int font)
     {
         Dictionary<int, int> table = _ghostAdvance[font];
         double sum = 0;
@@ -692,48 +835,183 @@ internal sealed class FixedTextPage
             sum += table.TryGetValue(r.Value, out int a) ? a : 500;
         }
 
-        return sum / 1000.0 * size;
+        return sum;
     }
 
-    private void EmitLine(MutableNode container, List<Entry> entries, bool rtl, bool vertical)
+    // ---------------------------------------------------------------- writing a line
+
+    private sealed class ChainBuilder
     {
-        var chain = new ChainBuilder(this) { AllowDrop = vertical };
-        var spanEntries = new List<(Entry E, int Index)>();
-        double lastSize = 0;
-        int lastKey = 0;
-        foreach (Entry e in entries)
+        private readonly FixedTextPage _owner;
+        private readonly Dictionary<SpanStyle, int> _keys = [];
+
+        internal ChainBuilder(FixedTextPage owner) => _owner = owner;
+
+        internal LineFrame? Frame { get; private set; }
+
+        internal List<PackEntry> Entries { get; } = [];
+
+        internal List<SpanStyle> Styles { get; } = [];
+
+        /// <summary>The highest z-index of the runs in the chain.</summary>
+        internal int Z { get; set; }
+
+        /// <summary>Whether every glyph of the chain is mapped privately (nothing to select or read).</summary>
+        internal bool OnlyPrivate { get; set; } = true;
+
+        internal void Start(PdfMatrix m) => Frame = LineFrame.Create(m, _owner._ctx.PxPerPt);
+
+        /// <summary>Whether glyphs far from the first one's baseline may join the chain: true only for vertical text, whose glyphs stack along it.</summary>
+        internal bool AllowDrop { get; set; }
+
+        internal bool TryAdd(PdfMatrix m, out double u, out double v, out double size)
         {
-            if (e.Glyph is null)
+            u = v = size = 0;
+            if (Frame is null)
             {
-                if (chain.Entries.Count > 0)
+                Frame = LineFrame.Create(m, _owner._ctx.PxPerPt);
+                if (Frame is null)
                 {
-                    chain.Entries.Add(new PackEntry { Adv = TextAdvance(e.Text, e.Font, lastSize), Size = lastSize, Key = lastKey, Text = e.Text });
+                    return false;
+                }
+            }
+
+            // A glyph on another line starts a frame of its own: placing a whole page in one line would rest every later line on the browser's
+            // idea of how wide the lines before it were.
+            if (!Frame.Value.TryPlace(m, out u, out v, out size))
+            {
+                return false;
+            }
+
+            return AllowDrop || Math.Abs(v) <= 0.6 * size;
+        }
+
+        internal int StyleKey(SpanStyle s)
+        {
+            if (!_keys.TryGetValue(s, out int k))
+            {
+                k = Styles.Count;
+                Styles.Add(s);
+                _keys[s] = k;
+            }
+
+            return k;
+        }
+
+        internal void Reset()
+        {
+            Frame = null;
+            Entries.Clear();
+            Styles.Clear();
+            _keys.Clear();
+            Z = 0;
+            OnlyPrivate = true;
+        }
+    }
+
+    private void EmitPiece(Piece piece, MutableNode parent)
+    {
+        var chain = new ChainBuilder(this) { AllowDrop = piece.Vertical };
+        bool rtl = piece.Rtl;
+        double lastSize = 0;
+        double lastV = 0;
+        string? lastColor = null;
+        Variant? lastVariant = null;
+        bool lastGhost = true;
+        foreach (Ent e in piece.Ents)
+        {
+            if (e.Synthetic)
+            {
+                if (chain.Entries.Count == 0)
+                {
+                    continue;
                 }
 
+                string family;
+                double units;
+                if (e.Ghost || lastGhost)
+                {
+                    family = GhostFamily(e.Font);
+                    units = GhostAdvance(" ", e.Font);
+                }
+                else
+                {
+                    Variant sv = ForSpace(lastVariant, e.Font, rtl);
+                    family = sv.Family;
+                    units = SpaceShape(e.Font).Advance;
+                }
+
+                int sk = chain.StyleKey(new SpanStyle(family, lastSize, lastColor, lastV));
+                chain.Entries.Add(new PackEntry { Adv = units / 1000.0 * lastSize, Size = lastSize, Key = sk, Text = " " });
                 continue;
             }
 
-            if (!chain.TryAdd(e.Glyph.Matrix, out double u, out double v, out double size))
+            CapturedGlyph g = e.Glyph!;
+            if (!chain.TryAdd(g.Matrix, out double u, out double v, out double size))
             {
-                FlushOverlay(container, chain, rtl);
-                chain.Start(e.Glyph.Matrix);
-                if (!chain.TryAdd(e.Glyph.Matrix, out u, out v, out size))
+                FlushChain(parent, chain, rtl);
+                chain.Start(g.Matrix);
+                if (!chain.TryAdd(g.Matrix, out u, out v, out size))
                 {
                     continue;
                 }
             }
 
-            string family = _prefix + "g" + e.Font.ToString(CultureInfo.InvariantCulture);
+            CapturedRun run = _cap.Runs[g.Run];
+            string fam;
+            string text;
+            double adv;
+            string? color;
+            Variant? variant = null;
+            if (e.Ghost)
+            {
+                fam = GhostFamily(e.Font);
+                text = e.Text ?? string.Empty;
+                adv = GhostAdvance(text, e.Font);
+                color = "transparent";
+                chain.OnlyPrivate = false;
+            }
+            else
+            {
+                GlyphShape shape = g.Shape!;
+                int[]? cps = Characters(e.Text);
+                if (cps is null)
+                {
+                    variant = ForPrivate(e.Font, shape);
+                    text = char.ConvertFromUtf32(shape.Character);
+                }
+                else if (cps.Length == 1)
+                {
+                    variant = ForSingle(e.Font, rtl, cps[0], shape);
+                    text = e.Text!;
+                    chain.OnlyPrivate = false;
+                }
+                else
+                {
+                    variant = ForSequence(e.Font, rtl, cps, shape);
+                    text = e.Text!;
+                    chain.OnlyPrivate = false;
+                }
+
+                fam = variant.Family;
+                adv = shape.Advance;
+                color = run.FillCss;
+            }
+
+            chain.Z = Math.Max(chain.Z, run.Z);
             lastSize = Math.Round(size, 3);
-            lastKey = chain.StyleKey(new SpanStyle(family, lastSize, null, Math.Round(v, 3)));
-            chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = TextAdvance(e.Text, e.Font, size), Size = size, Key = lastKey, Text = e.Text });
+            lastV = Math.Round(v, 3);
+            lastColor = color;
+            lastVariant = variant;
+            lastGhost = e.Ghost;
+            int key = chain.StyleKey(new SpanStyle(fam, lastSize, color, lastV));
+            chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = adv / 1000.0 * size, Size = size, Key = key, Text = text });
         }
 
-        _ = spanEntries;
-        FlushOverlay(container, chain, rtl);
+        FlushChain(parent, chain, rtl);
     }
 
-    private void FlushOverlay(MutableNode container, ChainBuilder chain, bool rtl)
+    private void FlushChain(MutableNode parent, ChainBuilder chain, bool rtl)
     {
         if (chain.Entries.Count == 0 || chain.Frame is not { } frame)
         {
@@ -770,7 +1048,11 @@ internal sealed class FixedTextPage
         HtmlBuilder b = _ctx.Builder;
         List<PackedSpan> spans = SpanPacker.Pack(entries);
         SpanStyle first = chain.Styles[spans[0].Key];
-        MutableNode div = b.Add(container, "div", ("class", (rtl ? "t o r " : "t o ") + first.Family), ("style", BoxCss(frame.Transform(shift), first)));
+        string cls = "t " + first.Family + (rtl ? " r" : string.Empty);
+        string boxStyle = BoxCss(frame.Transform(shift), first, chain.Z);
+        MutableNode div = chain.OnlyPrivate
+            ? b.Add(parent, "div", ("class", cls), ("aria-hidden", "true"), ("style", boxStyle))
+            : b.Add(parent, "div", ("class", cls), ("style", boxStyle));
         foreach (PackedSpan s in spans)
         {
             SpanStyle st = chain.Styles[s.Key];
@@ -778,6 +1060,11 @@ internal sealed class FixedTextPage
             if (st.Family != first.Family)
             {
                 span.SetAttribute("class", st.Family);
+            }
+
+            if (_privateFamilies.Contains(st.Family))
+            {
+                span.SetAttribute("aria-hidden", "true");
             }
 
             string css = SpanCss(st, first, s, rtl);
@@ -790,6 +1077,63 @@ internal sealed class FixedTextPage
         }
 
         chain.Reset();
+    }
+
+    private static string SpanCss(SpanStyle st, SpanStyle chain, PackedSpan s, bool rtl)
+    {
+        var sb = new StringBuilder();
+        void Add(string name, string value)
+        {
+            if (sb.Length > 0)
+            {
+                sb.Append(';');
+            }
+
+            sb.Append(name).Append(':').Append(value);
+        }
+
+        // Every span sets its size: the box itself stays at size 0 (see BoxCss).
+        Add("font-size", CssFormat.Px(st.Size));
+
+        if (st.Color != chain.Color && st.Color is not null)
+        {
+            Add("color", st.Color);
+        }
+
+        if (Math.Abs(s.Margin) >= 0.0005)
+        {
+            Add(rtl ? "margin-right" : "margin-left", CssFormat.Px(s.Margin));
+        }
+
+        if (Math.Abs(s.Letter) >= 0.0005)
+        {
+            Add("letter-spacing", CssFormat.Px(s.Letter));
+        }
+
+        if (Math.Abs(st.V) >= 0.01)
+        {
+            Add("position", "relative");
+            Add("top", CssFormat.Px(st.V));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The style of a line's box: the transform that puts it on the page, the colour of its first span and, when the composer stacks by z-index, the line's place in
+    /// the painting order. The box keeps font size 0 on purpose. A browser rounds a font's ascent and descent to whole pixels and, when the descent rounds down,
+    /// moves one pixel from the ascent to it; a line whose strut had a size would then sit that pixel higher or lower depending on the size. With a zero strut
+    /// every span's zero-height box sits at or below the baseline and the baseline stays at the top of the box.
+    /// </summary>
+    private static string BoxCss(string transform, SpanStyle st, int z)
+    {
+        string css = "transform:" + transform;
+        if (st.Color is not null)
+        {
+            css += ";color:" + st.Color;
+        }
+
+        return z > 0 ? css + ";z-index:" + z.ToString(CultureInfo.InvariantCulture) : css;
     }
 
     /// <summary>The page's words as transparent boxes, for text that was recognised rather than read from the file (there are no glyphs to follow).</summary>
@@ -834,37 +1178,5 @@ internal sealed class FixedTextPage
                 }
             }
         }
-    }
-
-    // ---------------------------------------------------------------- fonts
-
-    private static byte[]? BuildDecorFont(PageFont font, SortedSet<int> shapeIds)
-    {
-        var fb = new FontBuilder(1000) { FamilyName = "Page", Ascent = 500, Descent = -500 };
-        foreach (int id in shapeIds)
-        {
-            GlyphShape s = font.Shapes[id];
-            int gid = fb.AddGlyph(s.Outline, s.Advance);
-            fb.Map(s.Character, gid);
-        }
-
-        return WebFont.ToWoff2(fb.Build());
-    }
-
-    private static byte[]? BuildGhostFont(Dictionary<int, int> table)
-    {
-        var fb = new FontBuilder(1000) { FamilyName = "Text", Ascent = 500, Descent = -500 };
-        var glyphByAdvance = new SortedDictionary<int, int>();
-        foreach (int adv in table.Values.Distinct().Order())
-        {
-            glyphByAdvance[adv] = fb.AddGlyph(null, adv);
-        }
-
-        foreach ((int cp, int adv) in table.OrderBy(static kv => kv.Key))
-        {
-            fb.Map(cp, glyphByAdvance[adv]);
-        }
-
-        return WebFont.ToWoff2(fb.Build());
     }
 }

@@ -234,7 +234,12 @@ internal sealed class CapturedRun
     internal bool Called;
     internal string? FillCss;
     internal bool Visible;
-    internal int Group = -1;
+
+    /// <summary>The shell node (in a frame) the run's visible text goes into, or -1 when it goes into the renderer's own container.</summary>
+    internal int Shell = -1;
+
+    /// <summary>The z-index the composer gave the run.</summary>
+    internal int Z;
     internal RunKey Key;
 }
 
