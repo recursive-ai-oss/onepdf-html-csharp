@@ -209,7 +209,7 @@ internal static class FixedRun
         // Every font the page declares must be loaded by the browser: a face it rejected shows as status "error".
         JsonNode status = JsonNode.Parse(chrome.Evaluate("JSON.stringify([...document.fonts].map(f => f.status))")) ?? new JsonArray();
         faces = status.AsArray().Count;
-        facesFailed = status.AsArray().Count(s => s?.GetValue<string>() == "error");
+        facesFailed = status.AsArray().Count(s => s?.GetValue<string>() != "loaded");
         string js = "(() => { const sel = " + new JsonValueLiteral(selector).Json + "; let els = [...document.querySelectorAll(sel)];" +
             "els = els.filter(e => !els.some(o => o !== e && o.contains(e)));" +
             "if (els.length === 0 && " + (n == 1 ? "true" : "false") + ") els = [document.body];" +
