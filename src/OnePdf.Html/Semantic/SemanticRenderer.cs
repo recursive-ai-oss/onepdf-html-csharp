@@ -18,9 +18,12 @@ internal static class SemanticRenderer
         {
             (SNode n, MutableNode host) = stack.Pop();
             MutableNode el = host;
-            if (n.Tag.Length > 0)
+            // A paragraph cannot hold blocks (the parser would close it early), so a tree that nests a figure or a section in a paragraph gets the
+            // paragraph's text in a paragraph and the blocks after it, in the paragraph's own parent.
+            bool splitOut = n.Tag == "p" && HoldsBlocks(n);
+            if (n.Tag.Length > 0 && !(splitOut && n.Runs is not { Count: > 0 }))
             {
-                el = b.Add(host, n.Tag == "p" && HoldsBlocks(n) ? "div" : n.Tag);
+                el = b.Add(host, n.Tag);
                 if (n.Attrs is not null)
                 {
                     foreach ((string name, string value) in n.Attrs)
@@ -37,12 +40,12 @@ internal static class SemanticRenderer
 
             for (int i = n.Kids.Count - 1; i >= 0; i--)
             {
-                stack.Push((n.Kids[i], el));
+                stack.Push((n.Kids[i], splitOut ? host : el));
             }
         }
     }
 
-    /// <summary>A paragraph cannot hold blocks (the parser would close it early); a tree that nests a figure or a section in a paragraph gets a division.</summary>
+    /// <summary>True when a paragraph node holds block-level children.</summary>
     private static bool HoldsBlocks(SNode n)
     {
         foreach (SNode k in n.Kids)
