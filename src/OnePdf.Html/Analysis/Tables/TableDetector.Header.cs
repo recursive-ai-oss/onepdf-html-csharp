@@ -1,0 +1,581 @@
+namespace OnePdf.Html;
+
+internal sealed partial class TableDetector
+{
+    /// <summary>The most header rows a table may have.</summary>
+    private const int MaxHeaderRows = 4;
+
+    // ---------------------------------------------------------------- header rows and columns
+
+    /// <summary>
+    /// Decides how many rows from the top are header rows, from the first of these that applies: bold type that the body does not share; a rule under the
+    /// first rows (when not every row has one); a shaded band that the next row does not have; larger type; text above columns of numbers.
+    /// </summary>
+    private int DetectHeaderRows(Grid g, GridCell?[,] at, Dictionary<GridCell, string> texts, Dictionary<GridCell, List<TableWord>> ordered)
+    {
+        int n = g.Rows;
+        if (n < 2)
+        {
+            return 0;
+        }
+
+        int max = Math.Min(MaxHeaderRows, n - 1);
+        var rowWords = new List<TableWord>[n];
+        for (int r = 0; r < n; r++)
+        {
+            rowWords[r] = [];
+        }
+
+        foreach (GridCell c in g.Cells)
+        {
+            rowWords[c.Row].AddRange(c.Words);
+        }
+
+        // 1. Bold type.
+        int prefix = 0;
+        for (int r = 0; r < max; r++)
+        {
+            if (rowWords[r].Count == 0 || BoldShare(rowWords[r]) < 0.8)
+            {
+                break;
+            }
+
+            prefix++;
+        }
+
+        if (prefix > 0)
+        {
+            var body = new List<TableWord>();
+            for (int r = prefix; r < n; r++)
+            {
+                body.AddRange(rowWords[r]);
+            }
+
+            if (body.Count == 0 || BoldShare(body) <= 0.4)
+            {
+                return prefix;
+            }
+        }
+
+        // 2. A rule under the first rows, unless every row has one (rules under every row say nothing about the header).
+        if (_rulings is not null && !g.Ruled)
+        {
+            int first = -1;
+            int count = 0;
+            double width = g.R - g.L;
+            for (int r = 0; r < n - 1; r++)
+            {
+                double yb = g.RowB[r];
+                double yn = g.RowT[r + 1];
+                bool has = false;
+                foreach (Rule h in _rulings.Horizontal)
+                {
+                    if (h.Pos >= Math.Min(yb, yn) - 3 && h.Pos <= Math.Max(yb, yn) + 3 && Math.Min(h.To, g.R + 3) - Math.Max(h.From, g.L - 3) >= 0.6 * width)
+                    {
+                        has = true;
+                        break;
+                    }
+                }
+
+                if (has)
+                {
+                    count++;
+                    if (first < 0)
+                    {
+                        first = r;
+                    }
+                }
+            }
+
+            if (first >= 0 && first < max && count < n - 1)
+            {
+                return first + 1;
+            }
+        }
+
+        // 3. A shaded band on the first rows that the row after them lacks.
+        if (_rulings is not null)
+        {
+            double s0 = RowShade(g, 0);
+            if (s0 < 0.97)
+            {
+                int h = 1;
+                while (h < max && Math.Abs(RowShade(g, h) - s0) < 0.03)
+                {
+                    h++;
+                }
+
+                if (Math.Abs(RowShade(g, h) - s0) > 0.06)
+                {
+                    return h;
+                }
+            }
+        }
+
+        // 4. Larger type.
+        var sizes = new List<double>();
+        for (int r = 1; r < n; r++)
+        {
+            foreach (TableWord w in rowWords[r])
+            {
+                sizes.Add(w.Size);
+            }
+        }
+
+        if (rowWords[0].Count > 0 && sizes.Count > 0)
+        {
+            double body = Median(sizes);
+            double head = Median([.. rowWords[0].Select(static w => w.Size)]);
+            if (head >= body * 1.12)
+            {
+                return 1;
+            }
+        }
+
+        // 5. Words above columns of numbers.
+        if (n >= 3)
+        {
+            int numericCols = 0;
+            int headerOver = 0;
+            for (int k = 0; k < g.Cols; k++)
+            {
+                int num = 0;
+                int all = 0;
+                for (int r = 1; r < n; r++)
+                {
+                    GridCell? c = at[r, k];
+                    if (c is null || c.Row != r || c.ColSpan != 1 || !texts.TryGetValue(c, out string? t) || t.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    all++;
+                    if (IsNumeric(t))
+                    {
+                        num++;
+                    }
+                }
+
+                if (all >= 2 && num >= 0.8 * all)
+                {
+                    numericCols++;
+                    GridCell? top = at[0, k];
+                    if (top is not null && top.Row == 0 && texts.TryGetValue(top, out string? tt) && tt.Length > 0 && !IsNumeric(tt))
+                    {
+                        headerOver++;
+                    }
+                }
+            }
+
+            if (numericCols >= 1 && headerOver >= Math.Max(1, (numericCols * 6 + 9) / 10) && numericCols * 3 >= g.Cols)
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    private static double BoldShare(List<TableWord> words)
+    {
+        if (words.Count == 0)
+        {
+            return 0;
+        }
+
+        int b = 0;
+        foreach (TableWord w in words)
+        {
+            if (w.Bold)
+            {
+                b++;
+            }
+        }
+
+        return (double)b / words.Count;
+    }
+
+    /// <summary>The shade of the band behind a row (0 black to 1 white), taken from a filled area that covers most of the table's width and the row's centre; 1 when there is none.</summary>
+    private double RowShade(Grid g, int row)
+    {
+        if (_rulings is null || row >= g.Rows)
+        {
+            return 1;
+        }
+
+        double cy = (g.RowT[row] + g.RowB[row]) / 2;
+        double width = g.R - g.L;
+        foreach (Fill f in _rulings.Fills)
+        {
+            if (cy >= f.Bottom && cy <= f.Top && Math.Min(f.Right, g.R + 3) - Math.Max(f.Left, g.L - 3) >= 0.6 * width && f.Top - f.Bottom < (g.T - g.B))
+            {
+                return f.Shade;
+            }
+        }
+
+        return 1;
+    }
+
+    /// <summary>A header column: the first column of the body, in bold where the rest of the body is not.</summary>
+    private static int DetectHeaderColumns(Grid g, int headerRows, Dictionary<GridCell, List<TableWord>> ordered)
+    {
+        var first = new List<TableWord>();
+        var rest = new List<TableWord>();
+        int cells = 0;
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Row < headerRows)
+            {
+                continue;
+            }
+
+            if (c.Col == 0 && c.ColSpan == 1)
+            {
+                if (c.Words.Count > 0)
+                {
+                    cells++;
+                }
+
+                first.AddRange(c.Words);
+            }
+            else
+            {
+                rest.AddRange(c.Words);
+            }
+        }
+
+        return cells >= 2 && first.Count > 0 && BoldShare(first) >= 0.8 && BoldShare(rest) <= 0.3 ? 1 : 0;
+    }
+
+    // ---------------------------------------------------------------- refusals
+
+    /// <summary>Whether the grid is a table. Ruled grids need little: two rows, two columns and some text. Grids of aligned words must also not read like a form, a contents list, a bulleted list or columns of prose.</summary>
+    private bool Accept(Grid g, GridCell?[,] at, Dictionary<GridCell, string> texts, Dictionary<GridCell, List<TableWord>> ordered, int headerRows)
+    {
+        int nonEmpty = 0;
+        int words = 0;
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count > 0)
+            {
+                nonEmpty++;
+                words += c.Words.Count;
+            }
+        }
+
+        if (g.Ruled)
+        {
+            return nonEmpty >= 3 && words >= 4;
+        }
+
+        if (g.Rows < 3 || nonEmpty < 6)
+        {
+            return false;
+        }
+
+        // Rows that hold at least two cells of their own.
+        var cellsInRow = new int[g.Rows];
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count > 0)
+            {
+                cellsInRow[c.Row]++;
+            }
+        }
+
+        int multi = cellsInRow.Count(static v => v >= 2);
+        if (multi < 0.6 * g.Rows)
+        {
+            return false;
+        }
+
+        // Label and value lines: cells that end with a colon.
+        int colon = 0;
+        var counts = new List<double>();
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count == 0)
+            {
+                continue;
+            }
+
+            if (texts[c].EndsWith(':'))
+            {
+                colon++;
+            }
+
+            if (c.Row >= headerRows)
+            {
+                counts.Add(c.Words.Count);
+            }
+        }
+
+        if (colon >= 0.3 * nonEmpty)
+        {
+            return false;
+        }
+
+        // Prose: cells of running text, as in two columns of an article.
+        if (Median(counts) >= 7)
+        {
+            return false;
+        }
+
+        // A list: the first column holds markers.
+        int markers = 0;
+        int first = 0;
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Col == 0 && c.Words.Count > 0)
+            {
+                first++;
+                if (IsMarker(texts[c]))
+                {
+                    markers++;
+                }
+            }
+        }
+
+        if (first >= 2 && markers >= 0.7 * first)
+        {
+            return false;
+        }
+
+        // Two columns say little: a header, or rules or shading, must show that this is a table and not label and value lines or a contents list.
+        bool support = HasSupport(g);
+        if (g.Cols == 2 && headerRows == 0 && !support)
+        {
+            return false;
+        }
+
+        // Cells of a column line up on one edge or on their centres.
+        if (Alignment(g) < 0.65)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsMarker(string text)
+    {
+        if (text.Length == 0 || text.Length > 6)
+        {
+            return false;
+        }
+
+        if (text.Length == 1)
+        {
+            return !char.IsLetterOrDigit(text[0]);
+        }
+
+        char last = text[^1];
+        if (last is not ('.' or ')'))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < text.Length - 1; i++)
+        {
+            if (!char.IsLetterOrDigit(text[i]) && text[i] != '(')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Rules under rows or shaded bands inside the table: something besides the words that shows a table.</summary>
+    private bool HasSupport(Grid g)
+    {
+        if (_rulings is null)
+        {
+            return false;
+        }
+
+        double width = g.R - g.L;
+        foreach (Rule h in _rulings.Horizontal)
+        {
+            if (h.Pos >= g.B - 6 && h.Pos <= g.T + 6 && Math.Min(h.To, g.R + 3) - Math.Max(h.From, g.L - 3) >= 0.5 * width)
+            {
+                return true;
+            }
+        }
+
+        foreach (Fill f in _rulings.Fills)
+        {
+            if (f.Top >= g.B && f.Bottom <= g.T && Math.Min(f.Right, g.R + 3) - Math.Max(f.Left, g.L - 3) >= 0.5 * width && f.Shade < 0.97)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The share of cells that sit on their column's most common left edge, right edge or centre, averaged over columns with at least three cells.</summary>
+    private static double Alignment(Grid g)
+    {
+        double sum = 0;
+        int cols = 0;
+        for (int k = 0; k < g.Cols; k++)
+        {
+            var ls = new List<double>();
+            var rs = new List<double>();
+            var cs = new List<double>();
+            foreach (GridCell c in g.Cells)
+            {
+                if (c.Col != k || c.ColSpan != 1 || c.Words.Count == 0)
+                {
+                    continue;
+                }
+
+                double l = c.Words.Min(static w => w.L);
+                double r = c.Words.Max(static w => w.R);
+                // Only the first line of a cell has its words at the cell's edge.
+                TableWord top = c.Words.OrderByDescending(static w => w.Cy).First();
+                var firstLine = c.Words.Where(w => Math.Abs(w.Cy - top.Cy) < 0.5 * top.Height).ToList();
+                l = firstLine.Min(static w => w.L);
+                r = firstLine.Max(static w => w.R);
+                ls.Add(l);
+                rs.Add(r);
+                cs.Add((l + r) / 2);
+            }
+
+            if (ls.Count < 3)
+            {
+                continue;
+            }
+
+            double best = Math.Max(Mode(ls, 2.5), Math.Max(Mode(rs, 2.5), Mode(cs, 3)));
+            sum += best / ls.Count;
+            cols++;
+        }
+
+        return cols == 0 ? 1 : sum / cols;
+    }
+
+    /// <summary>The size of the largest group of values within <paramref name="tol"/> of one another.</summary>
+    private static double Mode(List<double> values, double tol)
+    {
+        var v = new List<double>(values);
+        v.Sort();
+        int best = 0;
+        int j = 0;
+        for (int i = 0; i < v.Count; i++)
+        {
+            while (v[i] - v[j] > tol)
+            {
+                j++;
+            }
+
+            best = Math.Max(best, i - j + 1);
+        }
+
+        return best;
+    }
+
+    // ---------------------------------------------------------------- spans the words cannot show directly
+
+    /// <summary>
+    /// In an unruled header of several rows, a cell followed by empty places that the row below fills with cells spans those places; a cell with empty
+    /// places below it in every header row spans down.
+    /// </summary>
+    private static void InferHeaderSpans(Grid g, GridCell?[,] at, int headerRows)
+    {
+        for (int r = 0; r < headerRows; r++)
+        {
+            for (int k = 0; k < g.Cols; k++)
+            {
+                GridCell? c = at[r, k];
+                if (c is null || c.Row != r || c.Col != k || c.Words.Count == 0)
+                {
+                    continue;
+                }
+
+                if (r + 1 < headerRows)
+                {
+                    int next = k + c.ColSpan;
+                    while (next < g.Cols && at[r, next] is null && at[r + 1, next] is { Words.Count: > 0 })
+                    {
+                        at[r, next] = c;
+                        c.ColSpan++;
+                        next++;
+                    }
+                }
+            }
+        }
+
+        for (int r = 0; r < headerRows - 1; r++)
+        {
+            for (int k = 0; k < g.Cols; k++)
+            {
+                GridCell? c = at[r, k];
+                if (c is null || c.Row != r || c.Col != k || c.Words.Count == 0 || c.RowSpan != 1)
+                {
+                    continue;
+                }
+
+                bool free = true;
+                for (int rr = r + 1; rr < headerRows && free; rr++)
+                {
+                    for (int kk = k; kk < k + c.ColSpan; kk++)
+                    {
+                        if (at[rr, kk] is not null)
+                        {
+                            free = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (free)
+                {
+                    c.RowSpan = headerRows - r;
+                    for (int rr = r + 1; rr < headerRows; rr++)
+                    {
+                        for (int kk = k; kk < k + c.ColSpan; kk++)
+                        {
+                            at[rr, kk] = c;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>In an unruled body, a blank place in the first column under a filled one means the filled cell spans down (a group label over several rows).</summary>
+    private static void InferBodyRowSpans(Grid g, GridCell?[,] at, int headerRows)
+    {
+        for (int r = headerRows + 1; r < g.Rows; r++)
+        {
+            if (at[r, 0] is not null)
+            {
+                continue;
+            }
+
+            GridCell? above = at[r - 1, 0];
+            if (above is null || above.Words.Count == 0 || above.ColSpan != 1 || above.Row < headerRows)
+            {
+                continue;
+            }
+
+            bool other = false;
+            for (int k = 1; k < g.Cols; k++)
+            {
+                if (at[r, k] is { Words.Count: > 0 })
+                {
+                    other = true;
+                    break;
+                }
+            }
+
+            if (other)
+            {
+                above.RowSpan = r - above.Row + 1;
+                at[r, 0] = above;
+            }
+        }
+    }
+}

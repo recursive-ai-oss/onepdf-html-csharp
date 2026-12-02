@@ -1,0 +1,349 @@
+namespace OnePdf.Html;
+
+/// <summary>One cell of a detected table: where it sits in the grid, what it spans and the words in it.</summary>
+public sealed class PdfHtmlTableCell
+{
+    internal PdfHtmlTableCell(int row, int column, int rowSpan, int columnSpan, PdfRectangle bounds, bool isHeader, string text, IReadOnlyList<PdfHtmlTextWord> words)
+    {
+        Row = row;
+        Column = column;
+        RowSpan = rowSpan;
+        ColumnSpan = columnSpan;
+        Bounds = bounds;
+        IsHeader = isHeader;
+        Text = text;
+        Words = words;
+    }
+
+    /// <summary>The zero-based row of the cell's top edge.</summary>
+    public int Row { get; }
+
+    /// <summary>The zero-based column of the cell's first column, counted in reading direction (from the right in a right-to-left table).</summary>
+    public int Column { get; }
+
+    /// <summary>How many rows the cell covers (at least 1).</summary>
+    public int RowSpan { get; }
+
+    /// <summary>How many columns the cell covers (at least 1).</summary>
+    public int ColumnSpan { get; }
+
+    /// <summary>The area of the cell in upright page space (points, y up). For an empty cell, the area its grid position covers.</summary>
+    public PdfRectangle Bounds { get; }
+
+    /// <summary>True for a header cell: part of a header row or of a header column.</summary>
+    public bool IsHeader { get; }
+
+    /// <summary>The cell's text: its lines joined with a space, words in logical order. Empty for an empty cell.</summary>
+    public string Text { get; }
+
+    /// <summary>The words of the cell in reading order. Empty for an empty cell.</summary>
+    public IReadOnlyList<PdfHtmlTextWord> Words { get; }
+}
+
+/// <summary>
+/// A table found on one page, from the page's rulings and the positions of its words. Cells are listed row by row, left to right in reading direction;
+/// a cell covered by a span of another cell is not listed again. Every position of the grid is covered by exactly one cell, empty ones included.
+/// </summary>
+/// <remarks>
+/// Rules in short (the thresholds are in <c>TableDetector</c>): ruled tables come from rulings that form a grid of at least two rows and two columns, spans
+/// from the missing edges; unruled tables from consecutive baselines whose words fall into the same columns, with column gaps that stay open down the
+/// rows; a header comes from bold type, a rule or shading under the first rows, or from text above columns of numbers. Layouts that look like tables but
+/// are not (label and value lines, contents lists, bulleted lists, two columns of prose) are rejected.
+/// </remarks>
+public sealed class PdfHtmlTable
+{
+    internal PdfHtmlTable(PdfRectangle bounds, int rowCount, int columnCount, IReadOnlyList<PdfHtmlTableCell> cells, int headerRowCount, int headerColumnCount,
+        bool isRuled, bool isRightToLeft, IReadOnlyList<(double Left, double Right)> columns, bool atPageTop, bool atPageBottom)
+    {
+        Bounds = bounds;
+        RowCount = rowCount;
+        ColumnCount = columnCount;
+        Cells = cells;
+        HeaderRowCount = headerRowCount;
+        HeaderColumnCount = headerColumnCount;
+        IsRuled = isRuled;
+        IsRightToLeft = isRightToLeft;
+        Columns = columns;
+        AtPageTop = atPageTop;
+        AtPageBottom = atPageBottom;
+    }
+
+    /// <summary>The area of the table in upright page space (points, y up).</summary>
+    public PdfRectangle Bounds { get; }
+
+    /// <summary>The number of rows, header rows included.</summary>
+    public int RowCount { get; }
+
+    /// <summary>The number of columns.</summary>
+    public int ColumnCount { get; }
+
+    /// <summary>The cells in row-major order.</summary>
+    public IReadOnlyList<PdfHtmlTableCell> Cells { get; }
+
+    /// <summary>How many rows from the top are header rows (0 when none was recognised).</summary>
+    public int HeaderRowCount { get; }
+
+    /// <summary>How many columns from the start are header columns for the body rows (0 or 1).</summary>
+    public int HeaderColumnCount { get; }
+
+    /// <summary>True when the grid comes from ruling lines, false when from the alignment of words.</summary>
+    public bool IsRuled { get; }
+
+    /// <summary>True when the table reads from right to left; column 0 is then the rightmost.</summary>
+    public bool IsRightToLeft { get; }
+
+    /// <summary>The horizontal extent of each column in reading order (left, right), used to recognise the same table on the next page.</summary>
+    public IReadOnlyList<(double Left, double Right)> Columns { get; }
+
+    /// <summary>True when nothing but running heads stands above the table: it may continue a table of the previous page.</summary>
+    public bool AtPageTop { get; }
+
+    /// <summary>True when nothing but running feet stands below the table: it may go on on the next page.</summary>
+    public bool AtPageBottom { get; }
+}
+
+/// <summary>Tables recognised on a page and the helpers that place them among the page's text blocks and join them across page breaks.</summary>
+public static class PdfHtmlTables
+{
+    /// <summary>
+    /// Decides whether <paramref name="next"/>, at the top of a page, continues <paramref name="previous"/>, at the bottom of the page before: the same
+    /// number of columns at the same positions, and neither is cut off from the page edge by text of its own page. When it does, the number of rows
+    /// at the top of <paramref name="next"/> that repeat the header of <paramref name="previous"/> is given in <paramref name="repeatedHeaderRows"/>.
+    /// </summary>
+    /// <param name="previous">The last table of the earlier page.</param>
+    /// <param name="next">The first table of the later page.</param>
+    /// <param name="repeatedHeaderRows">The rows at the top of <paramref name="next"/> that repeat the previous table's header.</param>
+    /// <returns>True when the two are one table.</returns>
+    public static bool Continues(PdfHtmlTable previous, PdfHtmlTable next, out int repeatedHeaderRows)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(next);
+        repeatedHeaderRows = 0;
+        if (!previous.AtPageBottom || !next.AtPageTop || previous.ColumnCount != next.ColumnCount || previous.IsRightToLeft != next.IsRightToLeft)
+        {
+            return false;
+        }
+
+        // Every column must sit where it sat before. Page margins may differ a little between pages, so the table is compared by its own columns.
+        const double tolerance = 4;
+        int match = 0;
+        for (int i = 0; i < previous.Columns.Count; i++)
+        {
+            (double l0, double r0) = previous.Columns[i];
+            (double l1, double r1) = next.Columns[i];
+            if (Math.Abs(l0 - l1) <= tolerance || Math.Abs(r0 - r1) <= tolerance || (l1 < r0 && l0 < r1 && Math.Abs(((l0 + r0) / 2) - ((l1 + r1) / 2)) <= tolerance))
+            {
+                match++;
+            }
+        }
+
+        if (match < Math.Max(2, previous.Columns.Count - (previous.Columns.Count / 4)))
+        {
+            return false;
+        }
+
+        // The header repeats when the first rows of the later table read as the header rows of the earlier one.
+        int h = previous.HeaderRowCount;
+        if (h > 0 && next.RowCount > h)
+        {
+            string[] a = RowTexts(previous, h);
+            string[] b = RowTexts(next, h);
+            bool same = true;
+            for (int i = 0; i < h; i++)
+            {
+                if (a[i] != b[i])
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                repeatedHeaderRows = h;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// One table from two parts that <see cref="Continues"/> accepted: the rows of <paramref name="next"/> follow those of <paramref name="previous"/>, without
+    /// its first <paramref name="repeatedHeaderRows"/> rows. When the header was not repeated, rows of <paramref name="next"/> that were taken for header rows are
+    /// body rows. The result may be merged again with the part after it. Bounds, columns and edge flags are those of <paramref name="previous"/>, except
+    /// <see cref="PdfHtmlTable.AtPageBottom"/>, which comes from <paramref name="next"/>. A cell that spans rows across the page break is not extended.
+    /// </summary>
+    /// <param name="previous">The earlier part.</param>
+    /// <param name="next">The later part.</param>
+    /// <param name="repeatedHeaderRows">As returned by <see cref="Continues"/>.</param>
+    /// <returns>The joined table.</returns>
+    public static PdfHtmlTable Merge(PdfHtmlTable previous, PdfHtmlTable next, int repeatedHeaderRows)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(next);
+        ArgumentOutOfRangeException.ThrowIfNegative(repeatedHeaderRows);
+        int shift = previous.RowCount - repeatedHeaderRows;
+        var cells = new List<PdfHtmlTableCell>(previous.Cells.Count + next.Cells.Count);
+        cells.AddRange(previous.Cells);
+        foreach (PdfHtmlTableCell c in next.Cells)
+        {
+            if (c.Row < repeatedHeaderRows)
+            {
+                continue;
+            }
+
+            // Rows the later page took for a header, which the earlier page did not repeat, are data; a header column stays one.
+            bool header = c.IsHeader && (c.Row >= next.HeaderRowCount) && next.HeaderColumnCount > 0 && c.Column == (next.IsRightToLeft ? next.ColumnCount - c.ColumnSpan : 0);
+            cells.Add(new PdfHtmlTableCell(c.Row + shift, c.Column, Math.Min(c.RowSpan, next.RowCount - c.Row), c.ColumnSpan, c.Bounds, header, c.Text, c.Words));
+        }
+
+        return new PdfHtmlTable(previous.Bounds, shift + next.RowCount, previous.ColumnCount, cells, previous.HeaderRowCount, previous.HeaderColumnCount, previous.IsRuled, previous.IsRightToLeft, previous.Columns, previous.AtPageTop, next.AtPageBottom);
+    }
+
+    /// <summary>
+    /// The page's blocks and tables in reading order. A table stands where its first covered block would stand; words a table covers are removed from the
+    /// blocks they were in, and blocks left empty are dropped. Blocks that no table touches are returned as they are.
+    /// </summary>
+    /// <param name="text">The page's text.</param>
+    /// <param name="tables">The tables of the page.</param>
+    /// <returns>Each item is a <see cref="PdfHtmlTextBlock"/> or a <see cref="PdfHtmlTable"/>.</returns>
+    public static IReadOnlyList<object> Flow(PdfHtmlPageText text, IReadOnlyList<PdfHtmlTable> tables)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(tables);
+        var items = new List<object>(text.Blocks.Count + tables.Count);
+        if (tables.Count == 0)
+        {
+            items.AddRange(text.Blocks);
+            return items;
+        }
+
+        var placed = new bool[tables.Count];
+        foreach (PdfHtmlTextBlock block in text.Blocks)
+        {
+            var kept = new List<PdfHtmlTextLine>(block.Lines.Count);
+            bool changed = false;
+            foreach (PdfHtmlTextLine line in block.Lines)
+            {
+                var words = new List<PdfHtmlTextWord>(line.Words.Count);
+                var firsts = new List<int>();
+                foreach (PdfHtmlTextWord w in line.Words)
+                {
+                    int t = Covering(tables, w.Bounds);
+                    if (t < 0)
+                    {
+                        words.Add(w);
+                        continue;
+                    }
+
+                    changed = true;
+                    if (!placed[t])
+                    {
+                        placed[t] = true;
+                        firsts.Add(t);
+                    }
+                }
+
+                if (firsts.Count > 0)
+                {
+                    // The table stands before the text that follows it: what this block kept so far comes first.
+                    if (kept.Count > 0)
+                    {
+                        items.Add(Partial(block, kept));
+                        kept = [];
+                    }
+
+                    foreach (int t in firsts)
+                    {
+                        items.Add(tables[t]);
+                    }
+                }
+
+                if (words.Count == line.Words.Count)
+                {
+                    kept.Add(line);
+                }
+                else if (words.Count > 0)
+                {
+                    kept.Add(Rebuild(line, words));
+                }
+            }
+
+            if (!changed)
+            {
+                items.Add(block);
+            }
+            else if (kept.Count > 0)
+            {
+                items.Add(Partial(block, kept));
+            }
+        }
+
+        for (int i = 0; i < tables.Count; i++)
+        {
+            if (!placed[i])
+            {
+                items.Add(tables[i]);
+            }
+        }
+
+        return items;
+    }
+
+    private static int Covering(IReadOnlyList<PdfHtmlTable> tables, PdfRectangle word)
+    {
+        double cx = (word.Left + word.Right) / 2;
+        double cy = (word.Bottom + word.Top) / 2;
+        for (int i = 0; i < tables.Count; i++)
+        {
+            PdfRectangle r = tables[i].Bounds;
+            if (cx >= r.Left - 0.5 && cx <= r.Right + 0.5 && cy >= r.Bottom - 0.5 && cy <= r.Top + 0.5)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static PdfHtmlTextLine Rebuild(PdfHtmlTextLine line, List<PdfHtmlTextWord> words)
+    {
+        double l = double.MaxValue, b = double.MaxValue, r = double.MinValue, t = double.MinValue;
+        foreach (PdfHtmlTextWord w in words)
+        {
+            l = Math.Min(l, w.Bounds.Left);
+            b = Math.Min(b, w.Bounds.Bottom);
+            r = Math.Max(r, w.Bounds.Right);
+            t = Math.Max(t, w.Bounds.Top);
+        }
+
+        return new PdfHtmlTextLine(words, new PdfRectangle(l, b, r, t), line.Direction, line.IsVertical);
+    }
+
+    private static PdfHtmlTextBlock Partial(PdfHtmlTextBlock block, List<PdfHtmlTextLine> lines)
+    {
+        double l = double.MaxValue, b = double.MaxValue, r = double.MinValue, t = double.MinValue;
+        foreach (PdfHtmlTextLine line in lines)
+        {
+            l = Math.Min(l, line.Bounds.Left);
+            b = Math.Min(b, line.Bounds.Bottom);
+            r = Math.Max(r, line.Bounds.Right);
+            t = Math.Max(t, line.Bounds.Top);
+        }
+
+        return new PdfHtmlTextBlock([.. lines], new PdfRectangle(l, b, r, t), block.Role, false);
+    }
+
+    private static string[] RowTexts(PdfHtmlTable table, int rows)
+    {
+        var texts = new string[rows];
+        for (int i = 0; i < rows; i++)
+        {
+            texts[i] = string.Join('\u001f', table.Cells.Where(c => c.Row == i).Select(c => Normalize(c.Text)));
+        }
+
+        return texts;
+    }
+
+    private static string Normalize(string s) => string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+}
