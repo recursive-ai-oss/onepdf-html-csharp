@@ -288,8 +288,18 @@ internal sealed partial class FixedComposer : PdfDevice
     }
 
     /// <summary>Wraps the next drawing in a frame for the state's soft mask and blend mode, replacing the previous such frame when they differ.</summary>
+    private bool _overprintNoted;
+    private bool _knockoutNoted;
+
     private void ApplyOpState(in PdfGraphicsState st)
     {
+        if (!_overprintNoted && (st.FillOverprint || st.StrokeOverprint))
+        {
+            // A browser composites by alpha and blend mode only; overprint (ISO 32000-2 8.6.7) needs separations.
+            _overprintNoted = true;
+            _s.Emit.Report(PdfSeverity.Info, "overprint", "overprint is not shown: content is painted as if it knocked out what is below");
+        }
+
         string? mask = null;
         if (st.SoftMaskId != 0)
         {
@@ -452,6 +462,13 @@ internal sealed partial class FixedComposer : PdfDevice
     public override void BeginGroup(in PdfGroupInfo group, in PdfGraphicsState state)
     {
         ClosePending();
+        if (group.Knockout && !_knockoutNoted)
+        {
+            // CSS and SVG groups are never knockout (ISO 32000-2 11.4.6); the elements are composited one over the other.
+            _knockoutNoted = true;
+            _s.Emit.Report(PdfSeverity.Info, "knockout-group", "a knockout transparency group is drawn as an ordinary group");
+        }
+
         string? blend = BlendCss(state.BlendMode);
         string? mask = null;
         if (state.SoftMaskId != 0)
@@ -480,14 +497,10 @@ internal sealed partial class FixedComposer : PdfDevice
         ClosePending();
         _canvases.Push(_cv);
         _cv = new Canvas(null, forceSvg: true);
-        _maskStack.Push((mask.Id, mask.Luminosity));
-        if (mask.TransferTable is not null)
-        {
-            _s.Emit.Report(PdfSeverity.Info, "softmask-transfer", "a soft mask's transfer function was ignored");
-        }
+        _maskStack.Push((mask.Id, mask.Luminosity, mask.TransferTable));
     }
 
-    private readonly Stack<(int Id, bool Luminosity)> _maskStack = new();
+    private readonly Stack<(int Id, bool Luminosity, byte[]? Transfer)> _maskStack = new();
 
     public override void EndSoftMask()
     {
@@ -502,16 +515,55 @@ internal sealed partial class FixedComposer : PdfDevice
             Pop();
         }
 
-        (int id, bool luminosity) = _maskStack.Pop();
+        (int id, bool luminosity, byte[]? transfer) = _maskStack.Pop();
         string content = _cv.Seg.ToString();
         _cv = _canvases.Pop();
         string name = _s.NewId('m');
+        if (transfer is { Length: 256 })
+        {
+            content = WrapTransfer(content, transfer, luminosity);
+        }
+
         _s.Defs.Append("<mask id=\"").Append(name).Append("\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"");
         FixedColors.AppendNum(_s.Defs, _s.WidthPx);
         _s.Defs.Append("\" height=\"");
         FixedColors.AppendNum(_s.Defs, _s.HeightPx);
         _s.Defs.Append("\" style=\"mask-type:").Append(luminosity ? "luminance" : "alpha").Append("\">").Append(content).Append("</mask>");
         _masks[id] = name;
+    }
+
+    /// <summary>
+    /// Applies a soft mask's transfer function (ISO 32000-2 11.6.5.2) with an SVG filter: the mask value (luminosity or
+    /// alpha) goes through a 33-point table, which is linear between points like the function's own sampling.
+    /// </summary>
+    private string WrapTransfer(string content, byte[] table, bool luminosity)
+    {
+        string id = _s.NewId('t');
+        var values = new StringBuilder();
+        for (int i = 0; i <= 32; i++)
+        {
+            if (i > 0)
+            {
+                values.Append(' ');
+            }
+
+            FixedColors.AppendNum(values, table[Math.Min(255, i * 8)] / 255.0, 3);
+        }
+
+        string v = values.ToString();
+        _s.Defs.Append("<filter id=\"").Append(id).Append("\" x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" color-interpolation-filters=\"sRGB\">");
+        if (luminosity)
+        {
+            _s.Defs.Append("<feColorMatrix type=\"matrix\" values=\"0.2125 0.7154 0.0721 0 0 0.2125 0.7154 0.0721 0 0 0.2125 0.7154 0.0721 0 0 0 0 0 1 0\"/>");
+            _s.Defs.Append("<feComponentTransfer><feFuncR type=\"table\" tableValues=\"").Append(v).Append("\"/><feFuncG type=\"table\" tableValues=\"").Append(v).Append("\"/><feFuncB type=\"table\" tableValues=\"").Append(v).Append("\"/></feComponentTransfer>");
+        }
+        else
+        {
+            _s.Defs.Append("<feComponentTransfer><feFuncA type=\"table\" tableValues=\"").Append(v).Append("\"/></feComponentTransfer>");
+        }
+
+        _s.Defs.Append("</filter>");
+        return "<g filter=\"url(#" + id + ")\">" + content + "</g>";
     }
 
     public override void BeginType3Glyph(in PdfType3GlyphInfo glyph, in PdfGraphicsState state) => _type3Depth++;

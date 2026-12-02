@@ -193,6 +193,26 @@ public class FixedVectorTests
     }
 
     [Fact]
+    public void SoftMaskTransferFunctionsBecomeFilters()
+    {
+        string maskForm = RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /CS /DeviceGray >> /Resources << >>", "0.5 g 0 0 200 200 re f 1 g 50 50 100 100 re f");
+        string html = Page("/G1 gs 1 0 0 rg 0 0 200 200 re f",
+            "/ExtGState << /G1 << /SMask << /Type /Mask /S /Luminosity /G 5 0 R /TR << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >> >> >> >>", maskForm);
+        Assert.Contains("<feFuncR type=\"table\"", html, StringComparison.Ordinal);
+        Assert.Contains("filter=\"url(#t1_", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void OverprintAndKnockoutAreReported()
+    {
+        string form = RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Group << /S /Transparency /K true >> /Resources << >>", "1 0 0 rg 20 20 100 100 re f");
+        RawPdf.Fixed(RawPdf.Build("/G1 gs 0 1 0 rg 10 10 100 100 re f /G2 gs /Fm1 Do", "/ExtGState << /G1 << /op true /OP true >> /G2 << /ca 0.5 >> >> /XObject << /Fm1 5 0 R >>", 200, 200, form), out IReadOnlyList<PdfHtmlDiagnostic> diagnostics);
+        Assert.Contains(diagnostics, static d => d.Code == "overprint");
+        Assert.Contains(diagnostics, static d => d.Code == "knockout-group");
+    }
+
+    [Fact]
     public void OutputHasNoScriptAndIsStable()
     {
         byte[] pdf = RawPdf.Build("1 0 0 rg 10 10 50 50 re f", string.Empty);
