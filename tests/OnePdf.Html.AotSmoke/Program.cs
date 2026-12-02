@@ -16,8 +16,11 @@ internal static class Program
         Require(!semantic.Contains("<script", StringComparison.Ordinal), "no script");
 
         string fixedLayout = PdfHtml.Convert(pdf, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxDegreeOfParallelism = 2 });
-        Require(fixedLayout.Contains("<img class=\"bg\" src=\"data:image/png;base64,", StringComparison.Ordinal), "page picture");
-        Require(fixedLayout.Contains(">Smoke</span>", StringComparison.Ordinal), "positioned text");
+        // Fixed layout draws the page from its content: vector graphics as SVG, no picture of the whole page.
+        Require(fixedLayout.Contains("<svg", StringComparison.Ordinal), "vector content");
+        Require(!fixedLayout.Contains("<img class=\"bg\"", StringComparison.Ordinal), "no page picture");
+        Require(fixedLayout.Contains("Smoke", StringComparison.Ordinal), "page text");
+        Require(!fixedLayout.Contains("<script", StringComparison.Ordinal), "no script in fixed layout");
 
         Console.WriteLine($"ok: semantic {semantic.Length} chars, fixed-layout {fixedLayout.Length} chars");
         return 0;
