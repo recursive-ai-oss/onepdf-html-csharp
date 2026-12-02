@@ -115,6 +115,53 @@ public partial class FixedTextTests
     }
 
     [Fact]
+    public void Type3TextIsSelectableAndHasNoFontOfShapes()
+    {
+        string html = Fixed("raw-type3.pdf");
+        // A Type 3 glyph is a drawing: the composer draws it, the text over it is transparent and carries the Unicode.
+        Assert.DoesNotContain("@font-face{font-family:p1f", html, StringComparison.Ordinal);
+        Assert.Contains("color:transparent", html, StringComparison.Ordinal);
+        Assert.True(CopiedText(html).Trim().Length > 0, "the Type 3 text is not selectable");
+    }
+
+    [Fact]
+    public void NumbersInRightToLeftTextKeepTheirOrderInAUnit()
+    {
+        string html = Fixed("chrome-bidi-mixed.pdf");
+        // Words that run the other way from their line are spans that set their own direction, so their glyphs stay in order and the copied text is logical.
+        Assert.Contains("<span class=\"u r\"", html, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"u\"", Fixed("rtl-bidi-logical-stream.pdf", repro: true), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GlyphsOfOneCharacterWithDifferentShapesGetFontsOfTheirOwn()
+    {
+        string html = Fixed("chrome-rtl-arabic.pdf");
+        // Arabic letters take several shapes for one character; each shape needs its own font because a character leads to one glyph.
+        Assert.Contains("@font-face{font-family:p1f2", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FixedTextIsTheSameSerialAndParallel()
+    {
+        foreach (string file in new[] { "chrome-ligatures.pdf", "chrome-bidi-mixed.pdf", "lo-vertical-ja.pdf" })
+        {
+            string Convert(int degree) => PdfHtml.Convert(TestData.Of("generated", file), new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxDegreeOfParallelism = degree });
+            Assert.Equal(Convert(1), Convert(4));
+        }
+    }
+
+    [Fact]
+    public void CssFamiliesOptionWritesNoFonts()
+    {
+        byte[] pdf = MiniPdf.Build([new MiniPage(["Hello, fixed layout"])]);
+        string html = PdfHtml.Convert(pdf, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, Fonts = PdfHtmlFontMode.CssFamilies });
+        Assert.DoesNotContain("@font-face", html, StringComparison.Ordinal);
+        Assert.Contains("font-family:Helvetica,Arial,sans-serif", html, StringComparison.Ordinal);
+        Assert.Contains("Hello, fixed layout", CopiedText(html), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryWebFontWeWriteLoads()
     {
         string dir = ConverterTests.NewTempDir();

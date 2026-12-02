@@ -46,6 +46,9 @@ internal sealed class PageFont
 
     internal int Index { get; }
 
+    /// <summary>The font's name in the PDF (with its subset tag, if any).</summary>
+    internal string Name { get; init; } = string.Empty;
+
     internal List<GlyphShape> Shapes { get; } = [];
 
     /// <summary>Characters of the text in this font, with the advances glyphs showing them had, most frequent first used for the text font.</summary>

@@ -19,7 +19,7 @@ internal sealed class FixedTextPage
     // The longest run of characters one glyph may stand for; longer texts (an ActualText over a paragraph) are not ligatures any more.
     private const int MaxSequence = 64;
 
-    private readonly record struct SpanStyle(string Family, double Size, string? Color, double V);
+    private readonly record struct SpanStyle(string Family, double Size, string? Color, double V, int Anchor = 0);
 
     private enum Kind
     {
@@ -41,6 +41,9 @@ internal sealed class FixedTextPage
         /// <summary>Not zero for a glyph of a word whose direction is the opposite of its line's: the word's number.</summary>
         internal int UnitId;
         internal bool UnitRtl;
+
+        /// <summary>The word the glyph belongs to, counted over the page.</summary>
+        internal int Word;
     }
 
     /// <summary>The entries of one line (or of one run of unmatched glyphs) that go to the same place.</summary>
@@ -90,12 +93,17 @@ internal sealed class FixedTextPage
     private CapturedRun? _lastShellRun;
     private bool _finished;
     private int _units;
+    private int _words;
+    private readonly bool _css;
+    private readonly Dictionary<int, string> _cssClasses = [];
+    private readonly HashSet<int> _ghostFonts = [];
 
     internal FixedTextPage(FixedTextContext ctx)
     {
         _ctx = ctx;
         _prefix = "p" + (ctx.Analysis.PageIndex + 1).ToString(CultureInfo.InvariantCulture);
         _cap = TextCapture.Run(ctx.Analysis.DisplayList);
+        _css = ctx.Emit.Options.Fonts == PdfHtmlFontMode.CssFamilies;
         foreach (CapturedRun r in _cap.Runs)
         {
             if (r.Decor)
@@ -238,11 +246,55 @@ internal sealed class FixedTextPage
 
         foreach ((int font, Dictionary<int, int> table) in _ghostAdvance)
         {
-            AddFace(css, GhostFamily(font), BuildGhostFont(table), false);
+            if (_ghostFonts.Contains(font))
+            {
+                AddFace(css, GhostFamily(font), BuildGhostFont(table), false);
+            }
+        }
+
+        foreach ((int font, string cls) in _cssClasses)
+        {
+            css.Append('.').Append(cls).Append('{').Append(CssFont(_cap.Fonts[font].Name)).Append('}');
         }
 
         b.AddText(style, css.ToString());
         return container;
+    }
+
+    private string CssClass(int font)
+    {
+        if (!_cssClasses.TryGetValue(font, out string? c))
+        {
+            _cssClasses[font] = c = _prefix + "c" + font.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return c;
+    }
+
+    /// <summary>The CSS font declarations for a PDF font name: a family stack from the name, weight and style.</summary>
+    private static string CssFont(string pdfName)
+    {
+        string name = pdfName;
+        int plus = name.IndexOf('+', StringComparison.Ordinal);
+        if (plus == 6)
+        {
+            name = name[7..];
+        }
+
+        bool Has(params string[] parts) => parts.Any(p => name.Contains(p, StringComparison.OrdinalIgnoreCase));
+        bool bold = Has("Bold", "Black", "Heavy", "Semibold", "Demi");
+        bool italic = Has("Italic", "Oblique", "Slanted");
+        string generic = Has("Courier", "Mono", "Consolas", "Menlo", "Typewriter") ? "monospace"
+            : !Has("Sans", "Arial", "Helvetica", "Calibri", "Verdana", "Tahoma", "Gothic", "Segoe", "Roboto", "Frutiger", "Univers")
+              && Has("Times", "Serif", "Georgia", "Garamond", "Palatino", "Book", "Minion", "Cambria", "Roman", "Century", "Mincho", "Song", "Ming") ? "serif"
+            : "sans-serif";
+        string family = generic switch
+        {
+            "monospace" => "\"Courier New\",Courier,monospace",
+            "serif" => "\"Times New Roman\",Times,serif",
+            _ => "Helvetica,Arial,sans-serif",
+        };
+        return "font-family:" + family + (bold ? ";font-weight:700" : string.Empty) + (italic ? ";font-style:italic" : string.Empty);
     }
 
     private string GhostFamily(int font) => _prefix + "g" + font.ToString(CultureInfo.InvariantCulture);
@@ -700,6 +752,7 @@ internal sealed class FixedTextPage
     private List<Ent> WordEntries(PdfTextWord word, IReadOnlyList<PdfTextGlyph> glyphs, bool lineRtl, ref int matched, ref int missing)
     {
         var visual = new List<Ent>();
+        _words++;
         foreach (int gi in word.GlyphIndices)
         {
             if (gi < 0 || gi >= glyphs.Count)
@@ -718,6 +771,7 @@ internal sealed class FixedTextPage
             matched++;
             string text = Clean(tg.Text);
             Ent e = MakeEnt(cg, text.Length == 0 ? null : text);
+            e.Word = _words;
             if (e.Text is null && e.Ghost)
             {
                 continue;
@@ -775,7 +829,7 @@ internal sealed class FixedTextPage
         {
             foreach (Ent e in p.Ents)
             {
-                if (!e.Ghost)
+                if (!e.Ghost && !_css)
                 {
                     continue;
                 }
@@ -974,6 +1028,7 @@ internal sealed class FixedTextPage
         string? lastColor = null;
         Variant? lastVariant = null;
         bool lastGhost = true;
+        int lastAnchor = 0;
         foreach (Ent e in piece.Ents)
         {
             if (e.Synthetic)
@@ -985,9 +1040,15 @@ internal sealed class FixedTextPage
 
                 string family;
                 double units;
-                if (e.Ghost || lastGhost)
+                if (_css && !e.Ghost)
+                {
+                    family = CssClass(e.Font);
+                    units = GhostAdvance(" ", e.Font);
+                }
+                else if (e.Ghost || lastGhost)
                 {
                     family = GhostFamily(e.Font);
+                    _ghostFonts.Add(e.Font);
                     units = GhostAdvance(" ", e.Font);
                 }
                 else
@@ -997,7 +1058,7 @@ internal sealed class FixedTextPage
                     units = SpaceShape(e.Font).Advance;
                 }
 
-                int sk = chain.StyleKey(new SpanStyle(family, lastSize, lastColor, lastV));
+                int sk = chain.StyleKey(new SpanStyle(family, lastSize, lastColor, lastV, lastAnchor));
                 chain.Entries.Add(new PackEntry { Adv = units / 1000.0 * lastSize, Size = lastSize, Key = sk, Text = " " });
                 continue;
             }
@@ -1019,9 +1080,26 @@ internal sealed class FixedTextPage
             double adv;
             string? color;
             Variant? variant = null;
-            if (e.Ghost)
+            int anchor = 0;
+            if (_css && !e.Ghost)
+            {
+                if (e.Text is null)
+                {
+                    continue;
+                }
+
+                // No font is written: the reader's own font sets the word, so each word is placed on its own.
+                fam = CssClass(e.Font);
+                text = e.Text;
+                adv = GhostAdvance(text, e.Font);
+                color = run.FillCss;
+                anchor = e.Word;
+                chain.OnlyPrivate = false;
+            }
+            else if (e.Ghost)
             {
                 fam = GhostFamily(e.Font);
+                _ghostFonts.Add(e.Font);
                 text = e.Text ?? string.Empty;
                 adv = GhostAdvance(text, e.Font);
                 color = "transparent";
@@ -1060,7 +1138,8 @@ internal sealed class FixedTextPage
             lastColor = color;
             lastVariant = variant;
             lastGhost = e.Ghost;
-            int key = chain.StyleKey(new SpanStyle(fam, lastSize, color, lastV));
+            lastAnchor = anchor;
+            int key = chain.StyleKey(new SpanStyle(fam, lastSize, color, lastV, anchor));
             chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = adv / 1000.0 * size, Size = size, Key = key, Text = text, UnitId = e.UnitId });
             if (e.UnitId != 0)
             {

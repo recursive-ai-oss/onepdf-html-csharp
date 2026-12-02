@@ -19,6 +19,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
         "          --dpi <n>               resolution of the fixed-layout page picture (default 144)\n" +
         "          --zoom <x>              scale of fixed-layout pages (default 1)\n" +
         "          --lazy                  draw fixed-layout pages only when they scroll into view\n" +
+        "          --fonts web|css         fixed layout: web fonts built from the PDF's glyphs (default) or CSS font families by name\n" +
         "      -j, --parallel <n>          pages converted at once (default: up to 4)\n" +
         "      -v, --verbose               list every diagnostic; -q, --quiet: no summary";
 
@@ -37,6 +38,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
         double dpi = 144;
         double zoom = 1;
         bool lazy = false;
+        var fonts = PdfHtmlFontMode.WebFonts;
         int parallel = 0;
         bool verbose = false;
         bool quiet = false;
@@ -90,6 +92,15 @@ internal sealed class ToHtmlCommand : IConversionCommand
                     case "--lazy":
                         lazy = true;
                         break;
+                    case "--fonts":
+                        string fv = Value();
+                        fonts = fv switch
+                        {
+                            "web" => PdfHtmlFontMode.WebFonts,
+                            "css" => PdfHtmlFontMode.CssFamilies,
+                            _ => throw new ArgumentException($"--fonts must be 'web' or 'css', not '{fv}'."),
+                        };
+                        break;
                     case "-j":
                     case "--parallel":
                         parallel = int.Parse(Value(), CultureInfo.InvariantCulture);
@@ -128,6 +139,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
                 RasterDpi = dpi,
                 Zoom = zoom,
                 LazyPages = lazy,
+                Fonts = fonts,
                 MaxDegreeOfParallelism = parallel,
             };
             return Convert(input, output, options, verbose, quiet, io);

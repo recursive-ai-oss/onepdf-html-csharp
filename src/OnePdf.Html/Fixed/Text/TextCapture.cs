@@ -167,14 +167,14 @@ internal sealed class TextCapture : PdfDevice
             if (!_fontByDict.TryGetValue(run.Font, out index))
             {
                 index = Fonts.Count;
-                Fonts.Add(new PageFont(index));
+                Fonts.Add(new PageFont(index) { Name = run.FontName });
                 _fontByDict[run.Font] = index;
             }
         }
         else if (!_fontByName.TryGetValue(run.FontName, out index))
         {
             index = Fonts.Count;
-            Fonts.Add(new PageFont(index));
+            Fonts.Add(new PageFont(index) { Name = run.FontName });
             _fontByName[run.FontName] = index;
         }
 
