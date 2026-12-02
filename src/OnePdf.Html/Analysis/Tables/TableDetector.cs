@@ -260,6 +260,7 @@ internal sealed partial class TableDetector
 
     private PdfHtmlTable? Finish(Grid g)
     {
+        TrimEmptyEdges(g);
         if (g.Rows < 2 || g.Cols < 2 || g.Cells.Count == 0)
         {
             return null;
@@ -308,6 +309,81 @@ internal sealed partial class TableDetector
         }
 
         return Build(g, headerRows, headerCols, rtl, texts, ordered);
+    }
+
+    /// <summary>
+    /// Drops rows and columns at the edge of a grid that hold no words in any cell that starts in them (a ruled box around a caption, an empty margin column
+    /// between two rules), moving the other cells up or left.
+    /// </summary>
+    private static void TrimEmptyEdges(Grid g)
+    {
+        bool changed = true;
+        while (changed && g.Rows > 1 && g.Cols > 1)
+        {
+            changed = false;
+            if (g.Cells.All(c => c.Row != 0 || c.Words.Count == 0) && g.Cells.All(c => c.Row != 0 || c.RowSpan == 1))
+            {
+                RemoveRow(g, 0);
+                changed = true;
+            }
+            else if (g.Cells.All(c => c.Row + c.RowSpan - 1 != g.Rows - 1 || c.Words.Count == 0) && g.Cells.All(c => c.Row + c.RowSpan - 1 != g.Rows - 1 || c.Row == g.Rows - 1))
+            {
+                RemoveRow(g, g.Rows - 1);
+                changed = true;
+            }
+            else if (g.Cells.All(c => c.Col != 0 || c.Words.Count == 0) && g.Cells.All(c => c.Col != 0 || c.ColSpan == 1))
+            {
+                RemoveColumn(g, 0);
+                changed = true;
+            }
+            else if (g.Cells.All(c => c.Col + c.ColSpan - 1 != g.Cols - 1 || c.Words.Count == 0) && g.Cells.All(c => c.Col + c.ColSpan - 1 != g.Cols - 1 || c.Col == g.Cols - 1))
+            {
+                RemoveColumn(g, g.Cols - 1);
+                changed = true;
+            }
+        }
+    }
+
+    private static void RemoveRow(Grid g, int row)
+    {
+        g.Cells.RemoveAll(c => c.Row == row);
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Row > row)
+            {
+                c.Row--;
+            }
+        }
+
+        g.RowT = [.. g.RowT.Where((_, i) => i != row)];
+        g.RowB = [.. g.RowB.Where((_, i) => i != row)];
+        g.Rows--;
+        if (g.Rows > 0)
+        {
+            g.T = g.RowT[0];
+            g.B = g.RowB[^1];
+        }
+    }
+
+    private static void RemoveColumn(Grid g, int col)
+    {
+        g.Cells.RemoveAll(c => c.Col == col);
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Col > col)
+            {
+                c.Col--;
+            }
+        }
+
+        g.ColL = [.. g.ColL.Where((_, i) => i != col)];
+        g.ColR = [.. g.ColR.Where((_, i) => i != col)];
+        g.Cols--;
+        if (g.Cols > 0)
+        {
+            g.L = g.ColL[0];
+            g.R = g.ColR[^1];
+        }
     }
 
     private PdfHtmlTable Build(Grid g, int headerRows, int headerCols, bool rtl, Dictionary<GridCell, string> texts, Dictionary<GridCell, List<TableWord>> ordered)
@@ -371,13 +447,13 @@ internal sealed partial class TableDetector
         return new PdfHtmlTable(new PdfRectangle(g.L, g.B, g.R, g.T), g.Rows, g.Cols, cells, headerRows, headerCols, g.Ruled, rtl, cols, top, bottom);
     }
 
-    /// <summary>Whether nothing but running heads stands above the table and nothing but running feet below it (the outer tenth of the page counts as head and foot).</summary>
+    /// <summary>Whether nothing but running heads stands above the table and nothing but running feet below it (the outer sixth of the page counts as head and foot).</summary>
     private (bool Top, bool Bottom) PageEdges(Grid g)
     {
         bool top = true;
         bool bottom = true;
-        double headZone = _pageH * 0.9;
-        double footZone = _pageH * 0.1;
+        double headZone = _pageH * 0.85;
+        double footZone = _pageH * 0.15;
         foreach (TableWord w in _words)
         {
             if (w.Cx >= g.L - 1 && w.Cx <= g.R + 1 && w.Cy <= g.T + 1 && w.Cy >= g.B - 1)

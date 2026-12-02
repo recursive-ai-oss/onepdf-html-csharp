@@ -354,6 +354,14 @@ internal sealed partial class TableDetector
             return false;
         }
 
+        // Columns of running text (an article set in columns) read as rows only because the lines of the columns share baselines. Their lines fill the
+        // column's width, and a line that goes on from the one above starts in lower case. Rules or shading around the text say it is a table after all.
+        bool support = HasSupport(g);
+        if (!support && ProseColumns(g, headerRows, texts) >= 2)
+        {
+            return false;
+        }
+
         // A list: the first column holds markers.
         int markers = 0;
         int first = 0;
@@ -375,7 +383,6 @@ internal sealed partial class TableDetector
         }
 
         // Two columns say little: a header, or rules or shading, must show that this is a table and not label and value lines or a contents list.
-        bool support = HasSupport(g);
         if (g.Cols == 2 && headerRows == 0 && !support)
         {
             return false;
@@ -388,6 +395,52 @@ internal sealed partial class TableDetector
         }
 
         return true;
+    }
+
+    /// <summary>How many columns look like running text: about four or more words per line, lines that mostly fill the column, or lines that go on in lower case.</summary>
+    private static int ProseColumns(Grid g, int headerRows, Dictionary<GridCell, string> texts)
+    {
+        int prose = 0;
+        for (int k = 0; k < g.Cols; k++)
+        {
+            var widths = new List<double>();
+            var words = new List<double>();
+            int cells = 0;
+            int lower = 0;
+            foreach (GridCell c in g.Cells)
+            {
+                if (c.Col != k || c.ColSpan != 1 || c.Row < headerRows || c.Words.Count == 0)
+                {
+                    continue;
+                }
+
+                cells++;
+                widths.Add(c.Words.Max(static w => w.R) - c.Words.Min(static w => w.L));
+                words.Add(c.Words.Count);
+                string t = texts[c];
+                if (t.Length > 0 && char.IsLower(t[0]))
+                {
+                    lower++;
+                }
+            }
+
+            if (cells < 3)
+            {
+                continue;
+            }
+
+            double max = widths.Max();
+            int full = widths.Count(w => w >= 0.85 * max);
+            bool fills = Median(words) >= 4 && full >= 0.6 * cells;
+            double lowerShare = (double)lower / cells;
+            bool flows = lowerShare >= 0.35 && lowerShare <= 0.9 && Median(words) >= 3;
+            if (fills || flows)
+            {
+                prose++;
+            }
+        }
+
+        return prose;
     }
 
     private static bool IsMarker(string text)

@@ -28,7 +28,7 @@ internal sealed partial class TableDetector
             {
                 double gap = rows[last].Cy - rows[j].Cy;
                 double fs = rows[last].Size;
-                double limit = gaps.Count >= 2 ? Math.Max(3.0 * fs, 2.2 * Median([.. gaps])) : 3.6 * fs;
+                double limit = gaps.Count >= 2 ? Math.Max(4.0 * fs, 3.4 * Median([.. gaps])) : 4.0 * fs;
                 if (gap > limit)
                 {
                     break;
