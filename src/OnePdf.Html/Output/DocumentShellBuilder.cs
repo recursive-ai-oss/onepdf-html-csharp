@@ -35,10 +35,10 @@ internal static class DocumentShellBuilder
         Meta(b, head, "generator", "RecursiveAI.OnePdf.Html");
         Meta(b, head, "dcterms.created", Date(info.CreationDate));
         Meta(b, head, "dcterms.modified", Date(info.ModificationDate));
-        b.AddText(b.Add(head, "style"), emitter.Css);
+        b.AddText(b.Add(head, "style"), emitter.CssFor(ctx));
 
         body.SetAttribute("class", emitter.BodyClass);
-        body.AppendChild(b.Document.CreateComment(Marker));
+        (emitter.WrapInMain ? b.Add(body, "main") : body).AppendChild(b.Document.CreateComment(Marker));
 
         string full = "<!DOCTYPE html>\n" + b.Serialize(html) + "\n";
         string marker = "<!--" + Marker + "-->";

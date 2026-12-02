@@ -15,6 +15,7 @@
   <ItemGroup>
     <!-- Test projects only. -->
     <PackageVersion Include="xunit.v3" Version="4.0.2" />
+    <PackageVersion Include="RecursiveAI.OneHtml.Accessibility.Validation" Version="1.7.0" />
   </ItemGroup>
   <ItemGroup>
     <!-- Measurement tools only (tools/). -->

@@ -30,6 +30,52 @@ public enum PdfHtmlAssetMode
     Files = 1,
 }
 
+/// <summary>What the reflowing output does with page headers and footers (text OnePDF finds repeated at the top or bottom of pages).</summary>
+public enum PdfHtmlHeaderFooter
+{
+    /// <summary>Written apart from the text flow, marked with the ARIA roles <c>doc-pageheader</c> and <c>doc-pagefooter</c> so a reader or a style sheet can hide them.</summary>
+    Mark = 0,
+
+    /// <summary>Written as ordinary paragraphs where they stand.</summary>
+    Keep = 1,
+
+    /// <summary>Left out.</summary>
+    Drop = 2,
+}
+
+/// <summary>How the reflowing output shows where one page ends and the next begins.</summary>
+public enum PdfHtmlPageBoundaries
+{
+    /// <summary>A zero-size marker (<c>role="doc-pagebreak"</c>, id <c>page-N</c>) at each page start. Paragraphs, lists and tables that a page break cuts are written once.</summary>
+    Marker = 0,
+
+    /// <summary>Each page's content wrapped in a <c>section</c> with id <c>page-N</c>. A paragraph that continues onto the next page is still written once, inside the section it starts in.</summary>
+    Section = 1,
+}
+
+/// <summary>How form fields are written in the reflowing output.</summary>
+public enum PdfHtmlFormFields
+{
+    /// <summary>The field's name and value as text, in a paragraph that reads like a form line. Nothing in the output can be edited or sent.</summary>
+    Text = 0,
+
+    /// <summary>Real HTML controls (<c>input</c>, <c>textarea</c>, <c>select</c>) filled with the field values. They have no form action and no script.</summary>
+    Controls = 1,
+
+    /// <summary>Left out.</summary>
+    None = 2,
+}
+
+/// <summary>How fonts of the PDF reach the reflowing output.</summary>
+public enum PdfHtmlFontMapping
+{
+    /// <summary>Text keeps the reader's own font. Only monospace, serif and sans-serif runs that differ from the document's main family are marked with a generic CSS family.</summary>
+    Generic = 0,
+
+    /// <summary>No font information is written.</summary>
+    None = 1,
+}
+
 /// <summary>
 /// Options for a conversion. Every property has a default that is safe for untrusted input; an instance is immutable once built
 /// and can be shared between conversions and threads.
@@ -95,6 +141,21 @@ public sealed class PdfHtmlOptions
 
     /// <summary>The most pixels in one page picture; a page that would be larger is drawn at a lower resolution with a diagnostic. Default 2^26.</summary>
     public long MaxRasterPixels { get; init; } = 1L << 26;
+
+    /// <summary>What the reflowing output does with headers and footers. Default <see cref="PdfHtmlHeaderFooter.Mark"/>.</summary>
+    public PdfHtmlHeaderFooter HeadersAndFooters { get; init; } = PdfHtmlHeaderFooter.Mark;
+
+    /// <summary>How the reflowing output marks page boundaries. Default <see cref="PdfHtmlPageBoundaries.Marker"/>.</summary>
+    public PdfHtmlPageBoundaries PageBoundaries { get; init; } = PdfHtmlPageBoundaries.Marker;
+
+    /// <summary>How the reflowing output writes form fields. Default <see cref="PdfHtmlFormFields.Text"/>.</summary>
+    public PdfHtmlFormFields FormFields { get; init; } = PdfHtmlFormFields.Text;
+
+    /// <summary>When true (the default) the reflowing output writes the text of notes, comments and other annotations as <c>aside</c> elements next to the text they sit on.</summary>
+    public bool Annotations { get; init; } = true;
+
+    /// <summary>How fonts reach the reflowing output. Default <see cref="PdfHtmlFontMapping.Generic"/>.</summary>
+    public PdfHtmlFontMapping FontMapping { get; init; } = PdfHtmlFontMapping.Generic;
 
     /// <summary>
     /// Decides per page whether the PDF's own text is used or text is recognised instead. Default null: the text layer of the PDF
