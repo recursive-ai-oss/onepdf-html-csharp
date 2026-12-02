@@ -143,6 +143,35 @@ internal static class SemanticRun
         }
 
         sb.AppendLine();
+        sb.AppendLine("## Tables per category: cell F1 % (header cells, spans and positions must match) / table F1 % / false tables (tables found where the truth has none)");
+        sb.AppendLine();
+        sb.AppendLine("| category | tables | cells | " + string.Join(" | ", names) + " |");
+        sb.AppendLine("|---|---:|---:|" + string.Concat(names.Select(_ => "---:|")));
+        foreach (string cat in categories.Append("**overall**"))
+        {
+            bool all = cat == "**overall**";
+            SemRow[] first = [.. rows.Where(r => (all || r.Category == cat) && r.Converter == names[0])];
+            Tally t0 = Total(first, "Table");
+            Tally c0 = Total(first, "Cell");
+            if (t0.Truth + t0.Found == 0)
+            {
+                continue;
+            }
+
+            sb.Append($"| {cat} | {t0.Truth} | {c0.Truth} |");
+            foreach (string n in names)
+            {
+                SemRow[] mine = [.. rows.Where(r => (all || r.Category == cat) && r.Converter == n)];
+                Tally t = Total(mine, "Table");
+                Tally c = Total(mine, "Cell");
+                long falseTables = mine.Where(r => r.Tallies.GetValueOrDefault("Table").Truth == 0).Sum(r => r.Tallies.GetValueOrDefault("Table").Found);
+                sb.Append($" {100 * c.F1:0.0} / {100 * t.F1:0.0} / {falseTables} |");
+            }
+
+            sb.AppendLine();
+        }
+
+        sb.AppendLine();
         sb.AppendLine("## Structure accuracy by kind, all files: F1 % (truth items)");
         sb.AppendLine();
         sb.AppendLine("| kind | truth | " + string.Join(" | ", names) + " |");

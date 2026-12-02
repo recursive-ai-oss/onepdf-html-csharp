@@ -108,7 +108,7 @@ internal sealed partial class TableDetector
             }
         }
 
-        if (runRows.Count < 3)
+        if (runRows.Count < 2)
         {
             return null;
         }
@@ -168,8 +168,19 @@ internal sealed partial class TableDetector
                         }
                     }
 
-                    c1 = gi;
-                    c2 = Math.Min(cols - 1, gi + 1);
+                    // Text that lies in a gap between columns starts a spanning cell: it sits at the cell's left edge, which is left of the numbers beneath
+                    // it. Only text centred between the two columns, about equally far from both, spans them.
+                    double toPrev = Math.Max(0.01, s.L - colR[gi]);
+                    double toNext = Math.Max(0.01, colL[Math.Min(cols - 1, gi + 1)] - s.R);
+                    if (Math.Min(toPrev, toNext) >= 0.85 * Math.Max(toPrev, toNext))
+                    {
+                        c1 = gi;
+                        c2 = Math.Min(cols - 1, gi + 1);
+                    }
+                    else
+                    {
+                        c1 = c2 = Math.Min(cols - 1, gi + 1);
+                    }
                 }
 
                 // Two segments may land in one column when the gutter between them was crossed too often; they are then one cell.
@@ -349,7 +360,13 @@ internal sealed partial class TableDetector
             double x = events[i].X;
             // The stretch from here to the next event has this coverage.
             double next = i + 1 < events.Count ? events[i + 1].X : x;
-            bool qualifies = depth <= allowed && next > x && i + 1 < events.Count && !(i == 0);
+            if (i + 1 < events.Count && next <= x)
+            {
+                // Several events at one position: the stretch that counts starts after the last of them.
+                continue;
+            }
+
+            bool qualifies = depth <= allowed && i + 1 < events.Count;
             if (qualifies && !open)
             {
                 start = x;

@@ -137,6 +137,7 @@ internal sealed partial class TableDetector
         {
             int numericCols = 0;
             int headerOver = 0;
+            var numericColumns = new List<int>();
             for (int k = 0; k < g.Cols; k++)
             {
                 int num = 0;
@@ -159,6 +160,7 @@ internal sealed partial class TableDetector
                 if (all >= 2 && num >= 0.8 * all)
                 {
                     numericCols++;
+                    numericColumns.Add(k);
                     GridCell? top = at[0, k];
                     if (top is not null && top.Row == 0 && texts.TryGetValue(top, out string? tt) && tt.Length > 0 && !IsNumeric(tt))
                     {
@@ -169,11 +171,41 @@ internal sealed partial class TableDetector
 
             if (numericCols >= 1 && headerOver >= Math.Max(1, (numericCols * 6 + 9) / 10) && numericCols * 3 >= g.Cols)
             {
-                return 1;
+                // Further rows that also have words, not numbers, above the numbers are header rows too.
+                int h = 1;
+                while (h < max && IsTextOverNumbers(g, at, texts, h, numericColumns))
+                {
+                    h++;
+                }
+
+                return h;
             }
         }
 
         return 0;
+    }
+
+    /// <summary>True when the row has text in at least one column of numbers and a number in none.</summary>
+    private static bool IsTextOverNumbers(Grid g, GridCell?[,] at, Dictionary<GridCell, string> texts, int row, List<int> numericColumns)
+    {
+        int words = 0;
+        foreach (int k in numericColumns)
+        {
+            GridCell? c = at[row, k];
+            if (c is null || c.Row != row || !texts.TryGetValue(c, out string? t) || t.Length == 0)
+            {
+                continue;
+            }
+
+            if (IsNumeric(t))
+            {
+                return false;
+            }
+
+            words++;
+        }
+
+        return words > 0;
     }
 
     private static double BoldShare(List<TableWord> words)
@@ -268,7 +300,8 @@ internal sealed partial class TableDetector
             return nonEmpty >= 3 && words >= 4;
         }
 
-        if (g.Rows < 3 || nonEmpty < 6)
+        // Two rows are enough only for a header and one row of at least three columns, such as the last page of a long table.
+        if (g.Rows < 2 || nonEmpty < 6 || (g.Rows == 2 && (headerRows != 1 || g.Cols < 3)))
         {
             return false;
         }

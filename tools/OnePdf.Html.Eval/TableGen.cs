@@ -94,7 +94,8 @@ internal static class TableGen
         ];
         Cell[][] rowHeadHead = [[H(""), H("2022", right: true), H("2023", right: true), H("2024", right: true)]];
         docs.Add(new GenDoc("t-rowheaders-ruled", "Header column, ruled", Table("Weather", new TableBlock(rowHeadHead, rowHeads, new TableStyle(TableLook.Full, [2, 1, 1, 1], BoldHeader: true))), A4: true, TagCheck: false));
-        docs.Add(new GenDoc("t-rowheaders-unruled", "Header column, unruled", Table("Weather", new TableBlock(rowHeadHead, rowHeads, new TableStyle(TableLook.HeaderRule, [2, 1, 1, 1], BoldHeader: true))), A4: true, TagCheck: false));
+        docs.Add(new GenDoc("t-rowheaders-unruled", "Header column, unruled", Table("Weather", new TableBlock(rowHeadHead, rowHeads, new TableStyle(TableLook.None, [2, 1, 1, 1], BoldHeader: true))), A4: true, TagCheck: false));
+        docs.Add(new GenDoc("t-rowheaders-headrule", "Header column, rule under the header", Table("Weather", new TableBlock(rowHeadHead, rowHeads, new TableStyle(TableLook.HeaderRule, [2, 1, 1, 1], BoldHeader: true))), A4: true, TagCheck: false));
 
         // Long tables over several pages, small paper.
         docs.Add(new GenDoc("t-cont-ruled", "A ruled table over pages", [new HeadingBlock(1, "Register"), new TableBlock(Head4, Plain(80), new TableStyle(TableLook.Full, [2, 1, 1, 1]))]));
@@ -129,7 +130,8 @@ internal static class TableGen
             [D("D-422"), D("Lamp"), D("Battery lamp.")],
         ];
         docs.Add(new GenDoc("t-wrapped-ruled", "Cells with several lines, ruled", Table("Stock", new TableBlock(wrapHead, wrapBody, new TableStyle(TableLook.Full, [1, 2, 5]))), A4: true));
-        docs.Add(new GenDoc("t-wrapped-unruled", "Cells with several lines, unruled", Table("Stock", new TableBlock(wrapHead, wrapBody, new TableStyle(TableLook.HeaderRule, [1, 2, 5]))), A4: true));
+        docs.Add(new GenDoc("t-wrapped-unruled", "Cells with several lines, unruled", Table("Stock", new TableBlock(wrapHead, wrapBody, new TableStyle(TableLook.None, [1, 2, 5]))), A4: true));
+        docs.Add(new GenDoc("t-wrapped-headrule", "Cells with several lines, rule under the header", Table("Stock", new TableBlock(wrapHead, wrapBody, new TableStyle(TableLook.HeaderRule, [1, 2, 5]))), A4: true));
 
         // Layouts that are not tables.
         docs.Add(new GenDoc("n-keyvalue", "Label and value lines",

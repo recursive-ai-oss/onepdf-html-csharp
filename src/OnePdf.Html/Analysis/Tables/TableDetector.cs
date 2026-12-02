@@ -151,65 +151,13 @@ internal sealed partial class TableDetector
         }
     }
 
-    /// <summary>Marks the words set in a bold face. The words of the text layer share their boxes with the layer's own words, so the type is looked up by box.</summary>
+    /// <summary>Marks the words set in a bold face, which text recognised from a picture never is.</summary>
     private void AssignBold()
     {
-        if (_a.Text.Origin != PdfHtmlTextOrigin.TextLayer)
-        {
-            return;
-        }
-
-        PdfPageText layer = _a.TextLayer;
-        IReadOnlyList<PdfTextGlyph> glyphs = layer.Glyphs;
-        if (glyphs.Count == 0)
-        {
-            return;
-        }
-
-        var bold = new Dictionary<(double, double, double, double), bool>();
-        foreach (PdfTextBlock b in layer.Blocks)
-        {
-            foreach (PdfTextLine l in b.Lines)
-            {
-                foreach (PdfTextWord w in l.Words)
-                {
-                    IReadOnlyList<int> gi = w.GlyphIndices;
-                    if (gi.Count == 0 || gi[0] < 0 || gi[0] >= glyphs.Count)
-                    {
-                        continue;
-                    }
-
-                    PdfTextGlyph g = glyphs[gi[0]];
-                    bold[(w.Bounds.Left, w.Bounds.Bottom, w.Bounds.Right, w.Bounds.Top)] = IsBold(g);
-                }
-            }
-        }
-
         foreach (TableWord w in _words)
         {
-            if (bold.TryGetValue((w.L, w.B, w.R, w.T), out bool v))
-            {
-                w.Bold = v;
-            }
+            w.Bold = w.Source.IsBold;
         }
-    }
-
-    private static bool IsBold(PdfTextGlyph g)
-    {
-        if (g.RenderMode == 2)
-        {
-            return true;
-        }
-
-        string? n = g.FontName;
-        if (n is null)
-        {
-            return false;
-        }
-
-        return n.Contains("Bold", StringComparison.OrdinalIgnoreCase) || n.Contains("Black", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("Heavy", StringComparison.OrdinalIgnoreCase) || n.Contains("Semibold", StringComparison.OrdinalIgnoreCase)
-            || n.Contains("Demi", StringComparison.OrdinalIgnoreCase) || n.EndsWith("-Bd", StringComparison.OrdinalIgnoreCase);
     }
 
     private void EnsureRulings()
@@ -254,7 +202,7 @@ internal sealed partial class TableDetector
             {
                 double overlap = Math.Min(cur.Top, w.T) - Math.Max(cur.Bottom, w.B);
                 double smaller = Math.Min(cur.Top - cur.Bottom, w.Height);
-                if (overlap >= 0.6 * smaller)
+                if (overlap >= 0.85 * smaller)
                 {
                     cur.Words.Add(w);
                     cur.Bottom = Math.Min(cur.Bottom, w.B);
@@ -296,7 +244,7 @@ internal sealed partial class TableDetector
         foreach (TableWord w in row.Words)
         {
             double gap = w.L - maxR;
-            if (seg is null || (gap > CellGapEm * Math.Max(prevSize, w.Size) && gap > 2))
+            if (seg is null || (gap > CellGapEm * Math.Max(prevSize, w.Size) && gap > 2 && !w.Source.NoSpaceBefore))
             {
                 seg = new TableSeg();
                 row.Segs.Add(seg);
@@ -529,7 +477,18 @@ internal sealed partial class TableDetector
             return string.Empty;
         }
 
-        return string.Join(' ', words.Select(static w => w.Text));
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < words.Count; i++)
+        {
+            if (i > 0 && !words[i].Source.NoSpaceBefore)
+            {
+                sb.Append(' ');
+            }
+
+            sb.Append(words[i].Text);
+        }
+
+        return sb.ToString();
     }
 
     // ---------------------------------------------------------------- small helpers
