@@ -14,6 +14,8 @@ internal sealed class FixedLayoutEmitter : PageEmitter
     // CSS pixels per point.
     private const double PxPerPt = 96.0 / 72.0;
 
+    internal static readonly IFixedTextRenderer TextRenderer = new FixedTextRenderer();
+
     internal override string BodyClass => "onepdf-fixed";
 
     internal override string Css =>
@@ -23,7 +25,7 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         ".page p.l{margin:0;padding:0}" +
         ".page span.w{position:absolute;white-space:pre;color:transparent;font-family:sans-serif;transform-origin:0 0}" +
         ".page span.w::selection{background:rgba(51,144,255,.35)}" +
-        ".page a.lk{position:absolute;display:block}";
+        ".page a.lk{position:absolute;display:block}" + FixedTextRenderer.Css;
 
     internal override MutableNode Emit(EmitContext c)
     {
@@ -37,42 +39,11 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         AddPicture(c, page, a.PageIndex == 0);
 
         double pageTop = a.Height;
-        foreach (PdfHtmlTextBlock block in a.Text.Blocks)
+        var textContext = new FixedTextContext(c, f);
+        a.DisplayList.Replay(new InterimTextDevice(TextRenderer, textContext, page), null);
+        if (TextRenderer.Finish(textContext) is { } textLayer)
         {
-            c.CancellationToken.ThrowIfCancellationRequested();
-            foreach (PdfHtmlTextLine line in block.Lines)
-            {
-                if (line.Words.Count == 0)
-                {
-                    continue;
-                }
-
-                MutableNode p = b.Add(page, "p", ("class", "l"));
-                if (line.Direction == PdfTextDirection.RightToLeft)
-                {
-                    p.SetAttribute("dir", "rtl");
-                }
-
-                bool first = true;
-                foreach (PdfHtmlTextWord w in line.Words)
-                {
-                    if (w.Text.Length == 0)
-                    {
-                        continue;
-                    }
-
-                    if (!first)
-                    {
-                        b.AddText(p, " ");
-                    }
-
-                    first = false;
-                    PdfRectangle r = w.Bounds;
-                    double height = Math.Max(r.Height, w.FontSize) * f;
-                    string style = "left:" + CssFormat.Px(r.Left * f) + ";top:" + CssFormat.Px((pageTop - r.Top) * f) + ";font-size:" + CssFormat.Px(w.FontSize * f) + ";line-height:" + CssFormat.Px(height);
-                    b.AddText(b.Add(p, "span", ("class", "w"), ("style", style)), w.Text);
-                }
-            }
+            page.AppendChild(textLayer);
         }
 
         foreach (PdfHtmlLink link in a.Links)

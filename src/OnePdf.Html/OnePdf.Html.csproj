@@ -24,6 +24,7 @@
   <ItemGroup>
     <PackageReference Include="RecursiveAI.OnePdf" />
     <PackageReference Include="RecursiveAI.OnePdf.Fonts" />
+    <PackageReference Include="RecursiveAI.OneFont" />
     <PackageReference Include="RecursiveAI.OneImage" />
     <PackageReference Include="RecursiveAI.OneImage.Pdf" />
     <PackageReference Include="RecursiveAI.OneHtml" />
