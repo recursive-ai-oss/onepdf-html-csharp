@@ -193,7 +193,13 @@ internal sealed class FixedTextPage
             for (int i = 0; i < cr.GlyphCount; i++)
             {
                 CapturedGlyph g = _cap.Glyphs[cr.FirstGlyph + i];
-                if (g.Shape is not { Blank: false } shape)
+                if (g.Shape is not { } shape)
+                {
+                    continue;
+                }
+
+                // Spaces are glyphs of the font too, so a line stays one span instead of one per word.
+                if (shape.Blank && chain.Entries.Count == 0)
                 {
                     continue;
                 }
@@ -202,7 +208,10 @@ internal sealed class FixedTextPage
                 {
                     FlushDecor(chain, shell);
                     chain.Start(g.Matrix);
-                    chain.TryAdd(g.Matrix, out u, out v, out size);
+                    if (shape.Blank || !chain.TryAdd(g.Matrix, out u, out v, out size))
+                    {
+                        continue;
+                    }
                 }
 
                 string family = _prefix + "d" + g.Font.ToString(CultureInfo.InvariantCulture);
@@ -237,43 +246,73 @@ internal sealed class FixedTextPage
         if (chain.Entries.Count > 0 && chain.Frame is { } frame)
         {
             HtmlBuilder b = _ctx.Builder;
-            MutableNode div = b.Add(parent, "div", ("class", "t d"), ("aria-hidden", "true"), ("style", "transform:" + frame.Transform(0)));
-            foreach (PackedSpan s in SpanPacker.Pack(chain.Entries))
+            List<PackedSpan> spans = SpanPacker.Pack(chain.Entries);
+            SpanStyle first = chain.Styles[spans[0].Key];
+            MutableNode div = b.Add(parent, "div", ("class", "t d " + first.Family), ("aria-hidden", "true"), ("style", BoxCss(frame.Transform(0), first)));
+            foreach (PackedSpan s in spans)
             {
                 SpanStyle st = chain.Styles[s.Key];
-                MutableNode span = b.Add(div, "span", ("class", "n " + st.Family), ("data-g", s.Text.ToString()));
-                span.SetAttribute("style", SpanCss(st, s, false));
+                MutableNode span = b.Add(div, "span", ("class", st.Family == first.Family ? "n" : "n " + st.Family), ("data-g", s.Text.ToString()));
+                string css = SpanCss(st, first, s, false);
+                if (css.Length > 0)
+                {
+                    span.SetAttribute("style", css);
+                }
             }
         }
 
         chain.Reset();
     }
 
-    private static string SpanCss(SpanStyle st, PackedSpan s, bool rtl)
+    private static string SpanCss(SpanStyle st, SpanStyle chain, PackedSpan s, bool rtl)
     {
-        var sb = new StringBuilder("font-size:");
-        sb.Append(CssFormat.Px(st.Size));
-        if (st.Color is not null)
+        var sb = new StringBuilder();
+        void Add(string name, string value)
         {
-            sb.Append(";color:").Append(st.Color);
+            if (sb.Length > 0)
+            {
+                sb.Append(';');
+            }
+
+            sb.Append(name).Append(':').Append(value);
+        }
+
+        // Every span sets its size: the box itself stays at size 0 (see BoxCss).
+        Add("font-size", CssFormat.Px(st.Size));
+
+        if (st.Color != chain.Color && st.Color is not null)
+        {
+            Add("color", st.Color);
         }
 
         if (Math.Abs(s.Margin) >= 0.0005)
         {
-            sb.Append(rtl ? ";margin-right:" : ";margin-left:").Append(CssFormat.Px(s.Margin));
+            Add(rtl ? "margin-right" : "margin-left", CssFormat.Px(s.Margin));
         }
 
         if (Math.Abs(s.Letter) >= 0.0005)
         {
-            sb.Append(";letter-spacing:").Append(CssFormat.Px(s.Letter));
+            Add("letter-spacing", CssFormat.Px(s.Letter));
         }
 
         if (Math.Abs(st.V) >= 0.01)
         {
-            sb.Append(";position:relative;top:").Append(CssFormat.Px(st.V));
+            Add("position", "relative");
+            Add("top", CssFormat.Px(st.V));
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The style the chain's box carries for its spans: the first span's font family (by class) and colour. The box keeps font size 0 on purpose. A browser rounds
+    /// a font's ascent and descent to whole pixels and, when the descent rounds down, moves one pixel from the ascent to it; a line whose strut had a size would
+    /// then sit that pixel higher or lower depending on the size. With a zero strut every span's zero-height box sits at or below the baseline and the baseline stays at the top of the box.
+    /// </summary>
+    private static string BoxCss(string transform, SpanStyle st)
+    {
+        string css = "transform:" + transform;
+        return st.Color is null ? css : css + ";color:" + st.Color;
     }
 
     private sealed class ChainBuilder
@@ -729,12 +768,24 @@ internal sealed class FixedTextPage
         }
 
         HtmlBuilder b = _ctx.Builder;
-        MutableNode div = b.Add(container, "div", ("class", rtl ? "t o r" : "t o"), ("style", "transform:" + frame.Transform(shift)));
-        foreach (PackedSpan s in SpanPacker.Pack(entries))
+        List<PackedSpan> spans = SpanPacker.Pack(entries);
+        SpanStyle first = chain.Styles[spans[0].Key];
+        MutableNode div = b.Add(container, "div", ("class", (rtl ? "t o r " : "t o ") + first.Family), ("style", BoxCss(frame.Transform(shift), first)));
+        foreach (PackedSpan s in spans)
         {
             SpanStyle st = chain.Styles[s.Key];
-            MutableNode span = b.Add(div, "span", ("class", st.Family));
-            span.SetAttribute("style", SpanCss(st, s, rtl));
+            MutableNode span = b.Add(div, "span");
+            if (st.Family != first.Family)
+            {
+                span.SetAttribute("class", st.Family);
+            }
+
+            string css = SpanCss(st, first, s, rtl);
+            if (css.Length > 0)
+            {
+                span.SetAttribute("style", css);
+            }
+
             b.AddText(span, s.Text.ToString());
         }
 
