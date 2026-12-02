@@ -40,7 +40,7 @@ onepdf-html report.pdf --per-page --assets files --pages 1-5
 
 ## The two modes
 
-- **Semantic**: each page is a `section` of paragraphs in reading order. Outline entries become headings, words under a link become anchors, right-to-left blocks carry `dir`, and the document title, language and metadata go in `head`.
+- **Semantic**: reflowing, accessible HTML in reading order. A tagged PDF's structure tree gives the structure (headings, lists, tables, figures with alt text, captions, notes); an untagged one gets headings from the outline and the type, de-hyphenated paragraphs, nested lists, footnotes linked both ways, figures, links, form fields and annotations. A paragraph or table a page break cuts is written once. Headers and footers can be marked, kept or dropped (`HeadersAndFooters`), page boundaries are markers or sections (`PageBoundaries`), form fields are text or controls (`FormFields`), right-to-left blocks carry `dir`, and the document title, language and metadata go in `head`.
 - **Fixed layout**: each page is a box of the page's size with a picture of the page behind it and the page's text over it as transparent, positioned, selectable words, so selecting and copying gives the page's text. Pictures are PNG, inline or as files.
 
 ## Safe by construction
@@ -55,7 +55,7 @@ PDF files are untrusted input and HTML is executable in a browser, so the output
 
 ## Limits of this version
 
-See [docs/architecture.md](docs/architecture.md) for what each part does today. In short: the semantic mode writes paragraphs, headings from the outline and links, but not yet tables, lists, images or footnotes; the fixed-layout mode draws the page as one picture, with no vector or font reproduction; the OCR package has no recognizer wired in yet.
+See [docs/architecture.md](docs/architecture.md) for what each part does today. In short: the semantic mode does not yet detect tables in untagged files and writes vector figures without a picture; the fixed-layout mode draws the page as one picture, with no vector or font reproduction; the OCR package has no recognizer wired in yet.
 
 ## Build
 

@@ -195,7 +195,8 @@ internal sealed class TaggedBuilder
     private static string StdOf(TagNode n)
     {
         string t = n.Standard ?? n.Type;
-        return t.Length == 0 ? "NonStruct" : t;
+        // ISO 32000-2 14.8.4.7: FENote is the footnote and endnote element of PDF 2.0; Note is its PDF 1.7 form.
+        return t.Length == 0 ? "NonStruct" : t == "FENote" ? "Note" : t;
     }
 
     private void Enter(TagNode node)
@@ -254,6 +255,22 @@ internal sealed class TaggedBuilder
                 break;
             default:
                 bool text = false;
+                SNode? figure = std == "Caption" && block?.Std is not ("Table" or "Figure") && !deep ? LastFigure(host) : null;
+                if (figure is not null)
+                {
+                    // A caption that follows its figure as a sibling belongs in it; captions the producer cut into lines share one figcaption.
+                    SNode? cap = figure.Kids.Count > 0 && figure.Kids[^1].Tag == "figcaption" ? figure.Kids[^1] : null;
+                    if (cap is null)
+                    {
+                        cap = new SNode("figcaption");
+                        figure.Kids.Add(cap);
+                    }
+
+                    f.Sn = cap;
+                    f.IsText = true;
+                    break;
+                }
+
                 f.Sn = deep ? new SNode(string.Empty) : MakeNode(node, std, block, f, out text);
                 f.IsText = !deep && text;
                 f.Sn.Key = node;
@@ -262,6 +279,28 @@ internal sealed class TaggedBuilder
         }
 
         _frames.Add(f);
+    }
+
+    /// <summary>The figure that ends a container, looking through the wrappers a producer puts around it, or null.</summary>
+    private static SNode? LastFigure(SNode host)
+    {
+        SNode? n = host.Kids.Count > 0 ? host.Kids[^1] : null;
+        for (int i = 0; n is not null && i < 8; i++)
+        {
+            if (n.Tag == "figure")
+            {
+                return n;
+            }
+
+            if (n.Runs is { Count: > 0 } || n.Kids.Count == 0)
+            {
+                return null;
+            }
+
+            n = n.Kids[^1];
+        }
+
+        return null;
     }
 
     private SNode MakeNode(TagNode node, string std, Frame? parent, Frame f, out bool text)

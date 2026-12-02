@@ -212,6 +212,32 @@ public class SemanticTests
     }
 
     [Fact]
+    public void TaggedFootnoteElementBecomesANote()
+    {
+        string html = Convert(File.ReadAllBytes(Eval("semantic", "footnotes.pdf")));
+        Assert.Contains("role=\"doc-footnote\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptionsThatFollowAFigureShareItsFigcaption()
+    {
+        string html = Convert(File.ReadAllBytes(Eval("files", "multi-column-10-gov630581.pdf")));
+        Assert.Matches("<figcaption>Figure 1: Top:", html);
+        Assert.DoesNotContain("<p class=\"caption\">Figure 1", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("multi-column-10-gov630581.pdf")]
+    [InlineData("math-07-zen19115493.pdf")]
+    [InlineData("slides-04-zen20747815.pdf")]
+    [InlineData("table-08-gov294935.pdf")]
+    [InlineData("report-01-gov000331.pdf")]
+    public void RealTaggedFilesParseWithoutErrors(string name)
+    {
+        AssertParses(Convert(File.ReadAllBytes(Eval("files", name))));
+    }
+
+    [Fact]
     public void FormFieldsAreTextByDefaultAndControlsOnRequest()
     {
         byte[] bytes = File.ReadAllBytes(Eval("files", "lo-form-fields.pdf"));

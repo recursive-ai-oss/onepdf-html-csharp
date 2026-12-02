@@ -20,7 +20,7 @@ internal static class SemanticRenderer
             MutableNode el = host;
             if (n.Tag.Length > 0)
             {
-                el = b.Add(host, n.Tag);
+                el = b.Add(host, n.Tag == "p" && HoldsBlocks(n) ? "div" : n.Tag);
                 if (n.Attrs is not null)
                 {
                     foreach ((string name, string value) in n.Attrs)
@@ -40,6 +40,20 @@ internal static class SemanticRenderer
                 stack.Push((n.Kids[i], el));
             }
         }
+    }
+
+    /// <summary>A paragraph cannot hold blocks (the parser would close it early); a tree that nests a figure or a section in a paragraph gets a division.</summary>
+    private static bool HoldsBlocks(SNode n)
+    {
+        foreach (SNode k in n.Kids)
+        {
+            if (k.Tag is "div" or "section" or "figure" or "table" or "ul" or "ol" or "aside" or "blockquote" or "pre" or "p" or "dl" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void Runs(HtmlBuilder b, MutableNode parent, List<SRun> runs)
