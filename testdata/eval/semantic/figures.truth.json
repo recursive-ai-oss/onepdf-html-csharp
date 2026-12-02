@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "name": "figures",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Photographs"
+          }
+        ]
+      },
+      {
+        "role": "Figure",
+        "attrs": {
+          "alt": "A chequered blue square"
+        }
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The first figure shows the pattern used for alignment."
+          }
+        ]
+      },
+      {
+        "role": "Figure",
+        "attrs": {
+          "alt": "A second chequered pattern in a different shade"
+        }
+      }
+    ]
+  }
+}

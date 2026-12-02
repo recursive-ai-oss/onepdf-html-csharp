@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "name": "report",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Annual report"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "This report covers the year in four parts. The ledger shows a small surplus in the third quarter, mostly from repairs that were postponed rather than avoided."
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Highlights"
+          }
+        ]
+      },
+      {
+        "role": "L",
+        "attrs": {
+          "ordered": "false"
+        },
+        "children": [
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Revenue rose in every region"
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Two depots opened"
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Staff turnover fell"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Mostly in the north"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Results by region"
+          }
+        ]
+      },
+      {
+        "role": "Table",
+        "children": [
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Region"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Revenue"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Change"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "North"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "1,204"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u002B4%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "South"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "987"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u002B2%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "East"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "640"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "-1%"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "Figure",
+        "attrs": {
+          "alt": "Chart of revenue by region"
+        }
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Outlook"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "We expect modest growth. Read the "
+          },
+          {
+            "role": "Link",
+            "attrs": {
+              "href": "https://example.com/statement"
+            },
+            "children": [
+              {
+                "role": "#text",
+                "text": "full statement"
+              }
+            ]
+          },
+          {
+            "role": "#text",
+            "text": " for detail."
+          }
+        ]
+      },
+      {
+        "role": "Note",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Forecasts assume stable exchange rates."
+          }
+        ]
+      }
+    ]
+  }
+}

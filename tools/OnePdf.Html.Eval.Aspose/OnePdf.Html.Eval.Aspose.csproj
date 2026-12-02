@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A stand-in command that lets the harness run Aspose.PDF's PDF to HTML conversion like any other converter:
+         aspose-html <in.pdf> -o <out.html> [mode fixed or semantic]
+       It uses the public NuGet package in its evaluation mode (no licence file, so output carries the vendor's evaluation
+       watermark and page limit). It is a separate tool, referenced by nothing, and never packed or shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspose.PDF" Version="26.11.0" />
+  </ItemGroup>
+
+</Project>

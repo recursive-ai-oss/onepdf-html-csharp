@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "name": "article",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The harbour"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Harbour tides follow the moon, and the old pilots kept their own tables of high and low water. See the "
+          },
+          {
+            "role": "Link",
+            "attrs": {
+              "href": "https://example.com/tides"
+            },
+            "children": [
+              {
+                "role": "#text",
+                "text": "tide tables"
+              }
+            ]
+          },
+          {
+            "role": "#text",
+            "text": " for this month."
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Early records"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Every spring the orchard behind the mill drops its blossom on the water, and the children race paper boats down the race."
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Later records"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The ledger shows a small surplus in the third quarter, mostly from repairs that were postponed rather than avoided."
+          }
+        ]
+      },
+      {
+        "role": "H3",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Notes on method"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Counts were made by hand each evening and checked against the harbour office log."
+          }
+        ]
+      }
+    ]
+  }
+}
