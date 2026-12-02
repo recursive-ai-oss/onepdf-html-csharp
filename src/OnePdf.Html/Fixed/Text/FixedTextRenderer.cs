@@ -4,8 +4,8 @@ using RecursiveAI.OneHtml.Mutation;
 namespace OnePdf.Html;
 
 /// <summary>
-/// Fixed-layout text: the page's glyphs are drawn from web fonts made of the PDF's own glyph shapes, and the text a reader selects and copies lies
-/// over the page in reading order. See <see cref="FixedTextPage"/>.
+/// Fixed-layout text: the page's text is real text, set in web fonts made of the PDF's own glyph shapes, one line per element in reading order.
+/// See <see cref="FixedTextPage"/>.
 /// </summary>
 internal sealed class FixedTextRenderer : IFixedTextRenderer
 {
@@ -13,9 +13,8 @@ internal sealed class FixedTextRenderer : IFixedTextRenderer
     internal const string Css =
         ".t{position:absolute;left:0;top:0;width:0;height:0;margin:0;font-size:0;line-height:0;white-space:pre;transform-origin:0 0;direction:ltr;" +
         "unicode-bidi:bidi-override;font-kerning:none;font-variant-ligatures:none;text-rendering:geometricPrecision}" +
-        ".t.r{direction:rtl}.t.d{user-select:none;pointer-events:none}.t.o{color:transparent}" +
-        ".n::before{content:attr(data-g)}.ov,.g{display:contents}" +
-        ".ol{margin:0}.ow{position:absolute;white-space:pre;color:transparent;font-family:sans-serif;transform-origin:0 0}";
+        ".t.r{direction:rtl}.tx,.g{display:contents}.f{pointer-events:none}.f .t{pointer-events:auto}.page a.lk{z-index:2147483647}" +
+        ".ol{margin:0}.ow{position:absolute;z-index:2147483646;white-space:pre;color:transparent;font-family:sans-serif;transform-origin:0 0}";
 
     // One renderer serves every page and thread; each page's state lives and dies with the page's context object.
     private readonly ConditionalWeakTable<FixedTextContext, FixedTextPage> _pages = new();

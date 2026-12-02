@@ -16,16 +16,24 @@ public partial class FixedTextTests
         return PdfHtml.Convert(TestData.Of(repro ? "repros" : "generated", file), options);
     }
 
-    /// <summary>What a reader copies: the text of the selectable layer, in document order (the drawn text is generated content and has no text).</summary>
+    /// <summary>What a reader copies: the text of the page's lines in document order, without the text a reader neither selects nor hears (private-use glyphs).</summary>
     private static string CopiedText(string html)
     {
-        int i = html.IndexOf("<div class=\"ov\">", StringComparison.Ordinal);
-        Assert.True(i >= 0, "no selectable text layer");
+        int i = html.IndexOf("<section", StringComparison.Ordinal);
+        Assert.True(i >= 0, "no page");
         string layer = StyleElement().Replace(html[i..], string.Empty);
+        layer = SvgElement().Replace(layer, string.Empty);
+        layer = HiddenSpan().Replace(layer, string.Empty);
         // One line per positioned block.
         layer = layer.Replace("</div>", "\n", StringComparison.Ordinal);
         return System.Net.WebUtility.HtmlDecode(Tags().Replace(layer, string.Empty));
     }
+
+    [GeneratedRegex("<svg.*?</svg>", RegexOptions.Singleline)]
+    private static partial Regex SvgElement();
+
+    [GeneratedRegex("<span[^>]*aria-hidden=\"true\"[^>]*>.*?</span>", RegexOptions.Singleline)]
+    private static partial Regex HiddenSpan();
 
     [GeneratedRegex("<style>.*?</style>", RegexOptions.Singleline)]
     private static partial Regex StyleElement();
@@ -48,9 +56,9 @@ public partial class FixedTextTests
             Assert.DoesNotContain(c, copied);
         }
 
-        // The page shows its text as generated content over a font of its own glyphs, so nothing is copied twice.
-        Assert.Contains("data-g=\"", html, StringComparison.Ordinal);
-        Assert.Contains("@font-face{font-family:p1d0", html, StringComparison.Ordinal);
+        // The page's text is the text of the page: one layer, set in a font of the page's own glyphs.
+        Assert.Contains("@font-face{font-family:p1f0", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-g=", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -90,8 +98,10 @@ public partial class FixedTextTests
         string html = Fixed("skew-ocr-layer.pdf", repro: true);
         string copied = CopiedText(html);
         Assert.True(copied.Trim().Length > 20, "the invisible layer is not selectable");
-        // The text is invisible in the file: no glyph of it is drawn.
-        Assert.DoesNotContain("data-g=\"", html, StringComparison.Ordinal);
+        // The text is invisible in the file: no font of glyph shapes is written for it, only one that carries advances.
+        Assert.DoesNotContain("@font-face{font-family:p1f", html, StringComparison.Ordinal);
+        Assert.Contains("@font-face{font-family:p1g", html, StringComparison.Ordinal);
+        Assert.Contains("color:transparent", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -100,7 +110,7 @@ public partial class FixedTextTests
         byte[] pdf = MiniPdf.Build([new MiniPage(["Hello, fixed layout"])]);
         string html = PdfHtml.Convert(pdf, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout });
         Assert.Contains("Hello, fixed layout", CopiedText(html), StringComparison.Ordinal);
-        Assert.Contains("data-g=\"", html, StringComparison.Ordinal);
+        Assert.Contains("@font-face{font-family:p1f0", html, StringComparison.Ordinal);
         Assert.Contains("data:font/woff2;base64,", html, StringComparison.Ordinal);
     }
 
@@ -127,7 +137,7 @@ public partial class FixedTextTests
                 count++;
             }
 
-            Assert.True(count >= 5, "expected a decor and a text font per PDF font");
+            Assert.True(count >= 4, "expected a font for each PDF font");
         }
         finally
         {

@@ -2,7 +2,7 @@ namespace OnePdf.Html.Tests;
 
 public class FileOutputTests
 {
-    private static byte[] Doc() => MiniPdf.Build([new MiniPage(["first page"]), new MiniPage(["second page"])], title: "Two");
+    private static byte[] Doc() => RawPdf.PagesWithPicture("first page", "second page");
 
     [Fact]
     public void SingleFileWithAssetFiles()
@@ -14,11 +14,14 @@ public class FileOutputTests
             PdfHtmlResult r = PdfHtml.Convert(Doc(), output, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, Assets = PdfHtmlAssetMode.Files });
             Assert.Equal(2, r.PageCount);
             string html = File.ReadAllText(output);
-            Assert.Contains("src=\"doc_files/page-0001-1.png\"", html, StringComparison.Ordinal);
+            Assert.Matches("href=\"doc_files/img-[A-Za-z0-9_-]{12}\\.png\"", html);
             Assert.DoesNotContain("data:image", html, StringComparison.Ordinal);
-            Assert.True(File.Exists(Path.Combine(dir, "doc_files", "page-0001-1.png")));
-            Assert.True(File.Exists(Path.Combine(dir, "doc_files", "page-0002-1.png")));
-            byte[] png = File.ReadAllBytes(Path.Combine(dir, "doc_files", "page-0001-1.png"));
+            // Both pages show the same picture: one file, defined once and used twice.
+            string[] files = Directory.GetFiles(Path.Combine(dir, "doc_files"), "*.png");
+            Assert.Single(files);
+            Assert.Equal(1, html.Split("<image id=", StringSplitOptions.None).Length - 1);
+            Assert.Equal(2, html.Split("<use href=", StringSplitOptions.None).Length - 1);
+            byte[] png = File.ReadAllBytes(files[0]);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
         }
         finally
@@ -38,10 +41,10 @@ public class FileOutputTests
             Assert.True(File.Exists(Path.Combine(output, "index.html")));
             string p1 = File.ReadAllText(Path.Combine(output, "page-0001.html"));
             Assert.StartsWith("<!DOCTYPE html>", p1, StringComparison.Ordinal);
-            Assert.Contains("src=\"assets/page-0001-1.png\"", p1, StringComparison.Ordinal);
+            Assert.Matches("href=\"assets/img-[A-Za-z0-9_-]{12}\\.png\"", p1);
             Assert.DoesNotContain("second", p1, StringComparison.Ordinal);
             Assert.Contains("second", File.ReadAllText(Path.Combine(output, "page-0002.html")), StringComparison.Ordinal);
-            Assert.True(File.Exists(Path.Combine(output, "assets", "page-0002-1.png")));
+            Assert.Single(Directory.GetFiles(Path.Combine(output, "assets"), "*.png"));
             string index = File.ReadAllText(Path.Combine(output, "index.html"));
             Assert.Contains("href=\"page-0002.html\"", index, StringComparison.Ordinal);
         }
@@ -59,7 +62,10 @@ public class FileOutputTests
         {
             string output = Path.Combine(dir, "doc.html");
             PdfHtml.Convert(Doc(), output, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout });
-            Assert.Contains("src=\"data:image/png;base64,", File.ReadAllText(output), StringComparison.Ordinal);
+            string html = File.ReadAllText(output);
+            Assert.Contains("href=\"data:image/png;base64,", html, StringComparison.Ordinal);
+            // The picture both pages show is written once.
+            Assert.Equal(1, html.Split("data:image/png", StringSplitOptions.None).Length - 1);
             Assert.Equal(["doc.html"], Directory.EnumerateFileSystemEntries(dir).Select(Path.GetFileName).ToArray());
         }
         finally

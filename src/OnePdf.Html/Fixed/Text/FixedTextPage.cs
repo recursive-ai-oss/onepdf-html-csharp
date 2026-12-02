@@ -170,11 +170,13 @@ internal sealed class FixedTextPage
         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue, em = 0;
         for (int i = 0; i < cr.GlyphCount; i++)
         {
-            PdfMatrix m = _cap.Glyphs[cr.FirstGlyph + i].Matrix;
+            CapturedGlyph g = _cap.Glyphs[cr.FirstGlyph + i];
+            PdfMatrix m = g.Matrix;
             double x = m.E * f;
             double y = m.F * f;
             minX = Math.Min(minX, x);
-            maxX = Math.Max(maxX, x + (Math.Abs(m.A) * f));
+            double size = Math.Sqrt((m.A * m.A) + (m.B * m.B)) * f;
+            maxX = Math.Max(maxX, x + (size * Math.Max(g.Width, 0.3)));
             minY = Math.Min(minY, y);
             maxY = Math.Max(maxY, y);
             em = Math.Max(em, Math.Sqrt((m.C * m.C) + (m.D * m.D)) * f);
@@ -185,7 +187,7 @@ internal sealed class FixedTextPage
             return true;
         }
 
-        double margin = 0.5 * em;
+        double margin = 0.25 * em;
         double top = Math.Min(clip.Top, clip.Bottom);
         double bottom = Math.Max(clip.Top, clip.Bottom);
         return minX - margin >= clip.Left && maxX + margin <= clip.Right && minY - margin >= top && maxY + margin <= bottom;
@@ -220,7 +222,7 @@ internal sealed class FixedTextPage
         CountAdvances(pieces);
         foreach (Piece p in pieces)
         {
-            EmitPiece(p, p.Target >= 0 ? _shells[p.Target] : container);
+            EmitPiece(p, p.Target >= 0 ? _shells[p.Target] : container, p.Target < 0);
         }
 
         var css = new StringBuilder();
@@ -279,7 +281,7 @@ internal sealed class FixedTextPage
         return v;
     }
 
-    private IEnumerable<Variant> VariantsOf(int font, Kind kind, bool rtl) =>
+    private List<Variant> VariantsOf(int font, Kind kind, bool rtl) =>
         _variantsOf.TryGetValue((font, kind, rtl), out List<Variant>? list) ? list : [];
 
     /// <summary>The font in which a character leads to this shape. A character that leads to another shape in every font so far gets a font of its own.</summary>
@@ -517,7 +519,9 @@ internal sealed class FixedTextPage
                     previous = wordEnts[^1];
                 }
 
-                SplitByTarget(ents, rtl, line.IsVertical, pieces);
+                // Vertical writing is a property of the glyphs' runs: a line the extraction did not call vertical can still stack its glyphs downward.
+                bool vertical = line.IsVertical || StacksDownward(ents);
+                SplitByTarget(ents, rtl && !vertical, vertical, pieces);
             }
         }
 
@@ -534,6 +538,36 @@ internal sealed class FixedTextPage
         }
 
         return pieces;
+    }
+
+    /// <summary>Whether a line's glyphs follow each other along the page's y axis rather than the x axis (a vertical column the file draws one glyph at a time).</summary>
+    private static bool StacksDownward(List<Ent> ents)
+    {
+        int steps = 0;
+        int down = 0;
+        CapturedGlyph? previous = null;
+        foreach (Ent e in ents)
+        {
+            if (e.Glyph is null)
+            {
+                continue;
+            }
+
+            if (previous is not null)
+            {
+                steps++;
+                double dx = Math.Abs(e.Glyph.Matrix.E - previous.Matrix.E);
+                double dy = Math.Abs(e.Glyph.Matrix.F - previous.Matrix.F);
+                if (dy > 2 * dx && dy > 0.3 * Math.Sqrt((e.Glyph.Matrix.C * e.Glyph.Matrix.C) + (e.Glyph.Matrix.D * e.Glyph.Matrix.D)))
+                {
+                    down++;
+                }
+            }
+
+            previous = e.Glyph;
+        }
+
+        return steps >= 2 && down * 3 >= steps * 2;
     }
 
     private static void SplitByTarget(List<Ent> ents, bool rtl, bool vertical, List<Piece> into)
@@ -909,7 +943,7 @@ internal sealed class FixedTextPage
         }
     }
 
-    private void EmitPiece(Piece piece, MutableNode parent)
+    private void EmitPiece(Piece piece, MutableNode parent, bool stacked)
     {
         var chain = new ChainBuilder(this) { AllowDrop = piece.Vertical };
         bool rtl = piece.Rtl;
@@ -949,7 +983,7 @@ internal sealed class FixedTextPage
             CapturedGlyph g = e.Glyph!;
             if (!chain.TryAdd(g.Matrix, out double u, out double v, out double size))
             {
-                FlushChain(parent, chain, rtl);
+                FlushChain(parent, chain, rtl, stacked);
                 chain.Start(g.Matrix);
                 if (!chain.TryAdd(g.Matrix, out u, out v, out size))
                 {
@@ -1008,10 +1042,10 @@ internal sealed class FixedTextPage
             chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = adv / 1000.0 * size, Size = size, Key = key, Text = text });
         }
 
-        FlushChain(parent, chain, rtl);
+        FlushChain(parent, chain, rtl, stacked);
     }
 
-    private void FlushChain(MutableNode parent, ChainBuilder chain, bool rtl)
+    private void FlushChain(MutableNode parent, ChainBuilder chain, bool rtl, bool stacked)
     {
         if (chain.Entries.Count == 0 || chain.Frame is not { } frame)
         {
@@ -1049,7 +1083,7 @@ internal sealed class FixedTextPage
         List<PackedSpan> spans = SpanPacker.Pack(entries);
         SpanStyle first = chain.Styles[spans[0].Key];
         string cls = "t " + first.Family + (rtl ? " r" : string.Empty);
-        string boxStyle = BoxCss(frame.Transform(shift), first, chain.Z);
+        string boxStyle = BoxCss(frame.Transform(shift), first, stacked ? chain.Z : 0);
         MutableNode div = chain.OnlyPrivate
             ? b.Add(parent, "div", ("class", cls), ("aria-hidden", "true"), ("style", boxStyle))
             : b.Add(parent, "div", ("class", cls), ("style", boxStyle));

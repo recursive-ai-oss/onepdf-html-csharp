@@ -47,6 +47,9 @@ public sealed class PdfHtmlFileSink : IPdfHtmlSink, IDisposable
     public string AssetPathPrefix { get; }
 
     /// <inheritdoc/>
+    public bool PagesShareDocument => _layout == PdfHtmlOutputLayout.SingleFile;
+
+    /// <inheritdoc/>
     public string GetPageUrl(int pageIndex) => _layout == PdfHtmlOutputLayout.SingleFile
         ? "#page-" + (pageIndex + 1).ToString(CultureInfo.InvariantCulture)
         : PageFileName(pageIndex);

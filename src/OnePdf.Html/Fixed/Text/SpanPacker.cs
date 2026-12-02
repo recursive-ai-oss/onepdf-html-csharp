@@ -60,10 +60,12 @@ internal static class SpanPacker
                 }
             }
 
-            cur = new PackedSpan { Key = e.Key, Margin = gap };
+            // A gap inside the tolerance is rounding, not spacing: a new span (another font) just continues from where the pen is.
+            double margin = e.HasPos && Math.Abs(gap) <= tol ? 0 : gap;
+            cur = new PackedSpan { Key = e.Key, Margin = margin };
             spans.Add(cur);
             Append(cur, e);
-            pen += gap + e.Adv;
+            pen += margin + e.Adv;
         }
 
         return spans;
