@@ -43,7 +43,9 @@ No emitter reads the clock, the culture or thread identity. Numbers are formatte
 ## Known gaps in this version
 
 - Semantic: tables are written as rows of text, there are no lists, images, figures or footnotes, and lines are joined with a space (no de-hyphenation).
-- Fixed layout: the page picture is a single PNG, text is placed per word at its box with a generic font, rotated and vertical text is not turned, and the picture is not split into vector, image and text.
+- Fixed layout: vector content, text and images are drawn as markup in painting order; no page picture is used unless a diagnostic with code `raster-fallback` says which element and why. Elements that fall back (cropped from one render of the page, PNG, or JPEG for large pieces): mesh shadings (types 4 to 7: browsers have no mesh gradient, and tessellating into triangles leaves seams and per-pixel colour differences), function-based shadings, radial shadings whose inner circle is not extended, tiling patterns whose cells overlap, and image masks painted with a pattern. If a page's display list cannot be built, the whole page is a picture.
+- Fixed layout, not shown: overprint (a browser composites by alpha and blend mode only; reported once per page as `overprint`), knockout groups (drawn as ordinary groups; `knockout-group`), a soft mask's backdrop colour and the pattern `ExtGState`. A soft mask's transfer function is written as an SVG filter on the mask content, so areas the mask does not paint at all keep the transfer of zero only approximately.
+- Fixed layout: only images are shared between pages (written once per document); clip paths, patterns and gradients are repeated on each page. Large opaque non-JPEG images are written as PNG.
 - The page picture is drawn by a bridge that parses the file again for each page.
 - Page pictures are PNG only.
 
