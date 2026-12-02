@@ -37,6 +37,10 @@ internal sealed class FixedTextPage
         internal bool Synthetic;
         internal bool Ghost;
         internal int Target = -1;
+
+        /// <summary>Not zero for a glyph of a word whose direction is the opposite of its line's: the word's number.</summary>
+        internal int UnitId;
+        internal bool UnitRtl;
     }
 
     /// <summary>The entries of one line (or of one run of unmatched glyphs) that go to the same place.</summary>
@@ -85,6 +89,7 @@ internal sealed class FixedTextPage
     private HashSet<int>? _taken;
     private CapturedRun? _lastShellRun;
     private bool _finished;
+    private int _units;
 
     internal FixedTextPage(FixedTextContext ctx)
     {
@@ -724,6 +729,7 @@ internal sealed class FixedTextPage
         // DOM order is the word's logical order: the glyphs run in visual order, so a right-to-left word is turned round when that is what
         // makes the glyph texts spell the word.
         string forward = string.Concat(visual.Select(static e => e.Text));
+        bool wordRtl = false;
         if (forward != word.Text)
         {
             var reversed = new List<Ent>(visual);
@@ -731,7 +737,19 @@ internal sealed class FixedTextPage
             string backward = string.Concat(reversed.Select(static e => e.Text));
             if (backward == word.Text || (lineRtl && forward != word.Text))
             {
-                return reversed;
+                visual = reversed;
+                wordRtl = true;
+            }
+        }
+
+        // A word that runs the other way from its line is written as a unit of its own: a span that sets its direction and keeps its glyphs in order.
+        if (wordRtl != lineRtl && visual.Count > 1)
+        {
+            int id = ++_units;
+            foreach (Ent e in visual)
+            {
+                e.UnitId = id;
+                e.UnitRtl = wordRtl;
             }
         }
 
@@ -887,6 +905,9 @@ internal sealed class FixedTextPage
 
         internal List<SpanStyle> Styles { get; } = [];
 
+        /// <summary>Direction of each unit in the chain, by unit id.</summary>
+        internal Dictionary<int, bool> UnitRtl { get; } = [];
+
         /// <summary>The highest z-index of the runs in the chain.</summary>
         internal int Z { get; set; }
 
@@ -936,6 +957,7 @@ internal sealed class FixedTextPage
         {
             Frame = null;
             Entries.Clear();
+            UnitRtl.Clear();
             Styles.Clear();
             _keys.Clear();
             Z = 0;
@@ -1039,7 +1061,11 @@ internal sealed class FixedTextPage
             lastVariant = variant;
             lastGhost = e.Ghost;
             int key = chain.StyleKey(new SpanStyle(fam, lastSize, color, lastV));
-            chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = adv / 1000.0 * size, Size = size, Key = key, Text = text });
+            chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = adv / 1000.0 * size, Size = size, Key = key, Text = text, UnitId = e.UnitId });
+            if (e.UnitId != 0)
+            {
+                chain.UnitRtl[e.UnitId] = e.UnitRtl;
+            }
         }
 
         FlushChain(parent, chain, rtl, stacked);
@@ -1055,33 +1081,70 @@ internal sealed class FixedTextPage
 
         double shift = 0;
         List<PackEntry> entries = chain.Entries;
+        SpanStyle first = chain.Styles[entries[0].Key];
+        double right = double.MinValue;
+        foreach (PackEntry e in entries)
+        {
+            if (e.HasPos)
+            {
+                right = Math.Max(right, e.Pos + e.Adv);
+            }
+        }
+
+        // Right-to-left text starts at the right edge of the line and each glyph is placed by its distance from there.
         if (rtl)
         {
-            // Right-to-left text starts at the right edge of the line and each glyph is placed by its distance from there.
-            double right = double.MinValue;
-            foreach (PackEntry e in entries)
+            shift = right;
+        }
+
+        // Glyphs of a word that runs the other way become one unit: it is placed like a single glyph and lays its own glyphs out in its own direction.
+        var outer = new List<PackEntry>();
+        var units = new Dictionary<int, List<PackEntry>>();
+        var unitSpan = new Dictionary<int, (double Left, double Right)>();
+        foreach (PackEntry e in entries)
+        {
+            if (e.UnitId == 0 || !e.HasPos)
             {
-                if (e.HasPos)
+                if (e.UnitId == 0)
                 {
-                    right = Math.Max(right, e.Pos + e.Adv);
+                    PackEntry plain = e;
+                    if (rtl && plain.HasPos)
+                    {
+                        plain.Pos = right - (plain.Pos + plain.Adv);
+                    }
+
+                    outer.Add(plain);
                 }
+
+                continue;
             }
 
-            shift = right;
-            for (int i = 0; i < entries.Count; i++)
+            if (!units.TryGetValue(e.UnitId, out List<PackEntry>? inner))
             {
-                PackEntry e = entries[i];
-                if (e.HasPos)
-                {
-                    e.Pos = right - (e.Pos + e.Adv);
-                    entries[i] = e;
-                }
+                units[e.UnitId] = inner = [];
+                unitSpan[e.UnitId] = (e.Pos, e.Pos + e.Adv);
+                outer.Add(new PackEntry { HasPos = true, Key = -e.UnitId, UnitId = e.UnitId, Size = e.Size, Text = string.Empty });
+            }
+
+            inner.Add(e);
+            (double l, double r) = unitSpan[e.UnitId];
+            unitSpan[e.UnitId] = (Math.Min(l, e.Pos), Math.Max(r, e.Pos + e.Adv));
+        }
+
+        for (int i = 0; i < outer.Count; i++)
+        {
+            PackEntry e = outer[i];
+            if (e.UnitId != 0)
+            {
+                (double l, double r) = unitSpan[e.UnitId];
+                e.Pos = rtl ? right - r : l;
+                e.Adv = r - l;
+                outer[i] = e;
             }
         }
 
         HtmlBuilder b = _ctx.Builder;
-        List<PackedSpan> spans = SpanPacker.Pack(entries);
-        SpanStyle first = chain.Styles[spans[0].Key];
+        List<PackedSpan> spans = SpanPacker.Pack(outer);
         string cls = "t " + first.Family + (rtl ? " r" : string.Empty);
         string boxStyle = BoxCss(frame.Transform(shift), first, stacked ? chain.Z : 0);
         MutableNode div = chain.OnlyPrivate
@@ -1089,28 +1152,61 @@ internal sealed class FixedTextPage
             : b.Add(parent, "div", ("class", cls), ("style", boxStyle));
         foreach (PackedSpan s in spans)
         {
-            SpanStyle st = chain.Styles[s.Key];
-            MutableNode span = b.Add(div, "span");
-            if (st.Family != first.Family)
+            if (s.UnitId != 0)
             {
-                span.SetAttribute("class", st.Family);
+                bool unitRtl = chain.UnitRtl[s.UnitId];
+                (double l, double r) = unitSpan[s.UnitId];
+                var innerEntries = new List<PackEntry>();
+                foreach (PackEntry e in units[s.UnitId])
+                {
+                    PackEntry inner = e;
+                    inner.Pos = unitRtl ? r - (e.Pos + e.Adv) : e.Pos - l;
+                    inner.UnitId = 0;
+                    innerEntries.Add(inner);
+                }
+
+                MutableNode unit = b.Add(div, "span", ("class", unitRtl ? "u r" : "u"));
+                if (Math.Abs(s.Margin) >= 0.0005)
+                {
+                    unit.SetAttribute("style", (rtl ? "margin-right:" : "margin-left:") + CssFormat.Px(s.Margin));
+                }
+
+                foreach (PackedSpan inner in SpanPacker.Pack(innerEntries))
+                {
+                    WriteSpan(unit, chain, first, inner, unitRtl);
+                }
+
+                continue;
             }
 
-            if (_privateFamilies.Contains(st.Family))
-            {
-                span.SetAttribute("aria-hidden", "true");
-            }
-
-            string css = SpanCss(st, first, s, rtl);
-            if (css.Length > 0)
-            {
-                span.SetAttribute("style", css);
-            }
-
-            b.AddText(span, s.Text.ToString());
+            WriteSpan(div, chain, first, s, rtl);
         }
 
         chain.Reset();
+    }
+
+    private void WriteSpan(MutableNode parent, ChainBuilder chain, SpanStyle first, PackedSpan s, bool rtl)
+    {
+        HtmlBuilder b = _ctx.Builder;
+        SpanStyle st = chain.Styles[s.Key];
+        MutableNode span = b.Add(parent, "span");
+        if (st.Family != first.Family)
+        {
+            span.SetAttribute("class", st.Family);
+        }
+
+        if (_privateFamilies.Contains(st.Family))
+        {
+            span.SetAttribute("aria-hidden", "true");
+        }
+
+        string css = SpanCss(st, first, s, rtl);
+        if (css.Length > 0)
+        {
+            span.SetAttribute("style", css);
+        }
+
+        b.AddText(span, s.Text.ToString());
     }
 
     private static string SpanCss(SpanStyle st, SpanStyle chain, PackedSpan s, bool rtl)

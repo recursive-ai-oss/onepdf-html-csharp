@@ -55,7 +55,7 @@ internal sealed record SetEntry(string Category, string File, string PageSpec)
 
 internal sealed record PageRow(string Category, string File, int Page, string Converter, bool Ok, VisualScore Visual, TextMetrics.Score Text, string Note);
 
-internal sealed record FileRow(string Category, string File, string Converter, bool Ok, double Millis, long Bytes, int Pages, string Error);
+internal sealed record FileRow(string Category, string File, string Converter, bool Ok, double Millis, long Bytes, int Pages, string Error, int Faces = 0, int FacesFailed = 0, long FontBytes = 0);
 
 /// <summary>
 /// The fixed-layout measurement. For every page of the set it renders the PDF with the published renderer (the reference), converts
@@ -125,14 +125,14 @@ internal static class FixedRun
         foreach (Converter c in o.Converters)
         {
             Converter.Result r = c.Run(trimmed, work, "fixed", o.Timeout);
-            files.Add(new FileRow(entry.Category, entry.Id, c.Name, r.Ok, r.Millis, r.Bytes, n, r.Error));
+            int faces = 0, facesFailed = 0;
             var shots = new List<(Pixels Shot, string Text)?>();
             string note = r.Error;
             if (r.Ok && r.Html is not null)
             {
                 try
                 {
-                    shots = Capture(chrome, r.Html, c.PageSelector ?? o.PageSelector, reference, n);
+                    shots = Capture(chrome, r.Html, c.PageSelector ?? o.PageSelector, reference, n, out faces, out facesFailed);
                 }
                 catch (Exception e) when (e is InvalidOperationException or IOException or System.Text.Json.JsonException or ArgumentException or OperationCanceledException)
                 {
@@ -140,6 +140,7 @@ internal static class FixedRun
                 }
             }
 
+            files.Add(new FileRow(entry.Category, entry.Id, c.Name, r.Ok, r.Millis, r.Bytes, n, r.Error, faces, facesFailed, r.Ok ? FontBytes(r.OutDir, r.Html) : 0));
             for (int p = 0; p < n; p++)
             {
                 (Pixels Shot, string Text)? got = p < shots.Count ? shots[p] : null;
@@ -202,9 +203,13 @@ internal static class FixedRun
     }
 
     /// <summary>Opens the HTML in Chrome and screenshots each page element at the reference's pixel size.</summary>
-    private static List<(Pixels, string)?> Capture(ChromeSession chrome, string html, string selector, List<Pixels> reference, int n)
+    private static List<(Pixels, string)?> Capture(ChromeSession chrome, string html, string selector, List<Pixels> reference, int n, out int faces, out int facesFailed)
     {
         chrome.Open(html);
+        // Every font the page declares must be loaded by the browser: a face it rejected shows as status "error".
+        JsonNode status = JsonNode.Parse(chrome.Evaluate("JSON.stringify([...document.fonts].map(f => f.status))")) ?? new JsonArray();
+        faces = status.AsArray().Count;
+        facesFailed = status.AsArray().Count(s => s?.GetValue<string>() == "error");
         string js = "(() => { const sel = " + new JsonValueLiteral(selector).Json + "; let els = [...document.querySelectorAll(sel)];" +
             "els = els.filter(e => !els.some(o => o !== e && o.contains(e)));" +
             "if (els.length === 0 && " + (n == 1 ? "true" : "false") + ") els = [document.body];" +
@@ -227,6 +232,46 @@ internal static class FixedRun
         }
 
         return result;
+    }
+
+    /// <summary>Bytes of the fonts a converter wrote: font files beside the HTML and fonts embedded in it as data URLs.</summary>
+    private static long FontBytes(string dir, string? html)
+    {
+        long total = 0;
+        foreach (string f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        {
+            string ext = Path.GetExtension(f).ToLowerInvariant();
+            if (ext is ".woff" or ".woff2" or ".ttf" or ".otf" or ".eot")
+            {
+                total += new FileInfo(f).Length;
+            }
+            else if (ext is ".html" or ".htm" or ".css")
+            {
+                string text = File.ReadAllText(f);
+                int at = 0;
+                while ((at = text.IndexOf("data:font/", at, StringComparison.Ordinal)) >= 0 || (at = text.IndexOf("data:application/font", Math.Max(at, 0), StringComparison.Ordinal)) >= 0)
+                {
+                    int start = text.IndexOf("base64,", at, StringComparison.Ordinal);
+                    if (start < 0)
+                    {
+                        break;
+                    }
+
+                    start += 7;
+                    int end = start;
+                    while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '+' or '/' or '='))
+                    {
+                        end++;
+                    }
+
+                    total += (end - start) * 3L / 4;
+                    at = end;
+                }
+            }
+        }
+
+        _ = html;
+        return total;
     }
 
     private static void KeepWorst(Options o, string converter, string file, int page, double score, Pixels reference, Pixels shot, Dictionary<string, List<(double Score, string Path)>> worst)

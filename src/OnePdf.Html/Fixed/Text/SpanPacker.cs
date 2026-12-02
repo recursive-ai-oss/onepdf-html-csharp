@@ -11,6 +11,9 @@ internal struct PackEntry
     internal double Size;
     internal int Key;
     internal string Text;
+
+    /// <summary>Not zero for a group of glyphs written in the opposite direction to the line (a number inside right-to-left text): the group's number, counted from 1.</summary>
+    internal int UnitId;
 }
 
 /// <summary>A stretch of a line written as one span: the text, the gap before it and the letter spacing inside it.</summary>
@@ -20,6 +23,7 @@ internal sealed class PackedSpan
     internal double Margin;
     internal double Letter;
     internal int Entries;
+    internal int UnitId;
     internal StringBuilder Text = new();
 }
 
@@ -62,7 +66,7 @@ internal static class SpanPacker
 
             // A gap inside the tolerance is rounding, not spacing: a new span (another font) just continues from where the pen is.
             double margin = e.HasPos && Math.Abs(gap) <= tol ? 0 : gap;
-            cur = new PackedSpan { Key = e.Key, Margin = margin };
+            cur = new PackedSpan { Key = e.Key, Margin = margin, UnitId = e.UnitId };
             spans.Add(cur);
             Append(cur, e);
             pen += margin + e.Adv;

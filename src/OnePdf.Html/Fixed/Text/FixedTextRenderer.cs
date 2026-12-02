@@ -13,7 +13,7 @@ internal sealed class FixedTextRenderer : IFixedTextRenderer
     internal const string Css =
         ".t{position:absolute;left:0;top:0;width:0;height:0;margin:0;font-size:0;line-height:0;white-space:pre;transform-origin:0 0;direction:ltr;" +
         "unicode-bidi:bidi-override;font-kerning:none;font-variant-ligatures:none;text-rendering:geometricPrecision}" +
-        ".t.r{direction:rtl}.tx,.g{display:contents}.f{pointer-events:none}.f .t{pointer-events:auto}.page a.lk{z-index:2147483647}" +
+        ".t.r,.u.r{direction:rtl}.u{direction:ltr;unicode-bidi:bidi-override}.tx,.g{display:contents}.f{pointer-events:none}.f .t{pointer-events:auto}.page a.lk{z-index:2147483647}" +
         ".ol{margin:0}.ow{position:absolute;z-index:2147483646;white-space:pre;color:transparent;font-family:sans-serif;transform-origin:0 0}";
 
     // One renderer serves every page and thread; each page's state lives and dies with the page's context object.
