@@ -1,6 +1,6 @@
 # RecursiveAI.OnePdf.Html
 
-Converts PDF files to HTML in .NET: reflowing semantic HTML, or fixed-layout HTML that matches each page with selectable text over a page picture. The output contains no script and no remote references, and keeps only web, mail and in-document links.
+Converts PDF files to HTML in .NET (and, with `RecursiveAI.OnePdf.Html.Render`, HTML to PDF): reflowing semantic HTML, or fixed-layout HTML that matches each page with selectable text over a page picture. The output contains no script and no remote references, and keeps only web, mail and in-document links.
 
 ```csharp
 using OnePdf.Html;

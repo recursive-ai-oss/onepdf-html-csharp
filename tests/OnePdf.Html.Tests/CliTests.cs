@@ -63,9 +63,9 @@ public class CliTests
         Assert.Equal(1, Run(Path.Combine(TestData.Root, "missing.pdf"), "-q").Code);
         string enc = TestData.Of("generated", "enc-raw-aes-128.pdf");
         Assert.Equal(3, Run(enc, "-o", "-", "-q").Code);
-        // The other direction is part of the tool's shape but not of this build.
-        var r = Run("page.html");
-        Assert.Equal(2, r.Code);
-        Assert.Contains("not available", r.Err, StringComparison.Ordinal);
+        // HTML input goes to the other direction (covered by the HTML to PDF tests); a missing file fails there.
+        var r = Run(Path.Combine(TestData.Root, "missing.html"), "-o", "-", "-q");
+        Assert.Equal(1, r.Code);
+        Assert.Contains("could not be read", r.Err, StringComparison.Ordinal);
     }
 }

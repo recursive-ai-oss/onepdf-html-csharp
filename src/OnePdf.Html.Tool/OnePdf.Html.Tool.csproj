@@ -8,8 +8,8 @@
     <PackageId>$(PackagePrefix)$(LibName).Tool</PackageId>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>onepdf-html</ToolCommandName>
-    <Description>Command-line PDF to HTML converter: onepdf-html in.pdf -o out.html, in reflowing semantic or fixed-layout mode.</Description>
-    <PackageTags>pdf;html;pdf-to-html;converter;cli;dotnet-tool</PackageTags>
+    <Description>Command-line converter between PDF and HTML: onepdf-html in.pdf -o out.html (reflowing or fixed-layout) and onepdf-html in.html -o out.pdf.</Description>
+    <PackageTags>pdf;html;pdf-to-html;html-to-pdf;converter;cli;dotnet-tool</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,10 +23,12 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="$(LibName).Tests" />
+    <InternalsVisibleTo Include="$(LibName).Render.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../OnePdf.Html/OnePdf.Html.csproj" />
+    <ProjectReference Include="../OnePdf.Html.Render/OnePdf.Html.Render.csproj" />
   </ItemGroup>
 
 </Project>
