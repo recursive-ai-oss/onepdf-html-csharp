@@ -131,7 +131,7 @@ public class FixedVectorTests
             "/XObject << /Im1 5 0 R >>", image);
         Assert.Contains("href=\"data:image/png;base64,", html, StringComparison.Ordinal);
         Assert.DoesNotContain(NoPicture, html, StringComparison.Ordinal);
-        Assert.Equal(2, CountOf(html, "<use href=\"#i1_"));
+        Assert.Equal(2, CountOf(html, "<use href=\"#h"));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class FixedVectorTests
     {
         string image = RawPdf.Stream("/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode", "00 80 80 FF>");
         string html = Page("q 50 0 0 50 10 10 cm /Im1 Do Q q 50 0 0 50 100 10 cm /Im1 Do Q q 50 0 0 50 10 100 cm /Im1 Do Q", "/XObject << /Im1 5 0 R >>", image);
-        Assert.Equal(3, CountOf(html, "<use href=\"#i1_"));
+        Assert.Equal(3, CountOf(html, "<use href=\"#h"));
         Assert.Equal(1, CountOf(html, "data:image/png"));
     }
 

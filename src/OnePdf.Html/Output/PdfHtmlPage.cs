@@ -93,6 +93,12 @@ public interface IPdfHtmlSink
     /// <summary>The prefix, ending in <c>/</c>, that asset paths start with when <see cref="AssetMode"/> is <see cref="PdfHtmlAssetMode.Files"/> (for example <c>assets/</c>).</summary>
     string AssetPathPrefix { get; }
 
+    /// <summary>
+    /// True when every page ends up in one HTML document, so the pages may share definitions (a picture used on several pages is written once).
+    /// Default false.
+    /// </summary>
+    bool PagesShareDocument => false;
+
     /// <summary>The URL, relative to a page's own HTML, of the page with this zero-based index; used for links between pages.</summary>
     string GetPageUrl(int pageIndex);
 

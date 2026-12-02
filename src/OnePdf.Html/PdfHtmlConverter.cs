@@ -228,11 +228,13 @@ public sealed class PdfHtmlConverter : IDisposable
         PdfHtmlDocumentShell shell = CreateShell();
         sink.BeginDocument(shell);
         int degree = Options.EffectiveDegree();
+        SharedImages? shared = sink.PagesShareDocument ? new SharedImages() : null;
         if (degree == 1 || pages.Count <= 1)
         {
             foreach (int i in pages)
             {
-                sink.WritePage(ConvertPage(i, sink, cancellationToken));
+                PdfHtmlPage page = ConvertPage(i, sink, cancellationToken);
+                sink.WritePage(shared?.Apply(page) ?? page);
             }
         }
         else
@@ -254,7 +256,7 @@ public sealed class PdfHtmlConverter : IDisposable
 
                 foreach (PdfHtmlPage p in batch)
                 {
-                    sink.WritePage(p);
+                    sink.WritePage(shared?.Apply(p) ?? p);
                 }
             }
         }

@@ -17,21 +17,21 @@ internal static class FixedImages
     }
 
     /// <summary>The outcome for one image: the URL of its file, or why it can't be shown as an element.</summary>
-    internal readonly record struct Result(string? Url, int Width, int Height, string? Fail, bool Pixelated);
+    internal readonly record struct Result(string? Url, int Width, int Height, string? Fail, string? Key);
 
     /// <summary>The file for an image, made once per page for the same image object and colour.</summary>
     internal static Result Get(FixedPageState s, in PdfImage image, string? stencilColor, double zoomPxPerPt, CancellationToken ct)
     {
         (object, string)? key = image.Stream is { } st ? (st, stencilColor ?? string.Empty) : null;
-        if (key is { } k && s.Images.TryGetValue(k, out (string? Url, int Width, int Height) hit))
+        if (key is { } k && s.Images.TryGetValue(k, out (string? Url, int Width, int Height, string? Key) hit))
         {
-            return new Result(hit.Url, hit.Width, hit.Height, hit.Url is null ? "image could not be written" : null, false);
+            return new Result(hit.Url, hit.Width, hit.Height, hit.Url is null ? "image could not be written" : null, hit.Key);
         }
 
         Result r = Build(s, image, stencilColor, zoomPxPerPt, ct);
         if (key is { } k2)
         {
-            s.Images[k2] = (r.Url, r.Width, r.Height);
+            s.Images[k2] = (r.Url, r.Width, r.Height, r.Key);
         }
 
         return r;
@@ -47,13 +47,13 @@ internal static class FixedImages
         catch (PdfLimitException ex)
         {
             s.Emit.Report(PdfSeverity.Warning, "image-limit", "an image was left out: " + ex.Message);
-            return new Result(null, 0, 0, "image over a limit", false);
+            return new Result(null, 0, 0, "image over a limit", null);
         }
 
         if (d is null || d.Width <= 0 || d.Height <= 0)
         {
             s.Emit.Report(PdfSeverity.Warning, "image-unusable", "an image has no usable data and was left out");
-            return new Result(null, 0, 0, "unusable image", false);
+            return new Result(null, 0, 0, "unusable image", null);
         }
 
         if (d.IsStencil)
@@ -63,8 +63,7 @@ internal static class FixedImages
 
         if (!d.IsDecoded && d.EncodedFilter == "DCTDecode" && CanPassThrough(d))
         {
-            string? url = s.Emit.Assets.Add("image/jpeg", "jpg", d.EncodedData.ToArray());
-            return url is null ? AssetLimit(s) : new Result(url, d.Width, d.Height, null, false);
+            return Store(s, "image/jpeg", "jpg", d.EncodedData.ToArray(), d.Width, d.Height);
         }
 
         if (!d.IsDecoded)
@@ -76,12 +75,12 @@ internal static class FixedImages
             catch (PdfLimitException ex)
             {
                 s.Emit.Report(PdfSeverity.Warning, "image-limit", "an image was left out: " + ex.Message);
-                return new Result(null, 0, 0, "image over a limit", false);
+                return new Result(null, 0, 0, "image over a limit", null);
             }
 
             if (d is null || !d.IsDecoded)
             {
-                return new Result(null, 0, 0, "image codec not available", false);
+                return new Result(null, 0, 0, "image codec not available", null);
             }
         }
 
@@ -91,7 +90,7 @@ internal static class FixedImages
     private static Result AssetLimit(FixedPageState s)
     {
         s.Emit.Report(PdfSeverity.Warning, "asset-limit", "an image was left out: the page has reached the asset limit");
-        return new Result(null, 0, 0, "asset limit", false);
+        return new Result(null, 0, 0, "asset limit", null);
     }
 
     private static bool CanPassThrough(PdfImageData d)
@@ -198,13 +197,13 @@ internal static class FixedImages
     {
         if (!d.IsDecoded || d.Alpha is null)
         {
-            return new Result(null, 0, 0, "image mask without data", false);
+            return new Result(null, 0, 0, "image mask without data", null);
         }
 
         PdfImageAlpha a = d.Alpha;
         if (a.Width <= 0 || a.Height <= 0 || a.Values.Length < (long)a.Width * a.Height)
         {
-            return new Result(null, 0, 0, "image mask without data", false);
+            return new Result(null, 0, 0, "image mask without data", null);
         }
 
         (byte r, byte g, byte b) = ParseHex(color);
@@ -216,13 +215,13 @@ internal static class FixedImages
         PdfColorSpace? cs = d.ColorSpace;
         if (cs is null || d.Samples.IsEmpty)
         {
-            return new Result(null, 0, 0, "image without samples", false);
+            return new Result(null, 0, 0, "image without samples", null);
         }
 
         int n = cs.ComponentCount;
         if (n is < 1 or > 4 || d.Samples.Length < (long)d.Width * d.Height * n)
         {
-            return new Result(null, 0, 0, "image with unexpected samples", false);
+            return new Result(null, 0, 0, "image with unexpected samples", null);
         }
 
         PdfImageAlpha? a = d.Alpha;
@@ -360,10 +359,15 @@ internal static class FixedImages
             png = ms.ToArray();
         }
 
-        string? url = s.Emit.Assets.Add("image/png", "png", png);
-        // A drawn-up picture keeps hard edges unless the file asks for smoothing (ISO 32000-2 8.9.5.3).
-        bool pixelated = !interpolate && image.TargetWidth > 0 && image.TargetWidth > ow * 2;
-        return url is null ? AssetLimit(s) : new Result(url, ow, oh, null, pixelated);
+        return Store(s, "image/png", "png", png, ow, oh);
+    }
+
+    /// <summary>Adds the file to the page's assets under a name made from its content, so the same picture on other pages is the same file.</summary>
+    private static Result Store(FixedPageState s, string mediaType, string extension, byte[] data, int width, int height)
+    {
+        string key = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(data).AsSpan(0, 9)).Replace('+', '-').Replace('/', '_');
+        string? url = s.Emit.Assets.Add(mediaType, extension, data, key);
+        return url is null ? AssetLimit(s) : new Result(url, width, height, null, key);
     }
 
     private static (byte, byte, byte) ParseHex(string c)

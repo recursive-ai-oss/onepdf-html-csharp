@@ -18,6 +18,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
         "          --assets inline|files   images inside the HTML (default) or as files beside it\n" +
         "          --dpi <n>               resolution of the fixed-layout page picture (default 144)\n" +
         "          --zoom <x>              scale of fixed-layout pages (default 1)\n" +
+        "          --lazy                  draw fixed-layout pages only when they scroll into view\n" +
         "      -j, --parallel <n>          pages converted at once (default: up to 4)\n" +
         "      -v, --verbose               list every diagnostic; -q, --quiet: no summary";
 
@@ -35,6 +36,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
         var assets = PdfHtmlAssetMode.Inline;
         double dpi = 144;
         double zoom = 1;
+        bool lazy = false;
         int parallel = 0;
         bool verbose = false;
         bool quiet = false;
@@ -85,6 +87,9 @@ internal sealed class ToHtmlCommand : IConversionCommand
                     case "--zoom":
                         zoom = double.Parse(Value(), CultureInfo.InvariantCulture);
                         break;
+                    case "--lazy":
+                        lazy = true;
+                        break;
                     case "-j":
                     case "--parallel":
                         parallel = int.Parse(Value(), CultureInfo.InvariantCulture);
@@ -122,6 +127,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
                 Assets = assets,
                 RasterDpi = dpi,
                 Zoom = zoom,
+                LazyPages = lazy,
                 MaxDegreeOfParallelism = parallel,
             };
             return Convert(input, output, options, verbose, quiet, io);

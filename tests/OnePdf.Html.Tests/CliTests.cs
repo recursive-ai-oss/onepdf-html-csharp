@@ -25,7 +25,7 @@ public class CliTests
             Assert.Contains("data:image/png", File.ReadAllText(Path.Combine(dir, "f.html")), StringComparison.Ordinal);
             Assert.Equal(0, Run("to-html", pdf, "--per-page", "--assets", "files", "-m", "fixed", "-q").Code);
             Assert.True(File.Exists(Path.Combine(dir, "a_pages", "index.html")));
-            Assert.True(File.Exists(Path.Combine(dir, "a_pages", "assets", "page-0001-1.png")));
+            Assert.Single(Directory.GetFiles(Path.Combine(dir, "a_pages", "assets"), "img-*.png"));
         }
         finally
         {

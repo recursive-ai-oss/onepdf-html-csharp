@@ -25,6 +25,9 @@ public sealed class PdfHtmlStreamSink : IPdfHtmlSink, IDisposable
     public PdfHtmlAssetMode AssetMode => PdfHtmlAssetMode.Inline;
 
     /// <inheritdoc/>
+    public bool PagesShareDocument => true;
+
+    /// <inheritdoc/>
     public string AssetPathPrefix => string.Empty;
 
     /// <inheritdoc/>

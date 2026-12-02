@@ -43,7 +43,7 @@ internal sealed class FixedPageState
     internal StringBuilder Css { get; } = new();
 
     /// <summary>Images written for this page, by the object and the colour they were made for.</summary>
-    internal Dictionary<(object, string), (string? Url, int Width, int Height)> Images { get; } = [];
+    internal Dictionary<(object, string), (string? Url, int Width, int Height, string? Key)> Images { get; } = [];
 
     /// <summary>Elements drawn from the page picture, by reason.</summary>
     internal SortedDictionary<string, int> Fallbacks { get; } = new(StringComparer.Ordinal);

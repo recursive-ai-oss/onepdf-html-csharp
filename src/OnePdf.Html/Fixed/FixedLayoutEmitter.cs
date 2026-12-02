@@ -18,6 +18,7 @@ internal sealed class FixedLayoutEmitter : PageEmitter
 
     internal override string Css =>
         "body{margin:0;background:#8a8a8a}" +
+        ".page.lazy{content-visibility:auto}" +
         ".page{position:relative;overflow:hidden;margin:16px auto;background:#fff;isolation:isolate}" +
         ".page>img.bg{position:absolute;left:0;top:0;width:100%;height:100%;user-select:none}" +
         ".v,.f,.d{position:absolute;left:0;top:0}" +
@@ -38,8 +39,9 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         PdfHtmlPageAnalysis a = c.Analysis;
         double f = PxPerPt * c.Options.Zoom;
         string n = (a.PageIndex + 1).ToString(CultureInfo.InvariantCulture);
-        MutableNode page = b.Element("section", ("id", "page-" + n), ("class", "page"), ("data-page", n), ("data-page-no", n),
-            ("style", "width:" + CssFormat.Px(a.Width * f) + ";height:" + CssFormat.Px(a.Height * f)));
+        string size = "width:" + CssFormat.Px(a.Width * f) + ";height:" + CssFormat.Px(a.Height * f);
+        MutableNode page = b.Element("section", ("id", "page-" + n), ("class", c.Options.LazyPages ? "page lazy" : "page"), ("data-page", n), ("data-page-no", n),
+            ("style", c.Options.LazyPages ? size + ";contain-intrinsic-size:" + CssFormat.Px(a.Width * f) + " " + CssFormat.Px(a.Height * f) : size));
 
         ComposePage(c, page, f);
 

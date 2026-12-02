@@ -159,10 +159,11 @@ internal sealed partial class FixedComposer
         // The image's top row lies at y = 1 of the unit square. The picture is defined once per page and drawn with a use element.
         PdfMatrix t = new PdfMatrix(1, 0, 0, -1, 0, 1).Then(m);
         string imageId;
-        if (!_s.ObjectDefs.TryGetValue((res.Url, "image"), out string? known))
+        // The id is made from the file's content, so a picture several pages use is defined once in a document.
+        if (!_s.ObjectDefs.TryGetValue((res.Key!, "image"), out string? known))
         {
-            imageId = _s.NewId('i');
-            _s.ObjectDefs[(res.Url, "image")] = imageId;
+            imageId = "h" + res.Key;
+            _s.ObjectDefs[(res.Key!, "image")] = imageId;
             _s.Defs.Append("<image id=\"").Append(imageId).Append("\" href=\"").Append(res.Url).Append("\" width=\"1\" height=\"1\" preserveAspectRatio=\"none\"/>");
         }
         else
