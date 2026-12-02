@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The measurement harness. It runs every converter, ours included, as an external command and judges the output files,
+       so it has no code dependency on the converter. The properties below make it build on its own; a Directory.Build.props
+       above it may override them. Send build output out of the tree with -p:ArtifactsPath=<dir>. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>OnePdf.Html.Eval</RootNamespace>
+    <AssemblyName>OnePdf.Html.Eval</AssemblyName>
+    <!-- A command-line tool: culture-specific string handling and public-API analyzers are not worth the noise here. -->
+    <NoWarn>$(NoWarn);CA1305;CA1303;CA1307;CA1308;CA1310;CA1707;CA1812;CA1822;CA1859;CA1861;CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Text" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Published packages, used as black boxes: the PDF reader and the page renderer that give the reference, the layout writer that
+         makes tagged test documents with known structure. -->
+    <PackageReference Include="RecursiveAI.OnePdf" />
+    <PackageReference Include="RecursiveAI.OnePdf.Layout" />
+    <PackageReference Include="RecursiveAI.OneImage" />
+    <PackageReference Include="RecursiveAI.OneImage.Pdf" />
+  </ItemGroup>
+
+</Project>

@@ -15,4 +15,9 @@
     <!-- Test projects only. -->
     <PackageVersion Include="xunit.v3" Version="4.0.2" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Measurement tools only (tools/). -->
+    <PackageVersion Include="RecursiveAI.OnePdf.Layout" Version="1.25.1" />
+    <PackageVersion Include="Aspose.PDF" Version="26.11.0" />
+  </ItemGroup>
 </Project>

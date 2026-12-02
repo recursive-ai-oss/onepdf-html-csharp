@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "name": "footnotes",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Remarks"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The figures were checked twice. The ledger shows a small surplus in the third quarter, mostly from repairs that were postponed rather than avoided."
+          }
+        ]
+      },
+      {
+        "role": "Note",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The second check was made by a different clerk."
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Further detail is given in the appendix, with a "
+          },
+          {
+            "role": "Link",
+            "attrs": {
+              "href": "https://example.org/archive"
+            },
+            "children": [
+              {
+                "role": "#text",
+                "text": "link to the archive"
+              }
+            ]
+          },
+          {
+            "role": "#text",
+            "text": "."
+          }
+        ]
+      }
+    ]
+  }
+}

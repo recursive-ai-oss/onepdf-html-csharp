@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "name": "columns",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Harbour Gazette"
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Tides"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Harbour tides follow the moon, and the old pilots kept their own tables of high and low water."
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "High water is at seven and again at nineteen hours."
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Orchard"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Every spring the orchard behind the mill drops its blossom on the water, and the children race paper boats down the race."
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Pruning starts when the frost has gone."
+          }
+        ]
+      }
+    ]
+  }
+}

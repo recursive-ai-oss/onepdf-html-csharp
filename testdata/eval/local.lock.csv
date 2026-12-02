@@ -1,0 +1,9 @@
+name,category,url,sha256,pages
+rtl-L01-A_RES_76_1_ar,rtl,https://documents.un.org/api/symbol/access?s=A/RES/76/1&l=ar&t=pdf,9cbc78e9464d492c22a1e912308a0271191819aa0a65cf433078b57a3c5cd5ea,2
+rtl-L02-S_RES_13252000_ar,rtl,https://documents.un.org/api/symbol/access?s=S/RES/1325(2000)&l=ar&t=pdf,fcc460559cd57edc330ea3e1a9cbd1cf5787a6f3f2ae990eca2d64052af97c7b,2
+rtl-L03-A_RES_70_1_ar,rtl,https://documents.un.org/api/symbol/access?s=A/RES/70/1&l=ar&t=pdf,040eb91fb954316295dffd152ec1f5e5c46a2b2f9821245b1410ca6cff0a7bd9,2
+cjk-L04-A_RES_76_1_zh,cjk,https://documents.un.org/api/symbol/access?s=A/RES/76/1&l=zh&t=pdf,b00fab56dec64a14eddbde73243b40c45cb0455226e94e106def4fbb15ba7211,2
+cjk-L05-S_RES_13252000_zh,cjk,https://documents.un.org/api/symbol/access?s=S/RES/1325(2000)&l=zh&t=pdf,0cab81027783564eb808bc8d7ff08b21492e50396cd5610d7bd0831c740f33f0,2
+cjk-L06-A_RES_70_1_zh,cjk,https://documents.un.org/api/symbol/access?s=A/RES/70/1&l=zh&t=pdf,302c1a66d260f6d0a9510d77a6f5aa4506b5d22f39484096496b203b920db29a,2
+cjk-L07-A_RES_217III_zh,cjk,https://documents.un.org/api/symbol/access?s=A/RES/217(III)&l=zh&t=pdf,b8eacacf8215c40e745a0bba5801f1e02f4e9b57635a3972af383dc716a252e7,2
+scanned-ocr-L08-A_RES_217III_en,scanned-ocr,https://documents.un.org/api/symbol/access?s=A/RES/217(III)&l=en&t=pdf,d28e0ed19481a2183eb37d92cd6afa14de8645a800fec6f39e4f8a9ed63d0928,2

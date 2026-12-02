@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "name": "lists",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Shopping and chores"
+          }
+        ]
+      },
+      {
+        "role": "L",
+        "attrs": {
+          "ordered": "false"
+        },
+        "children": [
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Bread and butter"
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Garden tools"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "true"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Spade"
+                      }
+                    ]
+                  },
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Rake"
+                      }
+                    ]
+                  },
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Hand fork"
+                      },
+                      {
+                        "role": "L",
+                        "attrs": {
+                          "ordered": "false"
+                        },
+                        "children": [
+                          {
+                            "role": "LI",
+                            "children": [
+                              {
+                                "role": "#text",
+                                "text": "Stainless head"
+                              }
+                            ]
+                          },
+                          {
+                            "role": "LI",
+                            "children": [
+                              {
+                                "role": "#text",
+                                "text": "Ash handle"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Paint for the gate"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "H2",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Steps"
+          }
+        ]
+      },
+      {
+        "role": "L",
+        "attrs": {
+          "ordered": "true"
+        },
+        "children": [
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Fill the kettle"
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Bring it to the boil"
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Pour over the leaves and wait four minutes"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,421 @@
+using OnePdf.Layout;
+
+namespace OnePdf.Html.Eval;
+
+/// <summary>A run of paragraph text, optionally a link.</summary>
+internal sealed record Run(string Text, string? Href = null);
+
+/// <summary>A cell of a generated table.</summary>
+internal sealed record Cell(string Text, int ColSpan = 1, int RowSpan = 1, bool Header = false);
+
+/// <summary>A list entry; <c>Nested</c> is a list inside the entry.</summary>
+internal sealed record Entry(string Text, ListBlock? Nested = null);
+
+internal abstract record Block;
+
+internal sealed record HeadingBlock(int Level, string Text) : Block;
+
+internal sealed record ParagraphBlock(Run[] Runs) : Block;
+
+internal sealed record ListBlock(bool Ordered, Entry[] Entries) : Block;
+
+internal sealed record TableBlock(Cell[][] HeaderRows, Cell[][] Rows) : Block;
+
+internal sealed record FigureBlock(string Alt, int Seed) : Block;
+
+internal sealed record NoteBlock(string Text) : Block;
+
+internal sealed record ColumnsBlock(Block[][] Columns) : Block;
+
+/// <summary>A generated document: the blocks it is built from. The same blocks make the PDF and the truth tree, so the truth is exact.</summary>
+internal sealed record GenDoc(string Name, string Title, Block[] Blocks);
+
+/// <summary>
+/// Builds tagged test documents with known structure: each block list is laid out as a PDF by the layout writer and, from the same
+/// description, as the tree a perfect converter would reproduce. <see cref="Check"/> reads the tags back out of the written PDF and
+/// scores them against the construction, which checks the writer's tagging and the scorer together.
+/// </summary>
+internal static class SemanticGen
+{
+    private const string Lorem1 = "Harbour tides follow the moon, and the old pilots kept their own tables of high and low water.";
+    private const string Lorem2 = "Every spring the orchard behind the mill drops its blossom on the water, and the children race paper boats down the race.";
+    private const string Lorem3 = "The ledger shows a small surplus in the third quarter, mostly from repairs that were postponed rather than avoided.";
+
+    internal static List<GenDoc> Documents()
+    {
+        var docs = new List<GenDoc>();
+
+        docs.Add(new GenDoc("article", "A short article",
+        [
+            new HeadingBlock(1, "The harbour"),
+            new ParagraphBlock([new Run(Lorem1 + " See the "), new Run("tide tables", "https://example.com/tides"), new Run(" for this month.")]),
+            new HeadingBlock(2, "Early records"),
+            new ParagraphBlock([new Run(Lorem2)]),
+            new HeadingBlock(2, "Later records"),
+            new ParagraphBlock([new Run(Lorem3)]),
+            new HeadingBlock(3, "Notes on method"),
+            new ParagraphBlock([new Run("Counts were made by hand each evening and checked against the harbour office log.")]),
+        ]));
+
+        docs.Add(new GenDoc("lists", "Lists",
+        [
+            new HeadingBlock(1, "Shopping and chores"),
+            new ListBlock(false,
+            [
+                new Entry("Bread and butter"),
+                new Entry("Garden tools", new ListBlock(true, [new Entry("Spade"), new Entry("Rake"), new Entry("Hand fork", new ListBlock(false, [new Entry("Stainless head"), new Entry("Ash handle")]))])),
+                new Entry("Paint for the gate"),
+            ]),
+            new HeadingBlock(2, "Steps"),
+            new ListBlock(true,
+            [
+                new Entry("Fill the kettle"),
+                new Entry("Bring it to the boil"),
+                new Entry("Pour over the leaves and wait four minutes"),
+            ]),
+        ]));
+
+        docs.Add(new GenDoc("tables", "Tables",
+        [
+            new HeadingBlock(1, "Quarterly figures"),
+            new TableBlock(
+                [[new Cell("Region", Header: true), new Cell("Sales", ColSpan: 2, Header: true)], [new Cell("", Header: true), new Cell("Units", Header: true), new Cell("Value", Header: true)]],
+                [
+                    [new Cell("North"), new Cell("120"), new Cell("1,204")],
+                    [new Cell("South", RowSpan: 2), new Cell("98"), new Cell("987")],
+                    [new Cell("45"), new Cell("410")],
+                    [new Cell("Total", ColSpan: 1), new Cell("263"), new Cell("2,601")],
+                ]),
+            new ParagraphBlock([new Run("Values are in thousands of dollars.")]),
+        ]));
+
+        var longRows = new List<Cell[]>();
+        for (int i = 1; i <= 70; i++)
+        {
+            longRows.Add([new Cell("Item " + i.ToString(CultureInfo.InvariantCulture)), new Cell((i * 7 % 50).ToString(CultureInfo.InvariantCulture)), new Cell("Row " + i.ToString(CultureInfo.InvariantCulture) + " note")]);
+        }
+
+        docs.Add(new GenDoc("continued-table", "A table over several pages",
+        [
+            new HeadingBlock(1, "Inventory"),
+            new TableBlock([[new Cell("Name", Header: true), new Cell("Count", Header: true), new Cell("Remark", Header: true)]], [.. longRows]),
+        ]));
+
+        docs.Add(new GenDoc("figures", "Figures",
+        [
+            new HeadingBlock(1, "Photographs"),
+            new FigureBlock("A chequered blue square", 0),
+            new ParagraphBlock([new Run("The first figure shows the pattern used for alignment.")]),
+            new FigureBlock("A second chequered pattern in a different shade", 1),
+        ]));
+
+        docs.Add(new GenDoc("columns", "Two columns",
+        [
+            new HeadingBlock(1, "Harbour Gazette"),
+            new ColumnsBlock(
+            [
+                [new HeadingBlock(2, "Tides"), new ParagraphBlock([new Run(Lorem1)]), new ParagraphBlock([new Run("High water is at seven and again at nineteen hours.")])],
+                [new HeadingBlock(2, "Orchard"), new ParagraphBlock([new Run(Lorem2)]), new ParagraphBlock([new Run("Pruning starts when the frost has gone.")])],
+            ]),
+        ]));
+
+        docs.Add(new GenDoc("footnotes", "Footnotes",
+        [
+            new HeadingBlock(1, "Remarks"),
+            new ParagraphBlock([new Run("The figures were checked twice. " + Lorem3)]),
+            new NoteBlock("The second check was made by a different clerk."),
+            new ParagraphBlock([new Run("Further detail is given in the appendix, with a "), new Run("link to the archive", "https://example.org/archive"), new Run(".")]),
+        ]));
+
+        docs.Add(new GenDoc("report", "Annual report",
+        [
+            new HeadingBlock(1, "Annual report"),
+            new ParagraphBlock([new Run("This report covers the year in four parts. " + Lorem3)]),
+            new HeadingBlock(2, "Highlights"),
+            new ListBlock(false, [new Entry("Revenue rose in every region"), new Entry("Two depots opened"), new Entry("Staff turnover fell", new ListBlock(false, [new Entry("Mostly in the north")]))]),
+            new HeadingBlock(2, "Results by region"),
+            new TableBlock([[new Cell("Region", Header: true), new Cell("Revenue", Header: true), new Cell("Change", Header: true)]],
+                [[new Cell("North"), new Cell("1,204"), new Cell("+4%")], [new Cell("South"), new Cell("987"), new Cell("+2%")], [new Cell("East"), new Cell("640"), new Cell("-1%")]]),
+            new FigureBlock("Chart of revenue by region", 2),
+            new HeadingBlock(2, "Outlook"),
+            new ParagraphBlock([new Run("We expect modest growth. Read the "), new Run("full statement", "https://example.com/statement"), new Run(" for detail.")]),
+            new NoteBlock("Forecasts assume stable exchange rates."),
+        ]));
+
+        return docs;
+    }
+
+    /// <summary>Writes the PDF for a document.</summary>
+    internal static void WritePdf(GenDoc d, string path)
+    {
+        LayoutDocument.Compose(doc =>
+        {
+            doc.Title(d.Title).Language("en");
+            doc.Page(page =>
+            {
+                page.Size(PageSize.A5);
+                page.Margin(36);
+                page.Content().Column(col =>
+                {
+                    col.Spacing(8);
+                    foreach (Block b in d.Blocks)
+                    {
+                        Emit(b, col.Item());
+                    }
+                });
+            });
+        }).Save(path);
+    }
+
+    private static void Emit(Block b, Slot slot)
+    {
+        switch (b)
+        {
+            case HeadingBlock h:
+                slot.Heading(h.Level).Text(h.Text).FontSize(h.Level switch { 1 => 20, 2 => 15, _ => 12 }).Bold();
+                break;
+            case ParagraphBlock p:
+                slot.Text(t =>
+                {
+                    foreach (Run r in p.Runs)
+                    {
+                        if (r.Href is null)
+                        {
+                            t.Span(r.Text).FontSize(10);
+                        }
+                        else
+                        {
+                            t.Span(r.Text).FontSize(10).Hyperlink(r.Href).Underline();
+                        }
+                    }
+                });
+                break;
+            case ListBlock l:
+                slot.List(list => FillList(list, l));
+                break;
+            case TableBlock t:
+                slot.Table(table =>
+                {
+                    int cols = t.Rows.Concat(t.HeaderRows).Max(r => r.Sum(c => c.ColSpan));
+                    table.Columns(c =>
+                    {
+                        for (int i = 0; i < cols; i++)
+                        {
+                            c.Relative(1);
+                        }
+                    });
+                    table.CellBorder(0.5, Colors.Grey);
+                    table.CellPadding(4);
+                    foreach (Cell[] row in t.HeaderRows)
+                    {
+                        table.HeaderRow(r => Cells(r, row));
+                    }
+
+                    foreach (Cell[] row in t.Rows)
+                    {
+                        table.Row(r => Cells(r, row));
+                    }
+                });
+                break;
+            case FigureBlock f:
+                slot.Width(110).Image(Imaging.TestPng(110, 70, f.Seed)).AltText(f.Alt);
+                break;
+            case NoteBlock n:
+                slot.Footnote().Text(n.Text).FontSize(9);
+                break;
+            case ColumnsBlock c:
+                slot.MultiColumn(cols =>
+                {
+                    cols.Count(c.Columns.Length);
+                    for (int i = 0; i < c.Columns.Length; i++)
+                    {
+                        foreach (Block inner in c.Columns[i])
+                        {
+                            Emit(inner, cols.Item());
+                        }
+
+                        if (i < c.Columns.Length - 1)
+                        {
+                            cols.ColumnBreak();
+                        }
+                    }
+                });
+                break;
+        }
+    }
+
+    private static void Cells(TableRowDescriptor r, Cell[] row)
+    {
+        foreach (Cell c in row)
+        {
+            TableCellSlot cell = r.Cell();
+            if (c.ColSpan > 1 || c.RowSpan > 1)
+            {
+                cell.Span(c.ColSpan, c.RowSpan);
+            }
+
+            cell.Text(c.Text).FontSize(10);
+        }
+    }
+
+    private static void FillList(ListDescriptor list, ListBlock l)
+    {
+        if (l.Ordered)
+        {
+            list.Numbered();
+        }
+        else
+        {
+            list.Bulleted();
+        }
+
+        foreach (Entry e in l.Entries)
+        {
+            if (e.Nested is null)
+            {
+                list.Item().Text(e.Text).FontSize(10);
+            }
+            else
+            {
+                list.Item().Column(c =>
+                {
+                    c.Item().Text(e.Text).FontSize(10);
+                    c.Item().List(inner => FillList(inner, e.Nested));
+                });
+            }
+        }
+    }
+
+    /// <summary>The tree a perfect converter would produce for the document.</summary>
+    internal static Node Truth(GenDoc d)
+    {
+        var root = new Node("Div");
+        foreach (Block b in d.Blocks)
+        {
+            TruthBlock(b, root);
+        }
+
+        return root;
+    }
+
+    private static void TruthBlock(Block b, Node into)
+    {
+        switch (b)
+        {
+            case HeadingBlock h:
+                into.Add(new Node("H" + h.Level)).Add(Node.TextLeaf(h.Text));
+                break;
+            case ParagraphBlock p:
+                Node pn = into.Add(new Node("P"));
+                foreach (Run r in p.Runs)
+                {
+                    if (r.Href is null)
+                    {
+                        pn.Add(Node.TextLeaf(r.Text));
+                    }
+                    else
+                    {
+                        Node link = pn.Add(new Node("Link"));
+                        link.Attrs["href"] = r.Href;
+                        link.Add(Node.TextLeaf(r.Text));
+                    }
+                }
+
+                break;
+            case ListBlock l:
+                TruthList(l, into);
+                break;
+            case TableBlock t:
+                Node table = into.Add(new Node("Table"));
+                foreach (Cell[] row in t.HeaderRows.Concat(t.Rows))
+                {
+                    Node tr = table.Add(new Node("TR"));
+                    foreach (Cell c in row)
+                    {
+                        Node td = tr.Add(new Node(c.Header ? "TH" : "TD"));
+                        if (c.ColSpan > 1)
+                        {
+                            td.Attrs["colSpan"] = c.ColSpan.ToString(CultureInfo.InvariantCulture);
+                        }
+
+                        if (c.RowSpan > 1)
+                        {
+                            td.Attrs["rowSpan"] = c.RowSpan.ToString(CultureInfo.InvariantCulture);
+                        }
+
+                        td.Add(Node.TextLeaf(c.Text));
+                    }
+                }
+
+                break;
+            case FigureBlock f:
+                into.Add(new Node("Figure")).Attrs["alt"] = f.Alt;
+                break;
+            case NoteBlock n:
+                into.Add(new Node("Note")).Add(Node.TextLeaf(n.Text));
+                break;
+            case ColumnsBlock c:
+                foreach (Block[] column in c.Columns)
+                {
+                    foreach (Block inner in column)
+                    {
+                        TruthBlock(inner, into);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private static void TruthList(ListBlock l, Node into)
+    {
+        Node list = into.Add(new Node("L"));
+        list.Attrs["ordered"] = l.Ordered ? "true" : "false";
+        foreach (Entry e in l.Entries)
+        {
+            Node li = list.Add(new Node("LI"));
+            li.Add(Node.TextLeaf(e.Text));
+            if (e.Nested is not null)
+            {
+                TruthList(e.Nested, li);
+            }
+        }
+    }
+
+    internal static void WriteTruth(string path, GenDoc d, Node root)
+    {
+        var j = new System.Text.Json.Nodes.JsonObject
+        {
+            ["version"] = 1,
+            ["name"] = d.Name,
+            ["category"] = "generated",
+            ["source"] = "built in code; the same blocks make the PDF and this tree",
+            ["root"] = root.ToJson(),
+        };
+        File.WriteAllText(path, j.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
+    /// <summary>Reads the tags back out of a written PDF and scores them against the construction; a perfect result means writer, reader and scorer agree.</summary>
+    internal static (double F1, string Detail) Check(GenDoc d, string pdf)
+    {
+        Node? tags = TagTruth.FromPdf(pdf);
+        if (tags is null)
+        {
+            return (0, "no structure tree");
+        }
+
+        // A tag tree does not carry link targets (they live in the annotations), so the check compares links by text.
+        List<Item> truth = [.. Structure.Items(Truth(d)).Select(i => i.Kind == "Link" ? i with { Attrs = "" } : i)];
+        List<Item> found = Structure.Items(tags);
+        if (Environment.GetEnvironmentVariable("EVAL_VERBOSE") == "1")
+        {
+            foreach (Item i in truth.Where(x => !found.Contains(x))) { Console.WriteLine("  truth only: " + i); }
+            foreach (Item i in found.Where(x => !truth.Contains(x))) { Console.WriteLine("  found only: " + i); }
+        }
+
+        Dictionary<string, Tally> s = StructureScore.Score(truth, found);
+        Tally all = s.Values.Aggregate(default(Tally), (a, b) => a + b);
+        string detail = string.Join(", ", s.Where(kv => kv.Value.Truth + kv.Value.Found > 0).Select(kv => $"{kv.Key} {kv.Value.Matched}/{kv.Value.Truth}/{kv.Value.Found}"));
+        return (all.F1, detail);
+    }
+}
