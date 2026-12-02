@@ -164,10 +164,10 @@ public class ConverterTests
     [Fact]
     public void AssetLimitLeavesOutThePicture()
     {
-        byte[] pdf = MiniPdf.Build([new MiniPage(["text"])]);
+        byte[] pdf = RawPdf.PagesWithPicture("text");
         using PdfHtmlConverter c = PdfHtmlConverter.Open(pdf, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxAssetsPerPage = 0 });
         PdfHtmlPage p = c.ConvertPage(0);
-        Assert.DoesNotContain("<img", p.Html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data:image", p.Html, StringComparison.Ordinal);
         Assert.Contains(p.Diagnostics, static d => d.Code == "asset-limit");
         Assert.Contains("text", p.Html, StringComparison.Ordinal);
     }
@@ -175,7 +175,9 @@ public class ConverterTests
     [Fact]
     public void RastersAreReducedToTheirPixelBudget()
     {
-        byte[] pdf = MiniPdf.Build([new MiniPage(["text"])]);
+        // A function-based shading is drawn from the page picture, whose size the budget limits.
+        byte[] pdf = RawPdf.Build("/S1 sh", "/Shading << /S1 << /ShadingType 1 /ColorSpace /DeviceRGB /Domain [0 1 0 1] /Matrix [200 0 0 200 0 0] /Function 5 0 R >> >>", 200, 200,
+            RawPdf.Stream("/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 2 copy mul }"));
         using PdfHtmlConverter c = PdfHtmlConverter.Open(pdf, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxRasterPixels = 50_000 });
         PdfHtmlPage p = c.ConvertPage(0);
         Assert.Contains(p.Diagnostics, static d => d.Code == "raster-reduced");

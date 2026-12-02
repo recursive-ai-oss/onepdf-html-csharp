@@ -18,14 +18,14 @@ public class CliTests
         try
         {
             string pdf = Path.Combine(dir, "a.pdf");
-            File.WriteAllBytes(pdf, MiniPdf.Build([new MiniPage(["cli text"])]));
+            File.WriteAllBytes(pdf, RawPdf.PagesWithPicture("cli text"));
             Assert.Equal(0, Run(pdf, "-q").Code);
             Assert.Contains("cli text", File.ReadAllText(Path.Combine(dir, "a.html")), StringComparison.Ordinal);
             Assert.Equal(0, Run(pdf, "--mode", "fixed", "-o", Path.Combine(dir, "f.html"), "-q").Code);
-            Assert.Contains("<img", File.ReadAllText(Path.Combine(dir, "f.html")), StringComparison.Ordinal);
+            Assert.Contains("data:image/png", File.ReadAllText(Path.Combine(dir, "f.html")), StringComparison.Ordinal);
             Assert.Equal(0, Run("to-html", pdf, "--per-page", "--assets", "files", "-m", "fixed", "-q").Code);
             Assert.True(File.Exists(Path.Combine(dir, "a_pages", "index.html")));
-            Assert.True(File.Exists(Path.Combine(dir, "a_pages", "assets", "page-0001-1.png")));
+            Assert.Single(Directory.GetFiles(Path.Combine(dir, "a_pages", "assets"), "img-*.png"));
         }
         finally
         {
@@ -63,9 +63,9 @@ public class CliTests
         Assert.Equal(1, Run(Path.Combine(TestData.Root, "missing.pdf"), "-q").Code);
         string enc = TestData.Of("generated", "enc-raw-aes-128.pdf");
         Assert.Equal(3, Run(enc, "-o", "-", "-q").Code);
-        // The other direction is part of the tool's shape but not of this build.
-        var r = Run("page.html");
-        Assert.Equal(2, r.Code);
-        Assert.Contains("not available", r.Err, StringComparison.Ordinal);
+        // HTML input goes to the other direction (covered by the HTML to PDF tests); a missing file fails there.
+        var r = Run(Path.Combine(TestData.Root, "missing.html"), "-o", "-", "-q");
+        Assert.Equal(1, r.Code);
+        Assert.Contains("could not be read", r.Err, StringComparison.Ordinal);
     }
 }

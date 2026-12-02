@@ -11,3 +11,5 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - `IPdfHtmlTextSource`, so a page's text can come from the PDF or from recognition.
 - `RecursiveAI.OnePdf.Html.Ocr`: `OcrTextSource` (no recognizer wired in yet).
 - `RecursiveAI.OnePdf.Html.Tool`: the `onepdf-html` command.
+- `RecursiveAI.OnePdf.Html.Render`: HTML to PDF. `HtmlToPdf` (string, file, stream or URL in; bytes, stream or file out; batches in parallel) on `HtmlToPdfConverter` and `HtmlSource`. Options: page size, orientation and margins, header and footer templates with page number, total and title, link policy, an outline from the headings, metadata, tagging, PDF/UA-1 and PDF/A-2a. Files are read only below the input's folder; the network is off unless the input is a URL or `HtmlNetworkOptions.Enabled` is set, with `http`/`https`, size, count, time and redirect limits, and non-public addresses refused unless allowed. No script runs.
+- `onepdf-html`: converts HTML (a file, a URL, standard input or several files) to PDF with flags for the options; the input is found among the arguments, so options and their values may come first.

@@ -23,9 +23,12 @@ internal sealed class AssetStore
 
     internal long Bytes => _bytes;
 
-    /// <summary>Adds an image; returns its URL, or null when the page's asset count is used up.</summary>
+    /// <summary>
+    /// Adds an image; returns its URL, or null when the page's asset count is used up. A <paramref name="name"/> built from the file's content
+    /// names the file after it, so pages that use the same picture refer to the same file.
+    /// </summary>
     /// <exception cref="PdfHtmlLimitException">The page's output would pass <see cref="PdfHtmlOptions.MaxOutputBytesPerPage"/>.</exception>
-    internal string? Add(string mediaType, string extension, byte[] data)
+    internal string? Add(string mediaType, string extension, byte[] data, string? name = null)
     {
         if (_count >= _options.MaxAssetsPerPage)
         {
@@ -44,7 +47,9 @@ internal sealed class AssetStore
             return "data:" + mediaType + ";base64," + Convert.ToBase64String(data);
         }
 
-        string path = _sink.AssetPathPrefix + "page-" + (_pageIndex + 1).ToString("D4", CultureInfo.InvariantCulture) + "-" + _count.ToString(CultureInfo.InvariantCulture) + "." + extension;
+        string path = name is not null
+            ? _sink.AssetPathPrefix + "img-" + name + "." + extension
+            : _sink.AssetPathPrefix + "page-" + (_pageIndex + 1).ToString("D4", CultureInfo.InvariantCulture) + "-" + _count.ToString(CultureInfo.InvariantCulture) + "." + extension;
         _assets.Add(new PdfHtmlAsset(path, mediaType, data));
         return path;
     }

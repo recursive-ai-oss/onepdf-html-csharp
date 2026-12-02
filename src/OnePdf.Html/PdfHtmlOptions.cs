@@ -130,6 +130,12 @@ public sealed class PdfHtmlOptions
     /// <summary>The scale of fixed-layout pages: 1 is 96 CSS pixels per inch of page. Between 0.1 and 10. Default 1.</summary>
     public double Zoom { get; init; } = 1;
 
+    /// <summary>
+    /// Fixed-layout pages are drawn only when they scroll near the viewport (CSS <c>content-visibility</c>, no script), which keeps long
+    /// documents quick to open. Each page keeps its size, so scrolling and links work as usual. Default false.
+    /// </summary>
+    public bool LazyPages { get; init; }
+
     /// <summary>The resolution of the page picture in fixed-layout mode, in dots per inch of page. Between 36 and 600. Default 144.</summary>
     public double RasterDpi { get; init; } = 144;
 
