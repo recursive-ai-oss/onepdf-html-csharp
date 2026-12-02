@@ -18,11 +18,11 @@ public class CliTests
         try
         {
             string pdf = Path.Combine(dir, "a.pdf");
-            File.WriteAllBytes(pdf, MiniPdf.Build([new MiniPage(["cli text"])]));
+            File.WriteAllBytes(pdf, RawPdf.PagesWithPicture("cli text"));
             Assert.Equal(0, Run(pdf, "-q").Code);
             Assert.Contains("cli text", File.ReadAllText(Path.Combine(dir, "a.html")), StringComparison.Ordinal);
             Assert.Equal(0, Run(pdf, "--mode", "fixed", "-o", Path.Combine(dir, "f.html"), "-q").Code);
-            Assert.Contains("<img", File.ReadAllText(Path.Combine(dir, "f.html")), StringComparison.Ordinal);
+            Assert.Contains("data:image/png", File.ReadAllText(Path.Combine(dir, "f.html")), StringComparison.Ordinal);
             Assert.Equal(0, Run("to-html", pdf, "--per-page", "--assets", "files", "-m", "fixed", "-q").Code);
             Assert.True(File.Exists(Path.Combine(dir, "a_pages", "index.html")));
             Assert.True(File.Exists(Path.Combine(dir, "a_pages", "assets", "page-0001-1.png")));

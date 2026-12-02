@@ -18,12 +18,19 @@ internal sealed class FixedLayoutEmitter : PageEmitter
 
     internal override string Css =>
         "body{margin:0;background:#8a8a8a}" +
-        ".page{position:relative;overflow:hidden;margin:16px auto;background:#fff}" +
+        ".page{position:relative;overflow:hidden;margin:16px auto;background:#fff;isolation:isolate}" +
         ".page>img.bg{position:absolute;left:0;top:0;width:100%;height:100%;user-select:none}" +
+        ".v,.f,.d{position:absolute;left:0;top:0}" +
+        ".v{pointer-events:none}" +
+        ".f{width:100%;height:100%}" +
+        ".d{width:0;height:0}" +
         ".page p.l{margin:0;padding:0}" +
         ".page span.w{position:absolute;white-space:pre;color:transparent;font-family:sans-serif;transform-origin:0 0}" +
         ".page span.w::selection{background:rgba(51,144,255,.35)}" +
         ".page a.lk{position:absolute;display:block}";
+
+    /// <summary>Turns glyph runs into text. Replaced by the text and font code when it is installed.</summary>
+    internal static readonly IFixedTextRenderer TextRenderer = new OutlineTextRenderer();
 
     internal override MutableNode Emit(EmitContext c)
     {
@@ -31,11 +38,62 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         PdfHtmlPageAnalysis a = c.Analysis;
         double f = PxPerPt * c.Options.Zoom;
         string n = (a.PageIndex + 1).ToString(CultureInfo.InvariantCulture);
-        MutableNode page = b.Element("section", ("id", "page-" + n), ("class", "page"), ("data-page", n),
+        MutableNode page = b.Element("section", ("id", "page-" + n), ("class", "page"), ("data-page", n), ("data-page-no", n),
             ("style", "width:" + CssFormat.Px(a.Width * f) + ";height:" + CssFormat.Px(a.Height * f)));
 
-        AddPicture(c, page, a.PageIndex == 0);
+        ComposePage(c, page, f);
 
+        double pageTop = a.Height;
+        if (TextRenderer is OutlineTextRenderer)
+        {
+            AddWordOverlay(c, page, f);
+        }
+
+        AddLinks(c, page, f);
+        return page;
+    }
+
+    private static void ComposePage(EmitContext c, MutableNode page, double f)
+    {
+        PdfHtmlPageAnalysis a = c.Analysis;
+        PdfDisplayList list;
+        try
+        {
+            list = a.DisplayList;
+        }
+        catch (Exception ex) when (ex is PdfLimitException or PdfFormatException)
+        {
+            c.Report(PdfSeverity.Warning, "raster-fallback", "the whole page is a picture: its content could not be interpreted (" + ex.Message + ")");
+            AddPicture(c, page, a.PageIndex == 0);
+            return;
+        }
+
+        var state = new FixedPageState(c, f);
+        var defs = c.Builder.Document.CreateElement("svg", RecursiveAI.OneHtml.ElementNamespace.Svg);
+        defs.SetAttribute("class", "d");
+        defs.SetAttribute("aria-hidden", "true");
+        page.AppendChild(defs);
+        var tc = new FixedTextContext(c, f);
+        var composer = new FixedComposer(state, c.Builder, page, TextRenderer, tc);
+        list.Replay(composer);
+        composer.Complete();
+        MutableNode? tail = TextRenderer.Finish(tc);
+        if (tail is not null)
+        {
+            page.AppendChild(tail.Value);
+        }
+
+        state.ReportFallbacks();
+        if (state.Css.Length > 0 || state.Defs.Length > 0)
+        {
+            defs.SetInnerHtml((state.Css.Length > 0 ? "<style>" + state.Css + "</style>" : string.Empty) + (state.Defs.Length > 0 ? "<defs>" + state.Defs + "</defs>" : string.Empty));
+        }
+    }
+
+    private static void AddWordOverlay(EmitContext c, MutableNode page, double f)
+    {
+        HtmlBuilder b = c.Builder;
+        PdfHtmlPageAnalysis a = c.Analysis;
         double pageTop = a.Height;
         foreach (PdfHtmlTextBlock block in a.Text.Blocks)
         {
@@ -75,6 +133,13 @@ internal sealed class FixedLayoutEmitter : PageEmitter
             }
         }
 
+    }
+
+    private static void AddLinks(EmitContext c, MutableNode page, double f)
+    {
+        HtmlBuilder b = c.Builder;
+        PdfHtmlPageAnalysis a = c.Analysis;
+        double pageTop = a.Height;
         foreach (PdfHtmlLink link in a.Links)
         {
             string? href = c.ResolveHref(link);
@@ -91,8 +156,6 @@ internal sealed class FixedLayoutEmitter : PageEmitter
                 anchor.SetAttribute("rel", "noopener noreferrer");
             }
         }
-
-        return page;
     }
 
     private static string LinkLabel(PdfHtmlPageAnalysis a, PdfRectangle area, string href)
