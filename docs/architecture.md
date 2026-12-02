@@ -46,3 +46,18 @@ No emitter reads the clock, the culture or thread identity. Numbers are formatte
 - Fixed layout: the page picture is a single PNG, text is placed per word at its box with a generic font, rotated and vertical text is not turned, and the picture is not split into vector, image and text.
 - The page picture is drawn by a bridge that parses the file again for each page.
 - Page pictures are PNG only.
+
+## HTML to PDF (`src/OnePdf.Html.Render`)
+
+```
+HtmlSource -> HtmlToPdfConverter -> read input (ResourceLoader: file root | HttpFetcher) -> facts (title, lang, meta) -> PageCss (@page: size, margins, margin boxes)
+           -> OneRender HtmlPdf (layout for print, pages, tagged PDF, outline, links, PDF/UA or PDF/A) -> stream | file | bytes
+```
+
+The package is a thin layer: OneRender lays the HTML out and writes the PDF; this package decides what the document may load and fills in what a converter API offers.
+
+- **Page options** become one `@page` rule appended before the last `</body>`, so it follows the document's own style sheets and wins over them for the properties the caller set. Properties left null defer to the document's rules, then to A4 with 0.5 inch margins.
+- **Headers and footers** are templates turned into CSS page-margin boxes: text becomes quoted strings (escaped, `<` as `\3C`, so a template cannot close the style element), the classes `pageNumber` and `totalPages` become `counter(page)` and `counter(pages)`, `title` and `url` become text. OneRender's own pagination fills the counters.
+- **Resources.** OneRender never fetches; it asks `ResourceLoader` for each address. A caller hook is asked first. `file:` addresses must lie below the input's folder after `..` is resolved and links are followed. `http`/`https` need the network to be on (or a URL input); `HttpFetcher` follows redirects by hand (each hop checked), caps bytes and time, and checks the address of the connection it makes, which also covers names that change their answer. The host and port of a URL the caller named are trusted; everything else non-public is refused unless allowed. Refusals and limit hits are diagnostics, and the document goes on without the resource.
+- **Outline, link policy, profiles** live in OneRender (`HtmlPdfOptions.Outline`, `PdfOutputOptions.Links`, `PdfOutputOptions.Profile`); this package maps its options to them.
+- **Batches** run one converter per input on `Parallel.For`; the converter holds no state between calls, so each result equals its one-by-one conversion.

@@ -29,7 +29,7 @@ internal static class Cli
             }
         }
 
-        string? input = args.FirstOrDefault(static a => a == "-" || a.Length == 0 || a[0] != '-');
+        string? input = FindInput(args);
         if (input is null)
         {
             io.Err.WriteLine("onepdf-html: no input. Try --help.");
@@ -64,6 +64,36 @@ internal static class Cli
 
         io.Err.WriteLine($"onepdf-html: cannot tell which conversion '{input}' needs; use onepdf-html to-html or to-pdf.");
         return 2;
+    }
+
+    // The input is the argument that looks like one: standard input, a URL, a file that exists, then a name with a document extension.
+    // The value of -o is never the input, and an option's value (the "A4" of --page-size A4) is not mistaken for it; with none of those,
+    // the first bare argument is used.
+    private static string? FindInput(string[] args)
+    {
+        var candidates = new List<string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] is "-o" or "--output")
+            {
+                i++;
+            }
+            else if (args[i] == "-" || args[i].Length == 0 || args[i][0] != '-')
+            {
+                candidates.Add(args[i]);
+            }
+        }
+
+        return candidates.FirstOrDefault(static a => a == "-" || a.Contains("://", StringComparison.Ordinal) || File.Exists(a))
+            ?? candidates.FirstOrDefault(static a => HasDocumentExtension(a))
+            ?? candidates.FirstOrDefault();
+    }
+
+    private static bool HasDocumentExtension(string name)
+    {
+        string ext = Path.GetExtension(name);
+        return ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || ext.Equals(".html", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".htm", StringComparison.OrdinalIgnoreCase) || ext.Equals(".xhtml", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void Help(CliIo io)
