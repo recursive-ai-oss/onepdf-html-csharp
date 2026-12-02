@@ -1,4 +1,5 @@
 using System.Globalization;
+using OnePdf.Html.Ocr;
 
 namespace OnePdf.Html.Tool;
 
@@ -19,6 +20,9 @@ internal sealed class ToHtmlCommand : IConversionCommand
         "          --dpi <n>               resolution of the fixed-layout page picture (default 144)\n" +
         "          --zoom <x>              scale of fixed-layout pages (default 1)\n" +
         "          --lazy                  draw fixed-layout pages only when they scroll into view\n" +
+        "          --ocr auto|always|never recognise text from the page picture: only where a page has no usable text (default),\n" +
+        "                                  on every page, or never\n" +
+        "          --ocr-lang <tags>       the document's languages, e.g. en,de (the recogniser reads Latin, Greek and Cyrillic)\n" +
         "      -j, --parallel <n>          pages converted at once (default: up to 4)\n" +
         "      -v, --verbose               list every diagnostic; -q, --quiet: no summary";
 
@@ -40,6 +44,8 @@ internal sealed class ToHtmlCommand : IConversionCommand
         int parallel = 0;
         bool verbose = false;
         bool quiet = false;
+        OcrMode ocr = OcrMode.Auto;
+        string[] ocrLanguages = [];
 
         try
         {
@@ -90,6 +96,19 @@ internal sealed class ToHtmlCommand : IConversionCommand
                     case "--lazy":
                         lazy = true;
                         break;
+                    case "--ocr":
+                        string o = Value();
+                        ocr = o switch
+                        {
+                            "auto" => OcrMode.Auto,
+                            "always" => OcrMode.Always,
+                            "never" => OcrMode.Never,
+                            _ => throw new ArgumentException($"--ocr must be 'auto', 'always' or 'never', not '{o}'."),
+                        };
+                        break;
+                    case "--ocr-lang":
+                        ocrLanguages = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        break;
                     case "-j":
                     case "--parallel":
                         parallel = int.Parse(Value(), CultureInfo.InvariantCulture);
@@ -118,8 +137,10 @@ internal sealed class ToHtmlCommand : IConversionCommand
                 throw new ArgumentException("No input file.");
             }
 
+            using OcrTextSource? source = ocr == OcrMode.Never ? null : new OcrTextSource(new OcrTextSourceOptions { Mode = ocr, Languages = ocrLanguages });
             var options = new PdfHtmlOptions
             {
+                TextSource = source,
                 Mode = mode,
                 PageRanges = ranges,
                 Password = password,

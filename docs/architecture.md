@@ -27,7 +27,18 @@ PDF -> PdfHtmlConverter -> per page: PageAnalyzer -> PdfHtmlPageAnalysis -> emit
 
 An emitter implements `PageEmitter.Emit(EmitContext)`: it reads the analysis, builds one page element with the `HtmlBuilder`, puts images through `context.Assets` and reports with `context.Report`. Emitters hold no per-page state, because one instance serves every thread. `SemanticEmitter` and `FixedLayoutEmitter` share nothing but the analysis, so they can be worked on independently.
 
-`OnePdf.Html.Ocr` implements `IPdfHtmlTextSource`. `OnePdf.Html.Tool` is the `onepdf-html` command; its `IConversionCommand` list (`Cli.cs`) is where each direction plugs in.
+`OnePdf.Html.Ocr` implements `IPdfHtmlTextSource` (see below). `OnePdf.Html.Tool` is the `onepdf-html` command; its `IConversionCommand` list (`Cli.cs`) is where each direction plugs in.
+
+## OCR (`src/OnePdf.Html.Ocr`)
+
+`OcrTextSource` decides per page whether the PDF's own text is used. The rules are in core (`PdfHtmlTextSources.Assess`, `Text/PdfHtmlTextLayerAssessment.cs`), need no model and look at the page's text first:
+
+- **No text** and a picture with ink on it (page resources hold an image, a 72 dpi drawing of the page has at least 0.2 % ink): a scan.
+- **Garbled**: over 20 % of the characters are replacement, private-use or control characters (or over 20 % of the glyphs have no Unicode value); UTF-8 read as a single-byte encoding; words that are not words: 40 % of the letters in words of 25 letters or more, more than half of the words with digits among capitals while the page has almost no lowercase, a page whose distinct words have letter proportions no language has (vowels outside 24 to 68 %, more than 15 % of words with no vowel; words in capitals only are left out so code tables pass, unless the page has no lowercase at all).
+- **Misplaced**: a layer of invisible text over a picture where fewer than half of up to 200 sampled words lie on ink.
+- Everything else is used as it is. A page with no text and no picture, or with a picture and no ink, is left alone.
+
+A page that needs it is drawn at 300 dpi (lowered to fit `MaxPixels`, 40 million by default) through the request's `RenderPage`, read by OneOcr, and its page model (pixels, y down) is mapped to points, y up: words with boxes, lines with direction, blocks with header/footer role and `Kind` (title, list, text, form field) from the recognizer's regions, and tables with row/column spans as `PdfHtmlPageText.Tables`. Font sizes come from the line's ink height (measured: 0.855 of the em). The engine loads once per source and is shared by all pages; at most `MaxConcurrentPages` (2) pages are recognised at once. The text does not depend on the degree of parallelism. The recognizer reads Latin, Greek and Cyrillic; `Languages` naming only other scripts leaves pages alone with a warning.
 
 ## Output safety
 

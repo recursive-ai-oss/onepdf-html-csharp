@@ -139,7 +139,7 @@ public class ConverterTests
     }
 
     [Fact]
-    public void OcrSourceKeepsAUsableTextLayerAndReportsWhenThereIsNoRecognizer()
+    public void OcrSourceKeepsAUsableTextLayerAndLeavesABlankPageAlone()
     {
         var ocr = new Ocr.OcrTextSource();
         string html = PdfHtml.Convert(MiniPdf.Build([new MiniPage(["has text"])]), new PdfHtmlOptions { TextSource = ocr });
@@ -148,7 +148,7 @@ public class ConverterTests
         byte[] blank = MiniPdf.Build([new MiniPage([])]);
         using PdfHtmlConverter c = PdfHtmlConverter.Open(blank, new PdfHtmlOptions { TextSource = ocr });
         c.ConvertPage(0);
-        Assert.Contains(c.Diagnostics, static d => d.Code == "no-recognizer");
+        Assert.DoesNotContain(c.Diagnostics, static d => d.Code.StartsWith("ocr", StringComparison.Ordinal));
     }
 
     [Fact]

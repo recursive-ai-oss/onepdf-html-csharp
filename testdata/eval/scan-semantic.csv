@@ -1,0 +1,14 @@
+category,file,truth
+scan,scan/scan-article.pdf,semantic/article.truth.json
+scan,scan/scan-lists.pdf,semantic/lists.truth.json
+scan,scan/scan-tables.pdf,semantic/tables.truth.json
+scan,scan/scan-columns.pdf,semantic/columns.truth.json
+scan,scan/scan-footnotes.pdf,semantic/footnotes.truth.json
+scan,scan/scan-report.pdf,semantic/report.truth.json
+scan,scan/scan-figures.pdf,semantic/figures.truth.json
+broken-layer,scan/broken-scrambled-article.pdf,semantic/article.truth.json
+broken-layer,scan/broken-scrambled-report.pdf,semantic/report.truth.json
+broken-layer,scan/broken-private-use-article.pdf,semantic/article.truth.json
+broken-layer,scan/broken-private-use-lists.pdf,semantic/lists.truth.json
+broken-layer,scan/broken-no-map-article.pdf,semantic/article.truth.json
+broken-layer,scan/broken-no-map-report.pdf,semantic/report.truth.json
