@@ -62,6 +62,9 @@ internal sealed class SNode
 
     internal List<SNode> Kids { get; } = [];
 
+    /// <summary>For a table found on an untagged page: what the detector knew about it, so a table cut by a page break can be joined.</summary>
+    internal PdfHtmlTable? Table { get; set; }
+
     /// <summary>The structure element a tagged node comes from; two nodes with the same key on neighbouring pages are one element.</summary>
     internal object? Key { get; set; }
 

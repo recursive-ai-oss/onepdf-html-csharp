@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "name": "hn-ja-keyvalue",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u56DB\u534A\u671F\u306E\u7D50\u679C"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u5730\u57DF\uFF1A \u6A2A\u6D5C"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u58F2\u4E0A\uFF1A \u540D\u53E4\u5C4B"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u6CE8\u6587\uFF1A \u4EAC\u90FD"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u8FD4\u54C1\uFF1A \u5927\u962A"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u5229\u76CA\u7387\uFF1A \u795E\u6238"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u5728\u5EAB\uFF1A \u5E83\u5CF6"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u76EE\u6A19\uFF1A \u9AD8\u677E"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u91D1\u984D\u306F\u5343\u5186\u5358\u4F4D\u3067\u3059\u3002"
+          }
+        ]
+      }
+    ]
+  }
+}

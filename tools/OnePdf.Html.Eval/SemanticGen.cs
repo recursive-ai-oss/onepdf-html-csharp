@@ -6,7 +6,7 @@ namespace OnePdf.Html.Eval;
 internal sealed record Run(string Text, string? Href = null);
 
 /// <summary>A cell of a generated table.</summary>
-internal sealed record Cell(string Text, int ColSpan = 1, int RowSpan = 1, bool Header = false);
+internal sealed record Cell(string Text, int ColSpan = 1, int RowSpan = 1, bool Header = false, bool Right = false);
 
 /// <summary>A list entry; <c>Nested</c> is a list inside the entry.</summary>
 internal sealed record Entry(string Text, ListBlock? Nested = null);
@@ -19,7 +19,22 @@ internal sealed record ParagraphBlock(Run[] Runs) : Block;
 
 internal sealed record ListBlock(bool Ordered, Entry[] Entries) : Block;
 
-internal sealed record TableBlock(Cell[][] HeaderRows, Cell[][] Rows) : Block;
+internal sealed record TableBlock(Cell[][] HeaderRows, Cell[][] Rows, TableStyle? Style = null) : Block;
+
+/// <summary>How a generated table is drawn; the structure (cells, spans, header cells) is the same whatever the look.</summary>
+internal enum TableLook { Full, None, HeaderRule, Zebra, RowRules }
+
+/// <summary>Look, column weights, and whether the layout repeats the header rows on every page (otherwise they are an ordinary first row).</summary>
+internal sealed record TableStyle(TableLook Look = TableLook.Full, double[]? Widths = null, bool RepeatHeader = true, bool BoldHeader = true, double Padding = 6, double FontSize = 10, double BorderWidth = 0.5, bool DarkBorder = false);
+
+/// <summary>Two blocks side by side; the truth reads the left one first.</summary>
+internal sealed record BesideBlock(Block[] Left, Block[] Right) : Block;
+
+/// <summary>A label and a value on each line, side by side. It is not a table: the truth is one paragraph per line.</summary>
+internal sealed record KeyValueBlock(string[][] Pairs) : Block;
+
+/// <summary>Contents lines: a title and a page number at the right edge. Not a table: one paragraph per line.</summary>
+internal sealed record TocBlock(string[][] Entries) : Block;
 
 internal sealed record FigureBlock(string Alt, int Seed) : Block;
 
@@ -28,7 +43,7 @@ internal sealed record NoteBlock(string Text) : Block;
 internal sealed record ColumnsBlock(Block[][] Columns) : Block;
 
 /// <summary>A generated document: the blocks it is built from. The same blocks make the PDF and the truth tree, so the truth is exact.</summary>
-internal sealed record GenDoc(string Name, string Title, Block[] Blocks);
+internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true, string Lang = "en", bool Rtl = false, string? Family = null, string[]? FontFiles = null);
 
 /// <summary>
 /// Builds tagged test documents with known structure: each block list is laid out as a PDF by the layout writer and, from the same
@@ -142,6 +157,7 @@ internal static class SemanticGen
             new NoteBlock("Forecasts assume stable exchange rates."),
         ]));
 
+        docs.AddRange(TableGen.Documents());
         return docs;
     }
 
@@ -150,11 +166,26 @@ internal static class SemanticGen
     {
         LayoutDocument.Compose(doc =>
         {
-            doc.Title(d.Title).Language("en");
+            doc.Title(d.Title).Language(d.Lang);
+            if (d.Rtl)
+            {
+                doc.RightToLeft();
+            }
+
+            foreach (string file in d.FontFiles ?? [])
+            {
+                doc.Fonts.Add(File.ReadAllBytes(file), d.Family!);
+            }
+
             doc.Page(page =>
             {
-                page.Size(PageSize.A5);
-                page.Margin(36);
+                if (d.Family is not null)
+                {
+                    page.DefaultTextStyle(t => t.FontFamily(d.Family));
+                }
+
+                page.Size(d.A4 ? PageSize.A4 : PageSize.A5);
+                page.Margin(d.A4 ? 48 : 36);
                 page.Content().Column(col =>
                 {
                     col.Spacing(8);
@@ -194,26 +225,41 @@ internal static class SemanticGen
                 slot.List(list => FillList(list, l));
                 break;
             case TableBlock t:
-                slot.Table(table =>
+                EmitTable(t, slot);
+                break;
+            case BesideBlock bs:
+                slot.Row(r =>
                 {
-                    int cols = t.Rows.Concat(t.HeaderRows).Max(r => r.Sum(c => c.ColSpan));
-                    table.Columns(c =>
+                    r.Spacing(24);
+                    r.RelativeItem(1).Column(c => { c.Spacing(8); foreach (Block x in bs.Left) { Emit(x, c.Item()); } });
+                    r.RelativeItem(2).Column(c => { c.Spacing(8); foreach (Block x in bs.Right) { Emit(x, c.Item()); } });
+                });
+                break;
+            case KeyValueBlock kv:
+                slot.Column(c =>
+                {
+                    c.Spacing(4);
+                    foreach (string[] p in kv.Pairs)
                     {
-                        for (int i = 0; i < cols; i++)
+                        c.Item().Row(r =>
                         {
-                            c.Relative(1);
-                        }
-                    });
-                    table.CellBorder(0.5, Colors.Grey);
-                    table.CellPadding(4);
-                    foreach (Cell[] row in t.HeaderRows)
-                    {
-                        table.HeaderRow(r => Cells(r, row));
+                            r.ConstantItem(130).Text(p[0]).FontSize(10).Bold();
+                            r.RelativeItem().Text(p[1]).FontSize(10);
+                        });
                     }
-
-                    foreach (Cell[] row in t.Rows)
+                });
+                break;
+            case TocBlock toc:
+                slot.Column(c =>
+                {
+                    c.Spacing(4);
+                    foreach (string[] p in toc.Entries)
                     {
-                        table.Row(r => Cells(r, row));
+                        c.Item().Row(r =>
+                        {
+                            r.RelativeItem().Text(p[0]).FontSize(10);
+                            r.ConstantItem(30).Text(p[1]).FontSize(10).AlignRight();
+                        });
                     }
                 });
                 break;
@@ -244,7 +290,54 @@ internal static class SemanticGen
         }
     }
 
-    private static void Cells(TableRowDescriptor r, Cell[] row)
+    private static void EmitTable(TableBlock t, Slot slot)
+    {
+        TableStyle st = t.Style ?? new TableStyle();
+        slot.Table(table =>
+        {
+            int cols = t.Rows.Concat(t.HeaderRows).Max(r => r.Sum(c => c.ColSpan));
+            table.Columns(c =>
+            {
+                for (int i = 0; i < cols; i++)
+                {
+                    c.Relative(st.Widths is not null && i < st.Widths.Length ? st.Widths[i] : 1);
+                }
+            });
+            if (st.Look == TableLook.Full)
+            {
+                table.CellBorder(st.BorderWidth, st.DarkBorder ? Colors.Black : Colors.Grey);
+            }
+
+            if (st.Look == TableLook.Zebra)
+            {
+                table.RowBackground(i => i % 2 == 1 ? Colors.LightGrey : null);
+            }
+
+            table.CellPadding(st.Padding);
+            bool rule = st.Look is TableLook.HeaderRule or TableLook.RowRules;
+            foreach (Cell[] row in t.HeaderRows)
+            {
+                if (st.RepeatHeader)
+                {
+                    table.HeaderRow(r => Cells(r, row, st, rule, st.BoldHeader));
+                }
+                else
+                {
+                    table.Row(r => Cells(r, row, st, rule, st.BoldHeader));
+                }
+            }
+
+            for (int i = 0; i < t.Rows.Length; i++)
+            {
+                Cell[] row = t.Rows[i];
+                bool last = i == t.Rows.Length - 1;
+                bool rowRule = st.Look == TableLook.RowRules || (st.Look == TableLook.HeaderRule && last);
+                table.Row(r => Cells(r, row, st, rowRule, false));
+            }
+        });
+    }
+
+    private static void Cells(TableRowDescriptor r, Cell[] row, TableStyle st, bool rule, bool bold)
     {
         foreach (Cell c in row)
         {
@@ -254,7 +347,27 @@ internal static class SemanticGen
                 cell.Span(c.ColSpan, c.RowSpan);
             }
 
-            cell.Text(c.Text).FontSize(10);
+            if (rule)
+            {
+                cell.CellBorderBottom(0.75, Colors.Black);
+            }
+
+            bool strong = bold || c.Header;
+            if (c.Header && !bold)
+            {
+                cell.RowHeader();
+            }
+
+            TextDescriptor text = cell.Text(c.Text).FontSize(st.FontSize);
+            if (strong)
+            {
+                text.Bold();
+            }
+
+            if (c.Right)
+            {
+                text.AlignRight();
+            }
         }
     }
 
@@ -345,6 +458,27 @@ internal static class SemanticGen
 
                         td.Add(Node.TextLeaf(c.Text));
                     }
+                }
+
+                break;
+            case BesideBlock bs:
+                foreach (Block inner in bs.Left.Concat(bs.Right))
+                {
+                    TruthBlock(inner, into);
+                }
+
+                break;
+            case KeyValueBlock kv:
+                foreach (string[] pair in kv.Pairs)
+                {
+                    into.Add(new Node("P")).Add(Node.TextLeaf(pair[0] + " " + pair[1]));
+                }
+
+                break;
+            case TocBlock toc:
+                foreach (string[] entry in toc.Entries)
+                {
+                    into.Add(new Node("P")).Add(Node.TextLeaf(entry[0] + " " + entry[1]));
                 }
 
                 break;

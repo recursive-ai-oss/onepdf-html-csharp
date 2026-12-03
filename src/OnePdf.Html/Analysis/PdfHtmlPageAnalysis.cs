@@ -31,6 +31,7 @@ public sealed class PdfHtmlLink
 public sealed class PdfHtmlPageAnalysis
 {
     private readonly Lazy<PdfDisplayList> _displayList;
+    private readonly Lazy<IReadOnlyList<PdfHtmlTable>> _tables;
 
     internal PdfHtmlPageAnalysis(int pageIndex, PdfPage page, double width, double height, PdfPageText textLayer, PdfHtmlPageText text,
         IReadOnlyList<PdfHtmlLink> links, List<PdfHtmlDiagnostic> diagnostics, Func<PdfDisplayList> displayList)
@@ -44,6 +45,7 @@ public sealed class PdfHtmlPageAnalysis
         Links = links;
         Diagnostics = diagnostics;
         _displayList = new Lazy<PdfDisplayList>(displayList, LazyThreadSafetyMode.ExecutionAndPublication);
+        _tables = new Lazy<IReadOnlyList<PdfHtmlTable>>(() => TableDetector.Detect(this), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>The zero-based page index.</summary>
@@ -74,4 +76,11 @@ public sealed class PdfHtmlPageAnalysis
 
     /// <summary>The page interpreted into a display list at scale 1, in points, annotation appearances included. Built on first use, then shared.</summary>
     public PdfDisplayList DisplayList => _displayList.Value;
+
+    /// <summary>
+    /// The tables found on the page, top to bottom: ruled ones from the page's rules, others from the way words line up. Found on first use (the page's drawing
+    /// is read again for rules only when its text has rows of separate cells), then shared. Text that belongs to a table is also still in <see cref="Text"/>;
+    /// <see cref="PdfHtmlTables.Flow"/> places tables among the text blocks.
+    /// </summary>
+    public IReadOnlyList<PdfHtmlTable> Tables => _tables.Value;
 }

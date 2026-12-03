@@ -139,9 +139,16 @@ internal sealed partial class UntaggedBuilder
         SNode? header = null;
         SNode? footer = null;
         PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
-        foreach (PdfHtmlTextBlock block in _p.Analysis.Text.Blocks)
+        foreach (object item in PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables))
         {
             c.CancellationToken.ThrowIfCancellationRequested();
+            if (item is PdfHtmlTable table)
+            {
+                AddTable(table);
+                continue;
+            }
+
+            var block = (PdfHtmlTextBlock)item;
             if (block.Lines.Count == 0)
             {
                 continue;
