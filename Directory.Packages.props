@@ -14,7 +14,11 @@
     <PackageVersion Include="RecursiveAI.OneImage.Svg" Version="1.11.3-preview.1" />
     <PackageVersion Include="RecursiveAI.OneImage.Text" Version="1.11.3-preview.1" />
     <PackageVersion Include="RecursiveAI.OneHtml" Version="1.7.0" />
-    <PackageVersion Include="RecursiveAI.OneOcr" Version="1.1.0" />
+    <PackageVersion Include="RecursiveAI.OneOcr" Version="1.2.0-preview.1" />
+    <PackageVersion Include="RecursiveAI.OneOcr.Models.Cjk" Version="1.2.0-preview.1" />
+    <PackageVersion Include="RecursiveAI.OneOcr.Models.Arabic" Version="1.2.0-preview.1" />
+    <PackageVersion Include="RecursiveAI.OneOcr.Models.Hebrew" Version="1.2.0-preview.1" />
+    <PackageVersion Include="RecursiveAI.OneOcr.Models.Indic" Version="1.2.0-preview.1" />
     <PackageVersion Include="RecursiveAI.OneRender.Pdf" Version="1.6.0-preview.3" />
   </ItemGroup>
   <ItemGroup>

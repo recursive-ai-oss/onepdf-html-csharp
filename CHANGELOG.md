@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- OCR for Chinese, Japanese (also vertical lines), Korean, Arabic, Persian, Urdu, Hebrew and nine Indic languages. Add `RecursiveAI.OneOcr.Models.Cjk`, `.Arabic`, `.Hebrew` or `.Indic` to the application; the default engine uses the models they install beside it. `OcrTextSourceOptions.Languages` and the tool's `--ocr-lang` pass the document's languages to the recogniser, and a language whose model is not installed gives `ocr-language-unsupported`. The `onepdf-html` tool includes all four families. Measured on preview packages: scanned CJK pages 0.3 % text error (48.8 % before), Arabic and Hebrew 4.5 % (89.7 % before).
+
+### Changed
+
+- The OCR package uses OneOcr 1.2.0 (preview). With the family models installed, a few Latin scans read slightly differently unless `Languages` names the language.
+
 ### Fixed
 
 - A page with too many stroked segments for its picture to be drawn in reasonable time and memory (over a million flattened segments together, or over a hundred thousand in one path; a page of 1,000,000 segments takes about two seconds and 0.8 GB) is not drawn: the converter counts the segments from the page's own content, with no clock, and past the bound (`RasterBudget`) reports `raster-failed` and goes on without the picture. Text, links and vector output are unaffected; a figure that needed the picture is left out. The bound is the same for every run and machine. Strokes that lie over themselves (plots drawn as a staircase of thousands of tiny steps) are drawn, since OneImage 1.11.3 resolves them in linear time.
