@@ -86,20 +86,12 @@ internal sealed class SemanticEmitter : PageEmitter
         page.Footer.AddRange(extra.Footer);
         page.Asides.AddRange(extra.Asides);
 
-        // The document element (and any wrapper that writes no element of its own) would hold the whole tagged part as one block: open it, so the
-        // text the tree left out can go between its children.
-        var tagged = page.Blocks;
-        for (int i = 0; i < tagged.Count;)
+        // The document element (and any wrapper that writes no element of its own) holds the whole tagged part as one block: put the text the tree
+        // left out between its children, and keep the wrapper itself, whose key joins it to the next page's.
+        List<SNode> tagged = page.Blocks;
+        while (tagged.Count == 1 && tagged[0].Tag.Length == 0 && tagged[0].Runs is not { Count: > 0 } && tagged[0].Kids.Count > 0)
         {
-            SNode w = tagged[i];
-            if (w.Tag.Length == 0 && w.Runs is not { Count: > 0 } && w.Kids.Count > 0)
-            {
-                tagged.RemoveAt(i);
-                tagged.InsertRange(i, w.Kids);
-                continue;
-            }
-
-            i++;
+            tagged = tagged[0].Kids;
         }
 
         // Tagged elements with no text of their own (a figure) take the order of the element before them.
