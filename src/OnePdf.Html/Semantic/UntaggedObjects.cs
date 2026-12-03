@@ -18,6 +18,12 @@ internal sealed partial class UntaggedBuilder
             return false;
         }
 
+        // A web or e-mail address on a line of its own is a line of its own (a DOI under a title), not the end of the text before it.
+        if (RunBuilder.PlainText(b.Runs).Trim() is { Length: > 0 } bt && !bt.Contains(' ', StringComparison.Ordinal) && IsAddress(bt))
+        {
+            return false;
+        }
+
         return (a.OpenEnd || a.FullEnd) && b.LowerStart || a.OpenEnd && b.OpenStart && !b.StartsUpper;
     }
 
@@ -325,7 +331,7 @@ internal sealed partial class UntaggedBuilder
 
     /// <summary>
     /// A running head or foot that the text layer kept in one block with the text under it (or over it) is cut off as a block of its own when the document's
-    /// sample shows it repeating and it stands apart from the neighbouring line, so it is page furniture and not the first line of a paragraph or a note.
+    /// sample shows it repeating in the band of the page, so it is page furniture and not the first line of a paragraph or a note.
     /// </summary>
     private List<(object Item, int Order)> SplitFurnitureLines(List<(object Item, int Order)> items, PdfRectangle page, bool turned)
     {
@@ -460,7 +466,7 @@ internal sealed partial class UntaggedBuilder
         for (int i = 0; i < items.Count; i++)
         {
             if (items[i].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 } bb || !bb.Lines.All(static l => !l.IsVertical && l.Direction == PdfTextDirection.LeftToRight && l.Words.Count == 1
-                && l.Words[0].Text.Length == 1 && Bullets.Contains(l.Words[0].Text[0], StringComparison.Ordinal)))
+                && l.Words[0].Text.Length == 1 && IsBulletChar(l.Words[0].Text[0])))
             {
                 continue;
             }
@@ -526,7 +532,7 @@ internal sealed partial class UntaggedBuilder
                 PdfHtmlTextLine nl = next.Lines[0];
                 double size = Math.Max(1, nl.Bounds.Top - nl.Bounds.Bottom);
                 if (!nl.IsVertical && Math.Abs(nl.Bounds.Left - text.Lines[0].Bounds.Left) < size * 0.6 && last.Bounds.Bottom - nl.Bounds.Top is var gap && gap > -size * 0.3 && gap < size * 0.8
-                    && next.Lines.All(l => l.Words.Count > 0 && !Bullets.Contains(l.Words[0].Text[0], StringComparison.Ordinal)) && next.Role == text.Role)
+                    && next.Lines.All(l => l.Words.Count > 0 && !IsBulletChar(l.Words[0].Text[0])) && next.Role == text.Role)
                 {
                     lines.AddRange(next.Lines);
                     bounds = Union(bounds, next.Bounds);
@@ -573,7 +579,7 @@ internal sealed partial class UntaggedBuilder
                 {
                     PdfHtmlTextWord word = l.Words[w];
                     double size = Math.Max(word.FontSize, 1);
-                    if (word.Text.Length > 0 && Bullets.Contains(word.Text[0], StringComparison.Ordinal)
+                    if (word.Text.Length > 0 && IsBulletChar(word.Text[0])
                         && word.Bounds.Left - l.Words[w - 1].Bounds.Right >= size * 2.5)
                     {
                         cut = w;

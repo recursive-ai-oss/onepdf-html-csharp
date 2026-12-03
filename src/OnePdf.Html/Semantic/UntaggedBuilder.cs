@@ -607,6 +607,12 @@ internal sealed partial class UntaggedBuilder
                 j = i + 1;
             }
 
+            // A first column of bullets and nothing else is the markers of a list, with its text in the second: rows read across, not columns.
+            if (j - i >= 3 && Enumerable.Range(i, j - i).All(r => cells[r][0].Count == 1 && cells[r][0][0].Text.Length == 1 && IsBulletChar(cells[r][0][0].Text[0])))
+            {
+                j = i + 1;
+            }
+
             if (j - i < 3 || k < 2)
             {
                 plain.Add(lines[i]);
@@ -907,7 +913,7 @@ internal sealed partial class UntaggedBuilder
     }
 
     /// <summary>True for a web address, a DOI link or an e-mail address standing alone.</summary>
-    private static bool IsAddress(string t) =>
+    internal static bool IsAddress(string t) =>
         t.Contains("://", StringComparison.Ordinal) || t.StartsWith("www.", StringComparison.OrdinalIgnoreCase) || t.Contains('@') && t.Contains('.');
 
     /// <summary>
@@ -1763,6 +1769,43 @@ internal sealed partial class UntaggedBuilder
 
     // ------------------------------------------------------------------ list markers
 
+    private static bool IsBulletChar(char c) => Bullets.Contains(c, StringComparison.Ordinal);
+
+    private HashSet<(char Char, int Left)>? _puaMarkers;
+
+    /// <summary>
+    /// A lone private-use character that opens at least two lines of the page at one left edge: symbol fonts such as OpenSymbol and Wingdings draw their list
+    /// discs there and the text layer has no other name for them. One such character on its own may be a math symbol, so a single line is not enough.
+    /// </summary>
+    private bool IsPageBullet(char c, double left)
+    {
+        if (c is < '' or > '')
+        {
+            return false;
+        }
+
+        if (_puaMarkers is null)
+        {
+            var counts = new Dictionary<(char, int), int>();
+            foreach (PdfHtmlTextBlock b in _blocks)
+            {
+                foreach (PdfHtmlTextLine l in b.Lines)
+                {
+                    if (!l.IsVertical && l.Words.Count > 1 && l.Words[0].Text is { Length: 1 } t && t[0] is >= '' and <= '')
+                    {
+                        var key = (t[0], (int)Math.Round(l.Words[0].Bounds.Left / 3));
+                        counts[key] = counts.GetValueOrDefault(key) + 1;
+                    }
+                }
+            }
+
+            _puaMarkers = [.. counts.Where(static kv => kv.Value >= 2).Select(static kv => kv.Key)];
+        }
+
+        int slot = (int)Math.Round(left / 3);
+        return _puaMarkers.Contains((c, slot)) || _puaMarkers.Contains((c, slot - 1)) || _puaMarkers.Contains((c, slot + 1));
+    }
+
     private static readonly string Bullets = "\u2022\u00B7\u25AA\u25A0\u25CF\u25CB\u25E6\u2023\u27A2\u27A4\u25BA\u2043\u25AB\u25A1\u2756\u2713\u2714\u29BF\u25C6\u25C7\u2219\uF0B7\uF0A7\uF0D8";
 
     private bool StartsWithMarker(PdfHtmlTextLine line, out Marker? marker)
@@ -1788,13 +1831,13 @@ internal sealed partial class UntaggedBuilder
         }
 
         // A bullet is a lone symbol, or a strong bullet glued to the text.
-        if (t.Length == 1 && (Bullets.Contains(t[0], StringComparison.Ordinal) || t[0] is '-' or '\u2013' or '\u2014' or '*' or '\u2212') && line.Words.Count > 1)
+        if (t.Length == 1 && (IsBulletChar(t[0]) || IsPageBullet(t[0], w0.Bounds.Left) || t[0] is '-' or '\u2013' or '\u2014' or '*' or '\u2212') && line.Words.Count > 1)
         {
             marker = new Marker(false, '*', 0, 1, w0.Bounds.Left, t);
             return true;
         }
 
-        if (t.Length > 1 && Bullets.Contains(t[0], StringComparison.Ordinal))
+        if (t.Length > 1 && IsBulletChar(t[0]))
         {
             marker = new Marker(false, '*', 0, 0, w0.Bounds.Left, t[..1]);
             return true;

@@ -274,8 +274,9 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
     }
 
     /// <summary>
-    /// The first and the last line of a block of more than three lines, each as a block of its own, when it stands apart from the line next to it (a gap of at
-    /// least its own height): the text layer kept a running head or foot in one block with the page's text.
+    /// The first and the last line of a block of more than three lines, each as a block of its own, when it does not overlap the line next to it: the text layer
+    /// may have kept a running head or foot in one block with the page's text. Only lines in a band of the page that repeat on other pages become furniture
+    /// (see <see cref="FurnitureKey"/>), so a first line that is just a first line is untouched.
     /// </summary>
     internal static IEnumerable<(PdfHtmlTextBlock Mini, bool Head)> EdgeLines(PdfHtmlTextBlock b)
     {
@@ -289,9 +290,8 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
         {
             PdfHtmlTextLine l = head ? b.Lines[0] : b.Lines[n - 1];
             PdfHtmlTextLine near = head ? b.Lines[1] : b.Lines[n - 2];
-            double h = Math.Max(1, l.Bounds.Top - l.Bounds.Bottom);
             double gap = head ? l.Bounds.Bottom - near.Bounds.Top : near.Bounds.Bottom - l.Bounds.Top;
-            if (!l.IsVertical && l.Words.Count > 0 && gap >= h * 0.9)
+            if (!l.IsVertical && l.Words.Count > 0 && gap >= -1)
             {
                 yield return (new PdfHtmlTextBlock([l], l.Bounds, PdfTextRole.Body, false), head);
             }
