@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Fixed-layout output: a page that sends thousands of elements to the page picture (a tiling pattern whose cells overlap) cuts at most 256 pieces from it and reports the rest as `raster-limit`; before, each was cropped and encoded on its own, which took 20 seconds and used up the page's assets before its fonts were written.
+- A figure whose page picture cannot be drawn (a page whose transforms leave the finite range) is left out with a `raster-failed` error, in both modes; before, the conversion failed.
+- Fixed-layout output: a glyph width beyond what the font tables can store, and a noncharacter or out-of-range code point as a glyph's text, no longer fail the whole file.
+- The command-line tool collects garbage eagerly (no background collections, memory conservation on), so its peak memory follows the live data instead of the allocation rate.
 - Semantic output, untagged pages: lines of text that run sideways on the displayed page (a page turned by `/Rotate`, a table drawn along the long edge of an upright page) were taken for scraps of one line drawn along a curve and hidden as decoration; they are paragraphs now.
 - Fixed-layout output: glyphs with no Unicode value that the page's text layer has no word for (a broken layer under recognised text, form field and annotation appearances, glyphs drawn twice) are drawn from generated content, so they are no longer part of the copied text. A page with a broken text layer now reads as the recognised text alone (content error 165 % to 0.1 % on the broken-layer set).
 - A page whose only pictures are smaller than 64 by 64 samples (colour swatches, bullets) is no longer taken for a scan, so it is not drawn for the ink check or read by the recogniser; a one-page colour-space file converts in 0.08 s instead of 0.55 s.
