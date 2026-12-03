@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Fuzz targets for every untrusted-input path of the converters. Run under libFuzzer with SharpFuzz coverage instrumentation (see fuzz/README.md),
+       so it is not trimmed or published as an app, and it is never packed. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).Fuzz</RootNamespace>
+    <AssemblyName>OnePdf.Html.Fuzz</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <!-- A harness must record any exception that escapes the code under test. -->
+    <NoWarn>$(NoWarn);CA1031;CA1305;CA1303;CA1307;CA1308;CA1310;CA1707;CA1812;CA1822;CA1859;CA1861;CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Text" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+    <PackageReference Include="RecursiveAI.OnePdf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The output-safety check is shared with the tests and the corpus sweep. -->
+    <Compile Include="../Shared/OutputSafety.cs" Link="OutputSafety.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/OnePdf.Html/OnePdf.Html.csproj" />
+    <ProjectReference Include="../../src/OnePdf.Html.Ocr/OnePdf.Html.Ocr.csproj" />
+    <ProjectReference Include="../../src/OnePdf.Html.Render/OnePdf.Html.Render.csproj" />
+    <ProjectReference Include="../../src/OnePdf.Html.Tool/OnePdf.Html.Tool.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -25,6 +25,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The output-safety check is shared with the fuzz targets and the corpus sweep. -->
+    <Compile Include="../../fuzz/Shared/OutputSafety.cs" Link="OutputSafety.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/OnePdf.Html.Render/OnePdf.Html.Render.csproj" />
     <ProjectReference Include="../../src/OnePdf.Html.Tool/OnePdf.Html.Tool.csproj" />
   </ItemGroup>

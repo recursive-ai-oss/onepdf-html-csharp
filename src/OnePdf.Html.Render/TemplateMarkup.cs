@@ -13,6 +13,12 @@ internal static class TemplateMarkup
     private const int MaxNodes = 5000;
     private static readonly System.Buffers.SearchValues<char> BadNameChars = System.Buffers.SearchValues.Create("\"'<> =/");
 
+    // Elements that run code, embed another document or reach for a resource. The renderer runs no script, so this is defence in depth: whatever
+    // a template holds, what is written out carries none of them. SVG names are compared without regard to case (foreignObject).
+    private static bool IsDropped(string tag) =>
+        tag.ToLowerInvariant() is "script" or "style" or "template" or "iframe" or "frame" or "frameset" or "object" or "embed" or "applet" or "link" or "meta" or "base"
+            or "foreignobject" or "set" or "animate" or "animatetransform" or "animatemotion";
+
     private static bool IsVoid(string tag) =>
         tag is "area" or "base" or "br" or "col" or "embed" or "hr" or "img" or "input" or "link" or "meta" or "source" or "track" or "wbr";
 
@@ -97,7 +103,7 @@ internal static class TemplateMarkup
 
                     sb.Append("</span>");
                 }
-                else if (tag is not ("script" or "style" or "template" or "iframe" or "object" or "embed" or "link" or "meta" or "base"))
+                else if (!IsDropped(tag))
                 {
                     sb.Append('<').Append(tag);
                     foreach (Attr a in n.Attributes)

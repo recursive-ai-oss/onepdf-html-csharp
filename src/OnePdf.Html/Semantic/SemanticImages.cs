@@ -124,7 +124,8 @@ internal static class SemanticImages
 
         PdfImageSemantics s = d.Semantics;
         int comps = s.ColorSpace?.ComponentCount ?? 0;
-        return s.Decode is null && s.ColorKeyMask is null && comps is 1 or 3 && IsJpeg(d.EncodedData.Span);
+        // A browser reads the samples as sRGB, so a space that needs a conversion (ICC, Cal, Lab) is decoded and converted instead.
+        return s.Decode is null && s.ColorKeyMask is null && comps is 1 or 3 && ColorManagement.IsDevice(s.ColorSpace!) && IsJpeg(d.EncodedData.Span);
     }
 
     private static bool IsJpeg(ReadOnlySpan<byte> b) => b.Length > 4 && b[0] == 0xFF && b[1] == 0xD8;
@@ -151,6 +152,14 @@ internal static class SemanticImages
         }
 
         var px = new Rgba32[pixels];
+        // Pictures in CMYK, ICC, Cal or Lab spaces are converted once, the way the reference renderer converts them.
+        byte[]? managed = null;
+        if (!ColorManagement.IsDevice(d.ColorSpace))
+        {
+            managed = new byte[pixels * 3];
+            ColorManagement.ConvertSamples(d.ColorSpace, s, (int)pixels, managed);
+        }
+
         PdfImageAlpha? alpha = d.Alpha;
         for (int y = 0; y < d.Height; y++)
         {
@@ -161,8 +170,13 @@ internal static class SemanticImages
                 byte r;
                 byte g;
                 byte b;
-                switch (comps)
+                switch (managed is not null ? 0 : comps)
                 {
+                    case 0:
+                        r = managed![i * 3];
+                        g = managed[(i * 3) + 1];
+                        b = managed[(i * 3) + 2];
+                        break;
                     case 1:
                         r = g = b = s[o];
                         break;
@@ -172,11 +186,7 @@ internal static class SemanticImages
                         b = s[o + 2];
                         break;
                     default:
-                        // CMYK, 0 = no ink: the simple device conversion; a colour-managed one is the picture reader's business.
-                        int k = 255 - s[o + 3];
-                        r = (byte)((255 - s[o]) * k / 255);
-                        g = (byte)((255 - s[o + 1]) * k / 255);
-                        b = (byte)((255 - s[o + 2]) * k / 255);
+                        r = g = b = 0;
                         break;
                 }
 

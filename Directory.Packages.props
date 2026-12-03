@@ -21,5 +21,6 @@
   <ItemGroup>
     <!-- Measurement tools only (tools/). -->
     <PackageVersion Include="RecursiveAI.OnePdf.Layout" Version="1.25.1" />
+    <PackageVersion Include="SharpFuzz" Version="2.2.0" />
   </ItemGroup>
 </Project>
