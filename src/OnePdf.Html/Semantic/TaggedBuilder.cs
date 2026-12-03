@@ -22,6 +22,7 @@ internal sealed class TaggedBuilder
     private readonly Dictionary<SNode, (PdfRectangle Bounds, PdfHtmlTextLine Line)> _lastWord = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfHtmlTextLine, int> _lineIds = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<int> _done = [];
+    private readonly Dictionary<PdfHtmlTextLine, int> _lineBlock = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PageImage> _usedImages = new(ReferenceEqualityComparer.Instance);
     private readonly List<Frame> _frames = [];
     private readonly SNode _root = new("");
@@ -52,15 +53,15 @@ internal sealed class TaggedBuilder
     }
 
     /// <summary>
-    /// Whether the page's text is covered by its structure tree: at least four fifths of the visible characters belong to marked content the tree gives to
-    /// the page. A page the tree misses (untagged pages in a half-tagged file, a tree for other content) is built from its layout instead, as OnePDF's own
-    /// extraction falls back.
+    /// The share (0 to 1) of the page's visible characters that belong to marked content the structure tree gives the page. A page the tree misses
+    /// altogether (untagged pages in a half-tagged file, a tree for other content) has none and is built from its layout; on any other page the tree
+    /// decides what it covers and <see cref="UntaggedBuilder"/> reads the rest, as OnePDF's own extraction falls back.
     /// </summary>
-    internal static bool Covers(PdfHtmlPageAnalysis analysis, TagIndex tags)
+    internal static double Coverage(PdfHtmlPageAnalysis analysis, TagIndex tags)
     {
         if (analysis.Text.Origin != PdfHtmlTextOrigin.TextLayer || !tags.HasPage(analysis.PageIndex))
         {
-            return false;
+            return 0;
         }
 
         HashSet<int> mcids = tags.Mcids(analysis.PageIndex);
@@ -86,7 +87,58 @@ internal sealed class TaggedBuilder
             }
         }
 
-        return total > 0 && covered * 5 >= total * 4;
+        return total == 0 ? 0 : (double)covered / total;
+    }
+
+    /// <summary>
+    /// The lines of the page the tree does not cover (a line is left out when at least half of its visible characters are in tagged content), grouped
+    /// into blocks as the text layer has them, each with the block's index in the page's reading order.
+    /// </summary>
+    internal static List<PdfHtmlTextBlock> Leftover(PdfHtmlPageAnalysis analysis, TagIndex tags, out List<int> orders)
+    {
+        HashSet<int> mcids = tags.Mcids(analysis.PageIndex);
+        var result = new List<PdfHtmlTextBlock>();
+        orders = [];
+        IReadOnlyList<PdfHtmlTextBlock> blocks = analysis.Text.Blocks;
+        for (int bi = 0; bi < blocks.Count; bi++)
+        {
+            PdfHtmlTextBlock b = blocks[bi];
+            var lines = new List<PdfHtmlTextLine>();
+            foreach (PdfHtmlTextLine l in b.Lines)
+            {
+                int total = 0;
+                int tagged = 0;
+                foreach (PdfHtmlTextWord w in l.Words)
+                {
+                    if (!w.IsVisible || w.Text.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    total += w.Text.Length;
+                    if (w.MarkedContentId >= 0 && mcids.Contains(w.MarkedContentId))
+                    {
+                        tagged += w.Text.Length;
+                    }
+                }
+
+                if (total > 0 && tagged * 2 < total)
+                {
+                    lines.Add(l);
+                }
+            }
+
+            if (lines.Count == 0)
+            {
+                continue;
+            }
+
+            PdfRectangle bounds = lines.Count == b.Lines.Count ? b.Bounds : new PdfRectangle(lines.Min(static l => l.Bounds.Left), lines.Min(static l => l.Bounds.Bottom), lines.Max(static l => l.Bounds.Right), lines.Max(static l => l.Bounds.Top));
+            result.Add(new PdfHtmlTextBlock(lines, bounds, b.Role, b.IsTable));
+            orders.Add(bi);
+        }
+
+        return result;
     }
 
     internal static SPage Build(SemanticPageContext context, PageObjects objects, TagIndex tags)
@@ -98,10 +150,13 @@ internal sealed class TaggedBuilder
     private SPage Run()
     {
         EmitContext c = _p.Context;
-        foreach (PdfHtmlTextBlock block in _p.Analysis.Text.Blocks)
+        IReadOnlyList<PdfHtmlTextBlock> allBlocks = _p.Analysis.Text.Blocks;
+        for (int bi = 0; bi < allBlocks.Count; bi++)
         {
+            PdfHtmlTextBlock block = allBlocks[bi];
             foreach (PdfHtmlTextLine line in block.Lines)
             {
+                _lineBlock[line] = bi;
                 foreach (PdfHtmlTextWord w in line.Words)
                 {
                     if (w.MarkedContentId < 0)
@@ -160,13 +215,7 @@ internal sealed class TaggedBuilder
         Finish(_root, 0);
         page.Blocks.AddRange(_root.Kids);
         AddObjects(page);
-        for (int i = 0; i < _p.LinkUsed.Length; i++)
-        {
-            if (!_p.LinkUsed[i])
-            {
-                c.Report(PdfSeverity.Info, "link-unplaced", "a link that covers no text was left out of the reflowing output");
-            }
-        }
+        _p.ReportUnplacedLinks();
 
         return page;
     }
@@ -594,6 +643,13 @@ internal sealed class TaggedBuilder
         if (!_words.TryGetValue(mcid, out List<(PdfHtmlTextWord Word, PdfHtmlTextLine Line)>? words))
         {
             return;
+        }
+
+        // Remember where the top-level element's text first stands in the page's reading order, so text the tree leaves out can be put among it.
+        Frame? outer = _frames.Find(static f => f.Sn is not null);
+        if (outer?.Sn is { } top && _lineBlock.TryGetValue(words[0].Line, out int blockIndex) && (top.Order < 0 || blockIndex < top.Order))
+        {
+            top.Order = blockIndex;
         }
 
         foreach (Frame fr in _frames)

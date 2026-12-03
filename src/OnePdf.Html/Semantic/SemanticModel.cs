@@ -79,6 +79,9 @@ internal sealed class SNode
     /// <summary>The first character is an upper-case letter or a digit, so the text likely starts something new.</summary>
     internal bool StartsUpper { get; set; }
 
+    /// <summary>Where the text this node holds first appears in the page's reading order (its first text block's index), or -1 when unknown. Used to put inferred content among tagged content.</summary>
+    internal int Order { get; set; } = -1;
+
     internal double Left { get; set; }
 
     internal double Right { get; set; }

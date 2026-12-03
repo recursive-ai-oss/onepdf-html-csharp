@@ -21,6 +21,10 @@ internal sealed partial class UntaggedBuilder
         return (a.OpenEnd || a.FullEnd) && b.LowerStart || a.OpenEnd && b.OpenStart && !b.StartsUpper;
     }
 
+    private static bool SameLook(SNode a, SNode b) =>
+        a.Tag == "p" && b.Tag == "p" && a.Runs is { Count: > 0 } && Math.Abs(a.Size - b.Size) <= Math.Max(0.8, a.Size * 0.06) && a.Get("dir") == b.Get("dir")
+        && a.Get("class") is null && b.Get("class") is null;
+
     /// <summary>Whether list <paramref name="b"/> is the rest of list <paramref name="a"/>.</summary>
     internal static bool ContinuesList(SNode a, SNode b)
     {
@@ -57,13 +61,54 @@ internal sealed partial class UntaggedBuilder
         }
     }
 
+    /// <summary>
+    /// A heading set over several lines arrives as one heading per line when the extraction cut it into blocks: lines of one level that stand
+    /// together are one heading. One that grows to several sentences' length is body text set large (a slide's statement), not a heading.
+    /// </summary>
+    private void MergeHeadings()
+    {
+        for (int i = 0; i + 1 < _flow.Count;)
+        {
+            Flow a = _flow[i];
+            Flow b = _flow[i + 1];
+            if (a.Node.Tag == b.Node.Tag && a.Node.Tag.Length == 2 && a.Node.Tag[0] == 'h' && a.Node.Runs is { Count: > 0 } && b.Node.Runs is { Count: > 0 }
+                && Math.Abs(a.Node.Size - b.Node.Size) < Math.Max(0.8, a.Node.Size * 0.06) && a.Node.Get("dir") == b.Node.Get("dir")
+                && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.7
+                && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 1.5 && !EndsTerminal(RunBuilder.PlainText(a.Node.Runs)))
+            {
+                RunBuilder.Append(a.Node.Runs, b.Node.Runs);
+                a.Bounds = Union(a.Bounds, b.Bounds);
+                _flow.RemoveAt(i + 1);
+                continue;
+            }
+
+            i++;
+        }
+
+        foreach (Flow f in _flow)
+        {
+            if (f.Node.Tag.Length == 2 && f.Node.Tag[0] == 'h' && f.Node.Runs is { Count: > 0 } r && !_outlineTitles.Contains(DocumentContext.NormalizeKey(RunBuilder.PlainText(r))))
+            {
+                int chars = RunBuilder.PlainText(r).Length;
+                double lines = Math.Max(1, (f.Bounds.Top - f.Bounds.Bottom) / (f.Node.Size * 1.1));
+                if (lines > 3.2 || chars > 200 || lines > 2.2 && chars > 120)
+                {
+                    f.Node.Tag = "p";
+                }
+            }
+        }
+    }
+
     private void MergeBlockContinuations()
     {
         for (int i = 0; i + 1 < _flow.Count;)
         {
             Flow a = _flow[i];
             Flow b = _flow[i + 1];
-            if (a.Node.Tag == "p" && b.Node.Tag == "p" && Continues(a.Node, b.Node) && b.Node.LowerStart)
+            // Two paragraphs the extraction cut apart with no more space between them than between lines, the first not at a sentence end, are one.
+            bool tight = a.Node.OpenEnd && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.5
+                && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 0.6 && b.Node.Runs is { Count: > 0 } && SameLook(a.Node, b.Node);
+            if (a.Node.Tag == "p" && b.Node.Tag == "p" && (Continues(a.Node, b.Node) && b.Node.LowerStart || tight))
             {
                 RunBuilder.Append(a.Node.Runs!, b.Node.Runs!);
                 a.Node.OpenEnd = b.Node.OpenEnd;

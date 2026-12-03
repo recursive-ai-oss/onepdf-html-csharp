@@ -41,6 +41,21 @@ internal static class TagTruth
                     return;
                 }
 
+                if (mapped.Role == "Link")
+                {
+                    // The target the link's annotation carries (a /URI action), so links are compared by where they go, as the HTML's are.
+                    foreach (PdfStructureItem k in node.Children)
+                    {
+                        if (k is PdfObjectReference { IsAnnotation: true, Target: PdfDictionary annot }
+                            && annot.GetDictionary("A")?.GetString("URI")?.GetText() is { Length: > 0 } uri
+                            && (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            mapped.Attrs["href"] = uri;
+                            break;
+                        }
+                    }
+                }
+
                 bool hasElementKids = node.Children.Any(c => c is PdfStructureNode);
                 bool hasDirectContent = node.Children.Any(c => c is PdfMarkedContentReference);
                 if (!hasElementKids)

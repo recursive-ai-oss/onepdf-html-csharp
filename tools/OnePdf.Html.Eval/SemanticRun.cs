@@ -50,6 +50,7 @@ internal static class SemanticRun
                 continue;
             }
 
+            Structure.Coalesce(truth);
             List<Item> truthItems = Structure.Items(truth);
             if (truthItems.Count == 0)
             {
@@ -72,7 +73,10 @@ internal static class SemanticRun
                     try
                     {
                         Node found = HtmlMap.Map(Dom.Read(chrome, r.Html));
-                        tallies = StructureScore.Score(truthItems, Structure.Items(found), !o.Tagged);
+                        Structure.Coalesce(found);
+                        List<Item> foundItems = Structure.Items(found);
+                        tallies = StructureScore.Score(truthItems, foundItems, !o.Tagged);
+                        Dump(o, id, c.Name, truthItems, foundItems);
                         text = TextMetrics.ScorePage(truthText, Structure.Text(found));
                         ok = true;
                     }
@@ -96,6 +100,16 @@ internal static class SemanticRun
         File.WriteAllText(Path.Combine(o.Results, "semantic-files.csv"), FilesCsv(rows));
         Console.WriteLine(report);
         return 0;
+    }
+
+    /// <summary>Writes the truth items and the found items of one file as text, so a low score can be read item by item.</summary>
+    private static void Dump(Options o, string id, string converter, List<Item> truth, List<Item> found)
+    {
+        string dir = Path.Combine(o.Results, "items");
+        Directory.CreateDirectory(dir);
+        static string Line(Item i) => i.Kind + " [" + i.Attrs + "] " + i.Text;
+        File.WriteAllLines(Path.Combine(dir, id + "." + converter + ".truth.txt"), truth.Select(Line));
+        File.WriteAllLines(Path.Combine(dir, id + "." + converter + ".found.txt"), found.Select(Line));
     }
 
     private static string Untag(string source, string target)

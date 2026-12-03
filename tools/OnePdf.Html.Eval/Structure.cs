@@ -190,6 +190,49 @@ internal static class Structure
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Joins what producers and converters cut into pieces without meaning to: sibling captions with nothing between them are one caption (a
+    /// producer tags each line of a caption), and sibling links with nothing between them and the same target, or none, are one link (a
+    /// producer tags each fragment of an address). Both trees go through this, so no converter is favoured.
+    /// </summary>
+    internal static void Coalesce(Node root)
+    {
+        var stack = new Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            Node n = stack.Pop();
+            for (int i = 0; i + 1 < n.Kids.Count;)
+            {
+                Node a = n.Kids[i];
+                Node b = n.Kids[i + 1];
+                bool same = a.Role == b.Role && (a.Role == "Caption" || a.Role == "Link" && (a.Attr("href") ?? "") == (b.Attr("href") ?? ""));
+                if (same && a.Text.Length == 0 && b.Text.Length == 0)
+                {
+                    if (a.Role == "Caption")
+                    {
+                        a.Add(Node.TextLeaf(" "));
+                    }
+
+                    foreach (Node k in b.Kids)
+                    {
+                        a.Add(k);
+                    }
+
+                    n.Kids.RemoveAt(i + 1);
+                    continue;
+                }
+
+                i++;
+            }
+
+            foreach (Node k in n.Kids)
+            {
+                stack.Push(k);
+            }
+        }
+    }
+
     internal static List<Item> Items(Node root)
     {
         var o = new List<Item>();
@@ -421,8 +464,13 @@ internal static class StructureScore
         return Similar(t.Text, f.Text);
     }
 
+    /// <summary>Text with every white space removed: where a space falls (between CJK words, around punctuation) is not what an item says.</summary>
+    private static string Squash(string s) => s.Any(char.IsWhiteSpace) ? string.Concat(s.Where(static c => !char.IsWhiteSpace(c))) : s;
+
     private static bool Similar(string a, string b)
     {
+        a = Squash(a);
+        b = Squash(b);
         if (a == b)
         {
             return true;

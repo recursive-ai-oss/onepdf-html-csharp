@@ -56,12 +56,70 @@ internal sealed class SemanticEmitter : PageEmitter
         var pc = new SemanticPageContext(c, stats);
         PageObjects objects = PageObjects.For(doc, a);
         TagIndex? tags = doc.Facts.Tags;
-        if (tags is not null && TaggedBuilder.Covers(a, tags))
+        if (tags is not null && TaggedBuilder.Coverage(a, tags) > 0)
         {
-            return TaggedBuilder.Build(pc, objects, tags);
+            return Mix(pc, objects, tags);
         }
 
         return new UntaggedBuilder(pc, objects).Build();
+    }
+
+    /// <summary>
+    /// A page the tree covers in part: the tree decides what it covers, the layout is read for the text it leaves out, and that text is put among the
+    /// tagged elements by where it stands in the page's reading order (an element goes before the first tagged element that starts later).
+    /// </summary>
+    private static SPage Mix(SemanticPageContext pc, PageObjects objects, TagIndex tags)
+    {
+        PdfHtmlPageAnalysis a = pc.Analysis;
+        List<PdfHtmlTextBlock> rest = TaggedBuilder.Leftover(a, tags, out List<int> orders);
+        pc.DeferLinkReport = rest.Count > 0;
+        SPage page = TaggedBuilder.Build(pc, objects, tags);
+        if (rest.Count == 0)
+        {
+            return page;
+        }
+
+        SPage extra = new UntaggedBuilder(pc, objects, rest, orders).Build();
+        pc.DeferLinkReport = false;
+        pc.ReportUnplacedLinks();
+        page.Header.AddRange(extra.Header);
+        page.Footer.AddRange(extra.Footer);
+        page.Asides.AddRange(extra.Asides);
+
+        // Tagged elements with no text of their own (a figure) take the order of the element before them.
+        var tagged = page.Blocks;
+        var orderOf = new int[tagged.Count];
+        int last = 0;
+        for (int i = 0; i < tagged.Count; i++)
+        {
+            if (tagged[i].Order >= 0)
+            {
+                last = tagged[i].Order;
+            }
+
+            orderOf[i] = last;
+        }
+
+        var merged = new List<SNode>(tagged.Count + extra.Blocks.Count);
+        int next = 0;
+        foreach (SNode n in extra.Blocks)
+        {
+            while (next < tagged.Count && orderOf[next] <= n.Order)
+            {
+                merged.Add(tagged[next++]);
+            }
+
+            merged.Add(n);
+        }
+
+        while (next < tagged.Count)
+        {
+            merged.Add(tagged[next++]);
+        }
+
+        tagged.Clear();
+        tagged.AddRange(merged);
+        return page;
     }
 
     internal override bool IsEmpty(object model) => model is SPage { Blocks.Count: 0 };

@@ -6,7 +6,7 @@ namespace OnePdf.Html.Eval;
 /// Maps a browser DOM (serialised by <see cref="Dom"/>) to the shared tree. This is the contract a semantic converter is judged by:
 /// <c>h1</c>-<c>h6</c> (or <c>role=heading</c> with <c>aria-level</c>), <c>p</c>, <c>ul</c>/<c>ol</c> with <c>li</c>, <c>table</c> with
 /// <c>tr</c>/<c>th</c>/<c>td</c> (<c>colspan</c>, <c>rowspan</c>) and <c>caption</c>, <c>figure</c> or <c>img</c> (<c>alt</c>) with <c>figcaption</c>,
-/// <c>a[href]</c>, and any element with <c>role=doc-footnote</c> or <c>doc-endnote</c> as a note. Everything else is a transparent container.
+/// <c>a[href]</c>, and any element with <c>role=doc-footnote</c> or <c>doc-endnote</c> as a note, and `doc-pageheader` or `doc-pagefooter` as an artifact. Everything else is a transparent container.
 /// </summary>
 internal static class HtmlMap
 {
@@ -53,6 +53,12 @@ internal static class HtmlMap
     {
         string tag = el["t"]!.GetValue<string>();
         string? role = A(el, "role");
+        if (role is "doc-pageheader" or "doc-pagefooter")
+        {
+            // Running heads and feet marked by their ARIA role are page furniture, like the tags' artifacts: not content in either tree.
+            return new Node("Artifact");
+        }
+
         Node n;
         switch (tag)
         {
