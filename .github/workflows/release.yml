@@ -4,9 +4,10 @@ name: release
 # workflow through Trusted Publishing: the job exchanges its GitHub identity token for
 # a short-lived API key, so no key is stored in the repository or its secrets.
 #
-# Three jobs, each with only the permissions it needs:
+# Four jobs, each with only the permissions it needs:
 #   verify   the tag is well formed, on main, CI passed on that commit, the changelog has the version
-#   publish  build, test, pack, attest, push to nuget.org
+#   native   pack the command-line tool's native package on a runner of each operating system
+#   publish  build, test, pack, attest, push to nuget.org (the tool's top-level package last)
 #   release  create the GitHub release with the changelog section as notes and the packages attached
 on:
   push:
@@ -63,8 +64,45 @@ jobs:
           awk -v heading="## [$version]" 'index($0, heading) == 1 { found = 1 } END { exit !found }' CHANGELOG.md \
             || { echo "::error::CHANGELOG.md has no \"## [$version]\" section"; exit 1; }
 
-  publish:
+  native:
+    # Native AOT does not cross-compile between operating systems, so each tool package that holds a native executable is packed on a runner
+    # of its own operating system. The publish job collects them.
     needs: verify
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: windows-latest, rid: win-x64 }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep build output out of the checkout
+        run: echo "ONEPDF_HTML_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Native AOT toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Pack the native tool package
+        run: dotnet pack src/OnePdf.Html.Tool -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/tool"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tool-${{ matrix.rid }}
+          path: |
+            ${{ runner.temp }}/tool/*.nupkg
+            ${{ runner.temp }}/tool/*.snupkg
+          if-no-files-found: error
+
+  publish:
+    needs: [verify, native]
     runs-on: ubuntu-latest
     environment: nuget
     permissions:
@@ -105,7 +143,18 @@ jobs:
         # Every package in the solution, from the binaries the tests ran on. Symbols come out as a .snupkg file.
         run: |
           dotnet pack OnePdf.Html.slnx -c Release --no-build -o "$RUNNER_TEMP/packages"
-          ls -l "$RUNNER_TEMP/packages"
+          # The tool's package for platforms without a native build: framework-dependent, runs wherever .NET is installed.
+          dotnet pack src/OnePdf.Html.Tool -c Release -r any -p:PublishAot=false -o "$RUNNER_TEMP/packages"
+
+      - name: Add the native tool packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tool-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/packages
+
+      - name: List the packages
+        run: ls -l "$RUNNER_TEMP/packages"
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -133,8 +182,17 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
-          # --no-symbols: pushing a .nupkg would otherwise also push the .snupkg beside it, and the next line pushes it again.
-          dotnet nuget push "$RUNNER_TEMP/packages/*.nupkg" --api-key "$NUGET_API_KEY" --no-symbols \
+          # --no-symbols: pushing a .nupkg would otherwise also push the .snupkg beside it, and the symbols are pushed on their own below.
+          # The tool's top-level package names the platform packages, so it goes last: nuget.org must have every platform package
+          # before anyone can install the tool.
+          for pkg in "$RUNNER_TEMP"/packages/*.nupkg; do
+            case "$pkg" in
+              */RecursiveAI.OnePdf.Html.Tool.[0-9]*.nupkg) continue ;;
+            esac
+            dotnet nuget push "$pkg" --api-key "$NUGET_API_KEY" --no-symbols \
+              --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+          dotnet nuget push "$RUNNER_TEMP"/packages/RecursiveAI.OnePdf.Html.Tool.[0-9]*.nupkg --api-key "$NUGET_API_KEY" --no-symbols \
             --source https://api.nuget.org/v3/index.json --skip-duplicate
           dotnet nuget push "$RUNNER_TEMP/packages/*.snupkg" --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json --skip-duplicate
