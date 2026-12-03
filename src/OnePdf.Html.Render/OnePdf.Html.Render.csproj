@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="$(LibName).Tests" />
+    <InternalsVisibleTo Include="$(LibName).Fuzz" />
     <InternalsVisibleTo Include="$(LibName).Render.Tests" />
   </ItemGroup>
 

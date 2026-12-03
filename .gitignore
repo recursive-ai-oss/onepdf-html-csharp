@@ -19,6 +19,7 @@
 !/src/
 !/tests/
 !/tools/
+!/fuzz/
 !/testdata/
 !/docs/
 

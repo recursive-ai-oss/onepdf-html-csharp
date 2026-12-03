@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Converts every PDF of a corpus to HTML in both modes, each in its own process, and writes a CSV of outcome, time and peak memory.
+       Not part of the packages. Send build output out of the tree with -p:ArtifactsPath=<dir> or ONEPDF_HTML_ARTIFACTS. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OnePdf.Html.Sweep</RootNamespace>
+    <AssemblyName>OnePdf.Html.Sweep</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1031;CA1305;CA1303;CA1307;CA1308;CA1310;CA1707;CA1812;CA1822;CA1859;CA1861;CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Globalization" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Text" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../fuzz/Shared/OutputSafety.cs" Link="OutputSafety.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RecursiveAI.OnePdf" />
+    <ProjectReference Include="../../src/OnePdf.Html/OnePdf.Html.csproj" />
+  </ItemGroup>
+
+</Project>
