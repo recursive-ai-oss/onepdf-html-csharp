@@ -506,7 +506,7 @@ internal sealed class FixedTextPage
         var ids = new Dictionary<GlyphShape, int>(ReferenceEqualityComparer.Instance);
         foreach (GlyphShape s in shapes)
         {
-            ids[s] = fb.AddGlyph(s.Outline, s.Advance);
+            ids[s] = fb.AddGlyph(s.Outline, ClampAdvance(s.Advance));
         }
 
         foreach ((int cp, GlyphShape s) in singles)
@@ -523,13 +523,19 @@ internal sealed class FixedTextPage
         return WebFont.ToWoff2(notice is null ? sfnt : SfntNames.WithNotice(sfnt, notice));
     }
 
+    /// <summary>
+    /// A width in a broken PDF can be any number; the font's glyph programs store an advance in 16 bits, so one beyond 32 em would fail the whole font.
+    /// Such a width is cut to that bound (no real glyph is wider).
+    /// </summary>
+    private static int ClampAdvance(int advance) => Math.Clamp(advance, -32_000, 32_000);
+
     private static byte[]? BuildGhostFont(Dictionary<int, int> table)
     {
         var fb = new FontBuilder(1000) { FamilyName = "Text", Ascent = 500, Descent = -500 };
         var glyphByAdvance = new SortedDictionary<int, int>();
         foreach (int adv in table.Values.Distinct().Order())
         {
-            glyphByAdvance[adv] = fb.AddGlyph(null, adv);
+            glyphByAdvance[adv] = fb.AddGlyph(null, ClampAdvance(adv));
         }
 
         foreach ((int cp, int adv) in table.OrderBy(static kv => kv.Key))

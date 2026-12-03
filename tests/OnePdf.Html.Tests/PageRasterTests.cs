@@ -24,4 +24,12 @@ public class PageRasterTests
         Assert.False(string.IsNullOrEmpty(p.Html));
         Assert.Contains(p.Diagnostics, static d => d.Code == "raster-failed");
     }
+
+    [Fact]
+    public void AnAbsurdGlyphWidthDoesNotFailThePage()
+    {
+        // The file's widths are far beyond any real glyph; the text font's glyph programs store an advance in 16 bits, and one such width used to fail the whole file.
+        string html = PdfHtml.Convert(TestData.Of("govdocs", "462808.pdf"), new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxDegreeOfParallelism = 1 });
+        Assert.Contains("<section", html, StringComparison.Ordinal);
+    }
 }
