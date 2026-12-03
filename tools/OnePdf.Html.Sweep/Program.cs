@@ -264,9 +264,12 @@ internal static class Program
                 bytes += page.Html.Length;
                 html.Append(page.Html);
                 hash.AppendData(Encoding.UTF8.GetBytes(page.Html));
-                // The whole document is checked, but a very large one only up to a bound: the check parses it all.
-                if (html.Length > 64 << 20)
+                // The document is checked in pieces of a few MiB of text, each opened with the document's head: the check parses what it is given in
+                // one piece, and a whole book of inline pictures would need several times its size.
+                if (html.Length > 4 << 20)
                 {
+                    html.Append(shell.Suffix);
+                    CheckPiece(html.ToString(), strict, ref outcome, ref violations);
                     html.Clear();
                     html.Append(shell.Prefix);
                 }
@@ -276,12 +279,7 @@ internal static class Program
             html.Append(shell.Suffix);
             hash.AppendData(Encoding.UTF8.GetBytes(shell.Suffix));
             sha = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-            List<string> found = OutputSafety.Check(html.ToString(), 5, strict ? OutputChecks.Output : OutputChecks.Output & ~OutputChecks.Characters);
-            if (found.Count > 0)
-            {
-                outcome = "violation";
-                violations = string.Join(" ; ", found);
-            }
+            CheckPiece(html.ToString(), strict, ref outcome, ref violations);
         }
         catch (Exception e) when (e is PdfException or PdfHtmlLimitException or ArgumentException)
         {
@@ -298,6 +296,16 @@ internal static class Program
         Console.WriteLine(string.Join('|', outcome, Clean(detail), pages, sw.Elapsed.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture), maxPage.ToString("F2", CultureInfo.InvariantCulture),
             peak.ToString("F0", CultureInfo.InvariantCulture), bytes, diagnostics, Clean(violations), sha));
         return 0;
+    }
+
+    private static void CheckPiece(string html, bool strict, ref string outcome, ref string violations)
+    {
+        List<string> found = OutputSafety.Check(html, 5, strict ? OutputChecks.Output : OutputChecks.Output & ~OutputChecks.Characters);
+        if (found.Count > 0)
+        {
+            outcome = "violation";
+            violations = violations.Length == 0 ? string.Join(" ; ", found) : violations + " ; " + string.Join(" ; ", found);
+        }
     }
 
     private static string Clean(string s) => s.Replace('|', '/').Replace('\n', ' ').Replace('\r', ' ');

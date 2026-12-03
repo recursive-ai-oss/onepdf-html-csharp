@@ -66,6 +66,8 @@ internal static class FixedImages
             return Store(s, "image/jpeg", "jpg", d.EncodedData.ToArray(), d.Width, d.Height);
         }
 
+        // Decoding and converting a large picture takes many times its size in memory; pages converting at the same time take turns.
+        using ImageBudget.Lease lease = s.Emit.Document.Images.Enter((long)d.Width * d.Height, ct);
         if (!d.IsDecoded)
         {
             try

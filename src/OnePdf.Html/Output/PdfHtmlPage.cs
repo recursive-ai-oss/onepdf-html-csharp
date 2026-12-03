@@ -23,14 +23,38 @@ public sealed class PdfHtmlAsset
 /// <summary>One converted page: an HTML fragment (a single element) and the files it refers to.</summary>
 public sealed class PdfHtmlPage
 {
-    internal PdfHtmlPage(int pageIndex, double width, double height, string html, IReadOnlyList<PdfHtmlAsset> assets, IReadOnlyList<PdfHtmlDiagnostic> diagnostics)
+    private readonly string _template;
+    private readonly InlineAssets? _inline;
+    private string? _html;
+
+    internal PdfHtmlPage(int pageIndex, double width, double height, string template, InlineAssets? inline, IReadOnlyList<PdfHtmlAsset> assets, IReadOnlyList<PdfHtmlDiagnostic> diagnostics)
     {
         PageIndex = pageIndex;
         Width = width;
         Height = height;
-        Html = html;
+        _template = template;
+        _inline = inline;
         Assets = assets;
         Diagnostics = diagnostics;
+    }
+
+    /// <summary>The page's markup as built: pictures that go inline are still placeholders.</summary>
+    internal string Template => _template;
+
+    internal PdfHtmlPage WithAssets(IReadOnlyList<PdfHtmlAsset> assets) => new(PageIndex, Width, Height, _template, _inline, assets, Diagnostics);
+
+    internal PdfHtmlPage WithTemplate(string template) => new(PageIndex, Width, Height, template, _inline, Assets, Diagnostics);
+
+    /// <summary>Writes <see cref="Html"/> to <paramref name="writer"/> without building the text of inline pictures in memory.</summary>
+    internal void WriteHtml(TextWriter writer)
+    {
+        if (_html is not null || _inline is null)
+        {
+            writer.Write(_html ?? _template);
+            return;
+        }
+
+        _inline.Write(_template, writer);
     }
 
     /// <summary>The zero-based index of the page in the PDF.</summary>
@@ -43,13 +67,25 @@ public sealed class PdfHtmlPage
     public double Height { get; }
 
     /// <summary>The page as HTML to place inside the body of a document; one element with the id <c>page-N</c> (N is the one-based page number).</summary>
-    public string Html { get; }
+    public string Html => _html ??= Expand();
 
     /// <summary>The files <see cref="Html"/> refers to; empty when assets are inline.</summary>
     public IReadOnlyList<PdfHtmlAsset> Assets { get; }
 
     /// <summary>What the converter dropped, repaired or reduced on this page.</summary>
     public IReadOnlyList<PdfHtmlDiagnostic> Diagnostics { get; }
+
+    private string Expand()
+    {
+        if (_inline is null)
+        {
+            return _template;
+        }
+
+        using var writer = new StringWriter();
+        _inline.Write(_template, writer);
+        return writer.ToString();
+    }
 }
 
 /// <summary>The frame of a document: everything around the pages.</summary>

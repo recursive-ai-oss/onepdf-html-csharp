@@ -12,7 +12,7 @@ namespace OnePdf.Html;
 internal static class ColorManagement
 {
     // Pictures are converted in strips so a large image does not need a second full-size working copy.
-    private const int Strip = 16384;
+    private const int Strip = 2048;
 
     // Distinct single colours converted so far, per profile: a page repeats a handful of inks many times.
     private const int ColorCacheLimit = 1 << 16;

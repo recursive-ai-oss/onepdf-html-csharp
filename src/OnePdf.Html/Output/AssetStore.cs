@@ -9,19 +9,29 @@ internal sealed class AssetStore
     private readonly PdfHtmlOptions _options;
     private readonly int _pageIndex;
     private readonly List<PdfHtmlAsset> _assets = [];
+    private readonly string _nonce;
+    private List<byte[]>? _inline;
+    private long _inlineExpansion;
     private long _bytes;
     private int _count;
 
-    internal AssetStore(IPdfHtmlSink sink, PdfHtmlOptions options, int pageIndex)
+    internal AssetStore(IPdfHtmlSink sink, PdfHtmlOptions options, int pageIndex, string nonce)
     {
         _sink = sink;
         _options = options;
         _pageIndex = pageIndex;
+        _nonce = nonce;
     }
 
     internal IReadOnlyList<PdfHtmlAsset> Assets => _assets;
 
     internal long Bytes => _bytes;
+
+    /// <summary>The inline images of the page, which the page's HTML refers to by placeholder; null when there are none.</summary>
+    internal InlineAssets? Inline => _inline is null ? null : new InlineAssets(_nonce, _inline);
+
+    /// <summary>How many more characters the page's HTML has once the inline images are written into it than it has now, with their placeholders.</summary>
+    internal long InlineExpansion => _inlineExpansion;
 
     /// <summary>
     /// Adds an image; returns its URL, or null when the page's asset count is used up. A <paramref name="name"/> built from the file's content
@@ -44,7 +54,13 @@ internal sealed class AssetStore
         _count++;
         if (_sink.AssetMode == PdfHtmlAssetMode.Inline)
         {
-            return "data:" + mediaType + ";base64," + Convert.ToBase64String(data);
+            // The picture is not turned into text here: a page with large pictures would hold each as a string several times over (the text, the markup
+            // around it, the serialised page). The page carries a placeholder that the sink replaces with the picture's base64 text while it writes.
+            _inline ??= [];
+            string placeholder = InlineAssets.Placeholder(_nonce, _inline.Count);
+            _inline.Add(data);
+            _inlineExpansion += InlineAssets.Base64Length(data.Length) - (_nonce.Length + InlineAssets.IndexDigits);
+            return "data:" + mediaType + ";base64," + placeholder;
         }
 
         string path = name is not null

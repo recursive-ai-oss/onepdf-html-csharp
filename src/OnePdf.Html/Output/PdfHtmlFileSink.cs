@@ -90,14 +90,18 @@ public sealed class PdfHtmlFileSink : IPdfHtmlSink, IDisposable
 
         if (_single is not null)
         {
-            _single.Write(page.Html);
+            page.WriteHtml(_single);
             _single.Write('\n');
             return;
         }
 
         string file = Path.Combine(_path, PageFileName(page.PageIndex));
         _created.Add(file);
-        File.WriteAllText(file, _shell!.Prefix + page.Html + "\n" + _shell.Suffix, Utf8);
+        using var writer = new StreamWriter(new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None), Utf8, 64 * 1024);
+        writer.Write(_shell!.Prefix);
+        page.WriteHtml(writer);
+        writer.Write('\n');
+        writer.Write(_shell.Suffix);
     }
 
     private void WriteAsset(PdfHtmlAsset asset)

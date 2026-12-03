@@ -47,7 +47,7 @@ public sealed class PdfHtmlStreamSink : IPdfHtmlSink, IDisposable
     public void WritePage(PdfHtmlPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        _writer.Write(page.Html);
+        page.WriteHtml(_writer);
         _writer.Write('\n');
     }
 

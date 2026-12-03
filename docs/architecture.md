@@ -13,6 +13,8 @@ PDF -> PdfHtmlConverter -> per page: PageAnalyzer -> PdfHtmlPageAnalysis -> emit
 
 `ConvertTo` converts a window of pages in parallel and hands them to the sink in page order, so memory depends on the degree of parallelism, not the page count. Output does not depend on the degree.
 
+A picture written inline (a `data:` URI) is not turned into text while its page is built: `AssetStore` puts a placeholder (a random per-conversion nonce and the picture's number) in the markup and keeps the bytes, `PdfHtmlPage` keeps the markup and the bytes together, and the file and stream sinks write the page with `WriteHtml`, which streams each picture as base64 in small pieces. `PdfHtmlPage.Html` makes the whole text on demand for sinks that want a string. `ImageBudget` bounds the pixels of pictures decoded and re-encoded at once across the pages converting in parallel, and `RasterBudget` decides from the page's strokes whether drawing the page picture is affordable (see `docs/diagnostics.md`, `raster-failed`).
+
 ## Where things go (`src/OnePdf.Html`)
 
 | Folder | Holds | Work that belongs here |

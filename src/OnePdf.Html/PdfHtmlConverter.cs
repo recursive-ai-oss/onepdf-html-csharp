@@ -188,7 +188,7 @@ public sealed class PdfHtmlConverter : IDisposable
 
     private Prepared Prepare(int pageIndex, IPdfHtmlSink sink, SemanticFaces? faces, CancellationToken cancellationToken)
     {
-        var p = new Prepared { PageIndex = pageIndex, Assets = new AssetStore(sink, Options, pageIndex) };
+        var p = new Prepared { PageIndex = pageIndex, Assets = new AssetStore(sink, Options, pageIndex, _context.AssetNonce) };
         try
         {
             p.Analysis = PageAnalyzer.Analyze(_context, pageIndex, cancellationToken);
@@ -219,13 +219,13 @@ public sealed class PdfHtmlConverter : IDisposable
 
             RecursiveAI.OneHtml.Mutation.MutableNode node = _emitter.JoinsPages ? _emitter.Render(p.Context!, p.Model!) : _emitter.Emit(p.Context!);
             string html = p.Builder!.Serialize(node);
-            long total = (long)html.Length + p.Assets.Bytes;
+            long total = (long)html.Length + p.Assets.InlineExpansion + p.Assets.Bytes;
             if (total > Options.MaxOutputBytesPerPage)
             {
                 throw new PdfHtmlLimitException($"Page {pageIndex + 1} would produce more than {Options.MaxOutputBytesPerPage} bytes.");
             }
 
-            return Finish(pageIndex, p.Analysis!.Width, p.Analysis.Height, html, p.Assets.Assets, p.Analysis.Diagnostics);
+            return Finish(pageIndex, p.Analysis!.Width, p.Analysis.Height, html, p.Assets.Inline, p.Assets.Assets, p.Analysis.Diagnostics);
         }
         catch (Exception ex) when (ex is PdfException or PdfHtmlLimitException or RecursiveAI.OneHtml.Mutation.DomException)
         {
@@ -240,14 +240,14 @@ public sealed class PdfHtmlConverter : IDisposable
             double h = analysis?.Height ?? 0;
             var b = new HtmlBuilder();
             string html = b.Serialize(b.Element("section", ("id", "page-" + n), ("class", "page"), ("data-page", n), ("data-error", "true")));
-            return Finish(pageIndex, w, h, html, [], diagnostics);
+            return Finish(pageIndex, w, h, html, null, [], diagnostics);
         }
     }
 
-    private PdfHtmlPage Finish(int pageIndex, double w, double h, string html, IReadOnlyList<PdfHtmlAsset> assets, IReadOnlyList<PdfHtmlDiagnostic> diagnostics)
+    private PdfHtmlPage Finish(int pageIndex, double w, double h, string html, InlineAssets? inline, IReadOnlyList<PdfHtmlAsset> assets, IReadOnlyList<PdfHtmlDiagnostic> diagnostics)
     {
         _pageDiagnostics[pageIndex] = diagnostics;
-        return new PdfHtmlPage(pageIndex, w, h, html, assets, diagnostics);
+        return new PdfHtmlPage(pageIndex, w, h, html, inline, assets, diagnostics);
     }
 
     /// <summary>
@@ -405,7 +405,7 @@ public sealed class PdfHtmlConverter : IDisposable
             if (sharedFiles.Count > 0)
             {
                 // The files the whole document shares (its web fonts) are written with the first page; every page's style refers to them by path.
-                p = new PdfHtmlPage(p.PageIndex, p.Width, p.Height, p.Html, [.. sharedFiles, .. p.Assets], p.Diagnostics);
+                p = p.WithAssets([.. sharedFiles, .. p.Assets]);
                 sharedFiles.Clear();
             }
 
