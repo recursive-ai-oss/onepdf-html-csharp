@@ -24,7 +24,9 @@ internal sealed partial class FixedComposer
             ApplyOpState(state);
             string? css = FixedColors.Css(state.FillColor, state.FillAlpha);
             bool visible = mode == PdfTextRenderMode.Fill && css is not null && !type3;
+            DescribeText(_textContext);
             FixedTextResult r = _text.Render(_textContext, run, state, css, visible);
+            _textAfter |= r.Detached;
             if (r.Node is not null)
             {
                 AppendNode(r.Node.Value);

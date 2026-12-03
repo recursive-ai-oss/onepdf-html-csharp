@@ -29,6 +29,17 @@ internal static class FixedReport
         sb.AppendLine("## Output size, KiB per page (lower is better)");
         sb.AppendLine();
         FileTable(sb, categories, names, files, rows => rows.Average(f => f.Bytes / 1024.0 / Math.Max(1, f.Pages)), "0.0");
+        sb.AppendLine("## Web fonts: faces the browser loaded of those declared, and font bytes, KiB per page");
+        sb.AppendLine();
+        sb.AppendLine("| converter | faces declared | faces rejected | font KiB per page |");
+        sb.AppendLine("|---|---:|---:|---:|");
+        foreach (string n in names)
+        {
+            List<FileRow> rows = [.. files.Where(f => f.Converter == n && f.Ok)];
+            sb.AppendLine($"| {n} | {rows.Sum(f => f.Faces)} | {rows.Sum(f => f.FacesFailed)} | {(rows.Count == 0 ? 0 : rows.Average(f => f.FontBytes / 1024.0 / Math.Max(1, f.Pages))).ToString("0.0", CultureInfo.InvariantCulture)} |");
+        }
+
+        sb.AppendLine();
         sb.AppendLine("## Conversion time, ms per page (lower is better, indicative)");
         sb.AppendLine();
         FileTable(sb, categories, names, files, rows => rows.Average(f => f.Millis / Math.Max(1, f.Pages)), "0");
