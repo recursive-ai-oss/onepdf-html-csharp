@@ -16,10 +16,10 @@ public sealed class OcrTextSourceOptions
     public long MaxPixels { get; init; } = 40_000_000;
 
     /// <summary>
-    /// The languages the document is expected to be in, as BCP 47 tags (<c>en</c>, <c>de-CH</c>, <c>ru</c>). The recognizer reads Latin, Greek and Cyrillic
-    /// script in one model, so the tags do not select a model: they let the source say so, instead of returning guesses, for a language written in a script the
-    /// recognizer cannot read (Chinese, Japanese, Korean, Arabic, Hebrew, Indic scripts, Thai). When every tag names such a language, no page is recognised and
-    /// each page that needs it gets a <c>ocr-language-unsupported</c> warning. Empty (the default) means no expectation.
+    /// The languages the document is expected to be in, as BCP 47 tags (<c>en</c>, <c>de-CH</c>, <c>ja</c>, <c>zh-Hant</c>, <c>ar</c>). Empty (the default) lets the engine decide for
+    /// each line from the models installed. With tags, only the recognizers for their scripts are tried, which is faster and avoids mix-ups between look-alike scripts.
+    /// A tag whose script has no model installed (CJK, Arabic, Hebrew and Indic scripts need the matching <c>RecursiveAI.OneOcr.Models.*</c> package) leaves those lines
+    /// unread and gives each page that needed recognition an <c>ocr-language-unsupported</c> warning.
     /// </summary>
     public IReadOnlyList<string> Languages { get; init; } = [];
 
@@ -33,7 +33,7 @@ public sealed class OcrTextSourceOptions
     public double MinWordConfidence { get; init; }
 
     /// <summary>
-    /// The recognizer to use. Null (the default) loads the models bundled with <c>RecursiveAI.OneOcr.Models</c> the first time a page needs them and shares
+    /// The recognizer to use. Null (the default) loads the models bundled with <c>RecursiveAI.OneOcr.Models</c>, plus any script-family models installed beside the application, the first time a page needs them and shares
     /// them between all pages of the source.
     /// </summary>
     public OneOcr.OcrEngine? Engine { get; init; }

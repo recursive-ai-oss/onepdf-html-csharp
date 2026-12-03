@@ -58,7 +58,7 @@ foreach (PdfHtmlDiagnostic d in result.Diagnostics.Where(static d => d.Severity 
 | `ocr-page` | Info | A page was recognised: the number of words, the resolution, and the rule that decided. |
 | `ocr-dpi-reduced` | Info | The page was drawn at a lower resolution than `RenderDpi` to stay within `MaxPixels`. |
 | `ocr-empty` | Warning | Recognition found no text; the PDF's own text was kept. |
-| `ocr-language-unsupported` | Warning | The page needs recognition, but every language in `Languages` is written in a script the recogniser cannot read; the PDF's own text was kept. |
+| `ocr-language-unsupported` | Warning | The page needs recognition, but a language in `Languages` is written in a script that has no recogniser installed (add the matching `RecursiveAI.OneOcr.Models.*` package, or there is no model for it yet); those lines were left unread and the PDF's own text was kept where recognition found nothing. |
 | `ocr-page-too-large` | Error | The page is too large to draw for recognition within the pixel limit; its own text was kept. |
 | `ocr-render-failed` | Error | The page could not be drawn for recognition; its own text was kept. |
 | `ocr-failed` | Error | Recognition failed; its own text was kept. |

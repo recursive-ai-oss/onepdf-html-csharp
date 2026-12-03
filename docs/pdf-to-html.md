@@ -393,7 +393,7 @@ A `PdfHtmlTextRequest` gives the source the `Page`, `PageIndex`, `TextLayer`, `W
 
 ### The OCR package
 
-`RecursiveAI.OnePdf.Html.Ocr` implements the seam with [OneOcr](https://github.com/recursive-ai-oss/oneocr-csharp). It keeps the weights out of the core package, and the models are loaded the first time a page needs them.
+`RecursiveAI.OnePdf.Html.Ocr` implements the seam with [OneOcr](https://github.com/recursive-ai-oss/oneocr-csharp). It keeps the weights out of the core package, and the models are loaded the first time a page needs them. The package itself brings the Latin, Greek and Cyrillic models; other scripts come from the script-family packages below.
 
 ```csharp
 using OnePdf.Html;
@@ -414,11 +414,25 @@ string text = PdfHtml.Convert("scan.pdf", new PdfHtmlOptions { TextSource = ocr 
 | `Mode` | `Auto` | `Auto`: recognise a page only where `Assess` says its own text is missing or cannot be trusted. `Always`: recognise every page; the PDF's own text is used only where recognition fails. `Never`: never. |
 | `RenderDpi` | 300 | Resolution the page is drawn at before it is read, 100 to 600. |
 | `MaxPixels` | 40 million | A page whose picture would be larger is drawn at a lower resolution (`ocr-dpi-reduced`). |
-| `Languages` | none | BCP 47 tags the document is expected to be in. The recogniser reads Latin, Greek and Cyrillic in one model, so the tags do not select a model: when every tag names a language in another script (Chinese, Japanese, Korean, Arabic, Hebrew, Indic scripts, Thai), no page is recognised and each page that needed it gets an `ocr-language-unsupported` warning. |
+| `Languages` | none | BCP 47 tags the document is expected to be in (`en`, `ja`, `zh-Hant`, `ar`). With none, the recogniser decides line by line from the models installed. With tags, only the models for their scripts are tried, which is faster and avoids look-alike mix-ups; naming the language also keeps Latin text exactly as the Latin model alone reads it (see the note below). A tag whose script has no model installed leaves those lines unread, and each page that needed recognition gets an `ocr-language-unsupported` warning. |
 | `MaxConcurrentPages` | 2 | Pages recognised at once, whatever the converter's own parallelism. |
 | `MaxDegreeOfParallelismPerPage` | 0 (the recogniser chooses) | Threads one page's recognition may use. The text does not depend on it. |
 | `MinWordConfidence` | 0 | Words the recogniser is less sure of than this (0 to 1) are left out. |
-| `Engine` | the bundled models | A `OneOcr.OcrEngine` to use instead. |
+| `Engine` | the bundled models, plus any script-family models installed beside the application | A `OneOcr.OcrEngine` to use instead. |
+
+**Scripts and packages.** Add the packages for the scripts you need to the application (or the tool); each one drops its model into `oneocr-models/` beside the program, in builds and in NativeAOT publishes, and the default engine picks it up. Nothing in the code changes.
+
+| Package | Reads | Size (nupkg) |
+|---|---|---|
+| `RecursiveAI.OneOcr` (brought by `RecursiveAI.OnePdf.Html.Ocr`) | Latin with accents, Greek, Cyrillic | 7.7 MB |
+| `RecursiveAI.OneOcr.Models.Cjk` | Chinese (Simplified, Traditional), Japanese including vertical lines, Korean | 17.3 MB |
+| `RecursiveAI.OneOcr.Models.Arabic` | Arabic, Persian, Urdu | 4.4 MB |
+| `RecursiveAI.OneOcr.Models.Hebrew` | Hebrew | 4.3 MB |
+| `RecursiveAI.OneOcr.Models.Indic` | nine Indic languages | 8.7 MB |
+
+Thai, Armenian, Georgian and other scripts have no model yet. Right-to-left lines come back in logical order.
+
+**Measured** (text error of the converted page against the truth text, `Auto` mode, no `Languages`; OneOcr 1.2.0 preview packages, so the numbers are provisional until the release): the scanned Japanese, Korean and Chinese pages read 0.3 % content / 0.6 % order error (before the family packages: 48.8 % / 71.4 %); the Arabic and Hebrew pages 4.5 % / 8.5 % (before: 89.7 % / 102.3 %); Greek and Cyrillic stay at 0.0 %. Latin moves a little because the recogniser now chooses between models line by line: 12 scans read 1.1 % / 3.0 % in semantic output (1.1 % / 2.5 % before) and 0.3 % / 1.7 % in fixed-layout output (0.2 % / 1.1 % before), with one table page (scan-tables) from 0.0 % to 3.1 %. Passing `Languages = ["en"]` for a Latin document gives the earlier Latin figures exactly. Scans run about 0.3 to 1.2 s per page at the default settings; a page of Chinese or Arabic text takes the longest.
 
 One `OcrTextSource` is safe to share between threads and conversions; dispose it when you are done. What comes back is words, lines and blocks in reading order with boxes in page points, line direction, header and footer roles, block kinds where the recogniser says (title, list) and tables with their grid (used as given by the table output). A page that is recognised carries an `ocr-page` note, with the number of words and the rule that decided.
 

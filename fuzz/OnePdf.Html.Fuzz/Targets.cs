@@ -273,10 +273,7 @@ internal static class OcrTarget
                 string[] tags = Encoding.UTF8.GetString(rest).Split([',', ' ', '\0'], StringSplitOptions.RemoveEmptyEntries);
                 foreach (string t in tags)
                 {
-                    if (LanguageTags.IsWellFormed(t))
-                    {
-                        _ = LanguageTags.IsReadable(t);
-                    }
+                    _ = LanguageTags.IsWellFormed(t);
                 }
 
                 using var src = new OcrTextSource(new OcrTextSourceOptions { Mode = OcrMode.Never, Languages = tags.Take(8).ToArray() });
