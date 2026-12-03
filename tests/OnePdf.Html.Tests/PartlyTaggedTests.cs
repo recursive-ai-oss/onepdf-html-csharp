@@ -68,6 +68,65 @@ public class PartlyTaggedTests
         Assert.True(blue);
     }
 
+    /// <summary>A tagged table over two pages. The second page repeats the header as plain text the tree does not cover (or, with <paramref name="echoAsRows"/>, as header cells of the same table).</summary>
+    private static byte[] ContinuedTable(bool echoAsRows)
+    {
+        string p1 =
+            "/TH <</MCID 0>> BDC BT /F1 11 Tf 72 700 Td (Name) Tj ET EMC\n" +
+            "/TH <</MCID 1>> BDC BT /F1 11 Tf 200 700 Td (Qty) Tj ET EMC\n" +
+            "/TD <</MCID 2>> BDC BT /F1 11 Tf 72 680 Td (Bolt) Tj ET EMC\n" +
+            "/TD <</MCID 3>> BDC BT /F1 11 Tf 200 680 Td (4) Tj ET EMC\n";
+        string p2 = echoAsRows
+            ? "/TH <</MCID 0>> BDC BT /F1 11 Tf 72 700 Td (Name) Tj ET EMC\n/TH <</MCID 1>> BDC BT /F1 11 Tf 200 700 Td (Qty) Tj ET EMC\n/TD <</MCID 2>> BDC BT /F1 11 Tf 72 680 Td (Nut) Tj ET EMC\n/TD <</MCID 3>> BDC BT /F1 11 Tf 200 680 Td (7) Tj ET EMC\n"
+            : "BT /F1 11 Tf 72 700 Td (Name) Tj 128 0 Td (Qty) Tj ET\n/TD <</MCID 0>> BDC BT /F1 11 Tf 72 680 Td (Nut) Tj ET EMC\n/TD <</MCID 1>> BDC BT /F1 11 Tf 200 680 Td (7) Tj ET EMC\n";
+        string page2Parents = echoAsRows ? "[23 0 R 24 0 R 20 0 R 21 0 R]" : "[20 0 R 21 0 R]";
+        List<string> bodies =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 8 0 R /Lang (en) >>",
+            "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /StructParents 0 >>",
+            RawPdf.Stream(string.Empty, p1),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R /StructParents 1 >>",
+            RawPdf.Stream(string.Empty, p2),
+            "<< /Type /StructTreeRoot /K 9 0 R /ParentTree << /Nums [0 [13 0 R 14 0 R 17 0 R 18 0 R] 1 " + page2Parents + "] >> >>",
+            "<< /Type /StructElem /S /Document /P 8 0 R /K [10 0 R] >>",
+            "<< /Type /StructElem /S /Table /P 9 0 R /K [11 0 R 15 0 R] >>",
+            "<< /Type /StructElem /S /THead /P 10 0 R /K [12 0 R] >>",
+            "<< /Type /StructElem /S /TR /P 11 0 R /K [13 0 R 14 0 R] >>",
+            "<< /Type /StructElem /S /TH /P 12 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /TH /P 12 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /TBody /P 10 0 R /K [16 0 R 19 0 R] >>",
+            "<< /Type /StructElem /S /TR /P 15 0 R /K [17 0 R 18 0 R] >>",
+            "<< /Type /StructElem /S /TD /P 16 0 R /Pg 3 0 R /K 2 >>",
+            "<< /Type /StructElem /S /TD /P 16 0 R /Pg 3 0 R /K 3 >>",
+            "<< /Type /StructElem /S /TR /P 15 0 R /K [20 0 R 21 0 R] >>",
+            "<< /Type /StructElem /S /TD /P 19 0 R /Pg 6 0 R /K " + (echoAsRows ? "2" : "0") + " >>",
+            "<< /Type /StructElem /S /TD /P 19 0 R /Pg 6 0 R /K " + (echoAsRows ? "3" : "1") + " >>",
+            "<< /Type /StructElem /S /TR /P 11 0 R /K [23 0 R 24 0 R] >>",
+            "<< /Type /StructElem /S /TH /P 22 0 R /Pg 6 0 R /K 0 >>",
+            "<< /Type /StructElem /S /TH /P 22 0 R /Pg 6 0 R /K 1 >>",
+        ];
+        if (echoAsRows)
+        {
+            bodies[10] = "<< /Type /StructElem /S /THead /P 10 0 R /K [12 0 R 22 0 R] >>";
+        }
+
+        return RawPdf.Assemble(bodies);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedHeaderOnTheNextPageIsOneTableWithOneHeader(bool echoAsRows)
+    {
+        string html = PdfHtml.Convert(ContinuedTable(echoAsRows), new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
+        Assert.Equal(1, Regex.Count(html, "<table[ >]"));
+        Assert.Equal(1, Regex.Count(html, ">Name<"));
+        Assert.Contains("Nut", html, StringComparison.Ordinal);
+        Assert.Contains("Bolt", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void OutputIsIdenticalSerialAndParallel()
     {
