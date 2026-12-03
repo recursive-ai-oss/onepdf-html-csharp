@@ -17,7 +17,14 @@
     <IncludeSymbols Condition="'$(RuntimeIdentifier)' == '' and '$(PackageRid)' == ''">false</IncludeSymbols>
     <Description>Command-line converter between PDF and HTML: onepdf-html in.pdf -o out.html (reflowing or fixed-layout) and onepdf-html in.html -o out.pdf.</Description>
     <PackageTags>pdf;html;pdf-to-html;html-to-pdf;converter;cli;dotnet-tool</PackageTags>
+    <!-- A command-line run has the machine to itself and its pictures and buffers die young, so it collects eagerly and its peak memory follows
+         the live data (measured: 1.1 GB down to 0.5 GB on one file). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
 
   <ItemGroup>
     <Using Include="System" />

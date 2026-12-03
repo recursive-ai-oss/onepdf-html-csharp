@@ -42,7 +42,8 @@ foreach (PdfHtmlDiagnostic d in result.Diagnostics.Where(static d => d.Severity 
 | `element-limit` | Warning | fixed | The page has more drawing operations than one page may write; the rest were left out. |
 | `raster-fallback` | Info (Warning when the whole page is a picture) | fixed, semantic figures | Elements were drawn from the page picture, with the number and the reason (a shading type, a pattern, a knockout group). As a warning: the page's drawing could not be interpreted, so the whole page is a picture. |
 | `raster-reduced` | Info | both | The page picture was drawn at a lower resolution than `RasterDpi` to stay within `MaxRasterPixels`. |
-| `raster-failed` | Error | both | The page picture could not be drawn. |
+| `raster-limit` | Warning | fixed | A page asked for more than 256 pieces of the page picture (a tiling pattern whose cells overlap, repeated thousands of times); the rest are left out, with their number. |
+| `raster-failed` | Error | both | The page picture, or a piece of it, could not be drawn; the elements that needed it are left out. |
 | `text-unmatched` | Info | fixed | The page's glyphs could not be matched to its drawing, so its text is placed word by word. |
 | `overprint` | Info | fixed | Overprint is not simulated: content is painted as if it knocked out what is below, as the reference render does. Once per page. |
 | `pattern-extgstate` | Info | fixed | A shading pattern's graphics state (`/ExtGState`) is not applied. Once per page. |
