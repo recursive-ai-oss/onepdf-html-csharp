@@ -17,7 +17,7 @@ namespace OnePdf.Html;
 internal sealed class FixedTextPage
 {
     // The longest run of characters one glyph may stand for; longer texts (an ActualText over a paragraph) are not ligatures any more.
-    private const int MaxSequence = 64;
+    internal const int MaxSequence = 64;
 
     private readonly record struct SpanStyle(string Family, double Size, string? Color, double V, int Anchor = 0);
 
@@ -466,13 +466,13 @@ internal sealed class FixedTextPage
     };
 
     /// <summary>Characters a browser draws nothing for or treats specially in running text; a glyph with one of them as its text is mapped privately instead.</summary>
-    private static bool Unsafe(int cp) =>
+    internal static bool Unsafe(int cp) =>
         cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp == 0xAD || cp == 0x34F || cp == 0x61C || cp == 0x115F || cp == 0x1160 || cp == 0x17B4 || cp == 0x17B5
         || (cp >= 0x180B && cp <= 0x180F) || (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2060 && cp <= 0x206F)
         || cp == 0x3164 || (cp >= 0xFE00 && cp <= 0xFE0F) || cp == 0xFEFF || cp == 0xFFA0 || (cp >= 0xFFF0 && cp <= 0xFFFB) || cp == 0xFFFD
         || (cp >= 0xE0000 && cp <= 0xE0FFF) || (cp >= 0xD800 && cp <= 0xDFFF);
 
-    private static int[]? Characters(string? text)
+    internal static int[]? Characters(string? text)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -493,21 +493,24 @@ internal sealed class FixedTextPage
         return cps.ToArray();
     }
 
-    private static byte[]? BuildVariantFont(Variant v)
+    private static byte[]? BuildVariantFont(Variant v) => BuildFont(v.Shapes, v.Singles, v.Sequences.Values);
+
+    /// <summary>A WOFF2 font of the given shapes, reached by the characters (and character sequences, written as ligatures) mapped to them.</summary>
+    internal static byte[]? BuildFont(IEnumerable<GlyphShape> shapes, IEnumerable<KeyValuePair<int, GlyphShape>> singles, IEnumerable<(int[] Cps, GlyphShape Shape)> sequences)
     {
         var fb = new FontBuilder(1000) { FamilyName = "Page", Ascent = 500, Descent = -500 };
         var ids = new Dictionary<GlyphShape, int>(ReferenceEqualityComparer.Instance);
-        foreach (GlyphShape s in v.Shapes)
+        foreach (GlyphShape s in shapes)
         {
             ids[s] = fb.AddGlyph(s.Outline, s.Advance);
         }
 
-        foreach ((int cp, GlyphShape s) in v.Singles)
+        foreach ((int cp, GlyphShape s) in singles)
         {
             fb.Map(cp, ids[s]);
         }
 
-        foreach ((int[] cps, GlyphShape s) in v.Sequences.Values)
+        foreach ((int[] cps, GlyphShape s) in sequences)
         {
             fb.MapSequence(cps, ids[s]);
         }

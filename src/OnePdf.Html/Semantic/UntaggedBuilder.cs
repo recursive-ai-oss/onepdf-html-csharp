@@ -22,11 +22,33 @@ internal sealed class SemanticPageContext
 
     internal EmitContext Context { get; }
 
+    /// <summary>The page's web font faces when fonts are written, else null.</summary>
+    internal SemanticFaces? Faces { get; set; }
+
     internal TextStats Stats { get; }
 
     internal PdfHtmlPageAnalysis Analysis => Context.Analysis;
 
     internal bool[] LinkUsed { get; }
+
+    /// <summary>True while two builders fill one page: the unplaced links are reported once, by <see cref="ReportUnplacedLinks"/>, after both.</summary>
+    internal bool DeferLinkReport { get; set; }
+
+    internal void ReportUnplacedLinks()
+    {
+        if (DeferLinkReport)
+        {
+            return;
+        }
+
+        for (int i = 0; i < LinkUsed.Length; i++)
+        {
+            if (!LinkUsed[i])
+            {
+                Context.Report(PdfSeverity.Info, "link-unplaced", "a link that covers no text was left out of the reflowing output");
+            }
+        }
+    }
 
     internal int NextLine() => ++_lineSeq;
 
@@ -96,7 +118,8 @@ internal sealed class SemanticPageContext
             }
         }
 
-        return new RunStyle(w.IsBold, w.IsItalic, kind, HrefFor(w.Bounds), lang, family);
+        string? face = Faces?.ClassFor(w.FontName);
+        return new RunStyle(w.IsBold, w.IsItalic, kind, HrefFor(w.Bounds), lang, face is null ? family : null, face);
     }
 }
 
@@ -112,15 +135,37 @@ internal sealed partial class UntaggedBuilder
     private readonly SemanticPageContext _p;
     private readonly PageObjects _objects;
     private readonly List<OutlineEntry> _outline;
+    private readonly HashSet<string> _outlineTitles = new(StringComparer.Ordinal);
     private readonly List<Flow> _flow = [];
     private readonly SPage _page = new();
     private readonly List<(SNode Note, string Marker, string Id, string RefId)> _notes = [];
 
+    private readonly IReadOnlyList<PdfHtmlTextBlock> _blocks;
+    private readonly IReadOnlyList<int>? _orders;
+    private readonly bool _textOnly;
+    private int _currentOrder = -1;
+
     internal UntaggedBuilder(SemanticPageContext context, PageObjects objects)
+        : this(context, objects, context.Analysis.Text.Blocks, null)
     {
+    }
+
+    /// <summary>
+    /// Builds only the text <paramref name="blocks"/> (the part of a tagged page its tree leaves out), each carrying the index it has in the page's reading
+    /// order in <paramref name="orders"/>. Pictures, form fields and comments are the tagged builder's.
+    /// </summary>
+    internal UntaggedBuilder(SemanticPageContext context, PageObjects objects, IReadOnlyList<PdfHtmlTextBlock> blocks, IReadOnlyList<int>? orders)
+    {
+        _blocks = blocks;
+        _orders = orders;
+        _textOnly = orders is not null;
         _p = context;
         _objects = objects;
         _outline = context.Context.Document.Outline.TryGetValue(context.Analysis.PageIndex, out List<OutlineEntry>? o) ? [.. o] : [];
+        foreach (OutlineEntry e in _outline)
+        {
+            _outlineTitles.Add(e.Key);
+        }
     }
 
     private sealed class Flow(SNode node, PdfRectangle bounds)
@@ -139,8 +184,13 @@ internal sealed partial class UntaggedBuilder
         SNode? header = null;
         SNode? footer = null;
         PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
-        foreach (object item in PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables))
+        // A whole page is read in flow order with its detected tables; the part of a tagged page its tree leaves out is just those text blocks.
+        IEnumerable<(object Item, int Order)> items = _textOnly
+            ? _blocks.Select((bl, i) => ((object)bl, _orders![i]))
+            : PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1));
+        foreach ((object item, int order) in items)
         {
+            _currentOrder = order;
             c.CancellationToken.ThrowIfCancellationRequested();
             if (item is PdfHtmlTable table)
             {
@@ -184,7 +234,7 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
-            AddBlock(block);
+            AddBlock(block, furniture);
         }
 
         if (header is not null)
@@ -206,21 +256,20 @@ internal sealed partial class UntaggedBuilder
             }
         }
 
+        MergeHeadings();
         MergeBlockContinuations();
-        PlaceObjects();
+        if (!_textOnly)
+        {
+            PlaceObjects();
+        }
+
         LinkNotes();
         foreach (Flow f in _flow)
         {
             _page.Blocks.Add(f.Node);
         }
 
-        for (int i = 0; i < _p.LinkUsed.Length; i++)
-        {
-            if (!_p.LinkUsed[i])
-            {
-                c.Report(PdfSeverity.Info, "link-unplaced", "a link that covers no text was left out of the reflowing output");
-            }
-        }
+        _p.ReportUnplacedLinks();
 
         return _page;
     }
@@ -235,7 +284,7 @@ internal sealed partial class UntaggedBuilder
 
     // ------------------------------------------------------------------ blocks
 
-    private void AddBlock(PdfHtmlTextBlock block)
+    private void AddBlock(PdfHtmlTextBlock block, bool keptFurniture = false)
     {
         IReadOnlyList<PdfHtmlTextLine> lines = [.. block.Lines.Where(static l => l.Words.Count > 0)];
         if (lines.Count == 0)
@@ -265,7 +314,7 @@ internal sealed partial class UntaggedBuilder
         {
             if (i == lines.Count || titled[i - 1] || titled[i] || StyleBreak(profiles[i - 1], profiles[i]))
             {
-                AddSegment(block, lines, profiles, start, i);
+                AddSegment(block, lines, profiles, start, i, keptFurniture);
                 start = i;
             }
         }
@@ -287,7 +336,7 @@ internal sealed partial class UntaggedBuilder
         return a.Bold != b.Bold && (a.Bold ? a.Chars <= 160 : b.Chars <= 160);
     }
 
-    private void AddSegment(PdfHtmlTextBlock block, IReadOnlyList<PdfHtmlTextLine> all, LineProfile[] profiles, int from, int to)
+    private void AddSegment(PdfHtmlTextBlock block, IReadOnlyList<PdfHtmlTextLine> all, LineProfile[] profiles, int from, int to, bool keptFurniture)
     {
         var lines = new List<PdfHtmlTextLine>(to - from);
         for (int i = from; i < to; i++)
@@ -329,7 +378,8 @@ internal sealed partial class UntaggedBuilder
             return;
         }
 
-        if (IsNote(block, lines, size))
+        // A running head or foot that is kept in the flow is not small print that belongs to a note.
+        if (!keptFurniture && IsNote(block, lines, size))
         {
             AddNote(lines, size);
             return;
@@ -672,7 +722,9 @@ internal sealed partial class UntaggedBuilder
 
         // A first-line indent starts a paragraph, unless the previous line is indented just as far (a block indent).
         double indent = Start(c) - minStart;
-        if (indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
+        // The lines that wrap under a list marker are indented to the text (a hanging indent); they continue the item, they do not start a paragraph.
+        bool hanging = unit.Marker is not null && Start(c) >= Start(unit.Lines[0]) - size * 0.3;
+        if (!hanging && indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
         {
             return true;
         }
@@ -958,9 +1010,80 @@ internal sealed partial class UntaggedBuilder
             return false;
         }
 
+        // A note is small print that stands apart: marked, or at the foot below everything set in body size, or - in a document that has almost no
+        // small print, so this cannot be a style of the text - a short block of it anywhere.
+        if (!LooksLikeProse(text))
+        {
+            return false;
+        }
+
         bool marker = NoteMarker(lines[0], out _);
-        bool bottom = block.Bounds.Top < _p.Analysis.Height * 0.35;
-        return marker || bottom || _p.Stats.SmallShare < 0.3;
+        bool below = block.Bounds.Top <= LowestBodyBottom() + Body * 0.5;
+        if (marker)
+        {
+            return below && block.Bounds.Top < _p.Analysis.Height * 0.5;
+        }
+
+        return below && block.Bounds.Top < _p.Analysis.Height * 0.25 && _p.Stats.SmallShare < 0.3 || lines.Count <= 2 && _p.Stats.SmallShare < 0.2;
+    }
+
+    /// <summary>Several words, mostly letters: a sentence of small print, not a table row, a formula or a citation number.</summary>
+    private static bool LooksLikeProse(string text)
+    {
+        int words = 0;
+        int letters = 0;
+        int chars = 0;
+        bool inWord = false;
+        foreach (char c in text)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                inWord = false;
+                continue;
+            }
+
+            chars++;
+            letters += char.IsLetter(c) ? 1 : 0;
+            if (!inWord)
+            {
+                words++;
+                inWord = true;
+            }
+        }
+
+        return words >= 4 && letters * 10 >= chars * 7;
+    }
+
+    private double? _lowestBody;
+
+    /// <summary>The lowest edge of any line set in body size on the page (the page's top when it has none).</summary>
+    private double LowestBodyBottom()
+    {
+        if (_lowestBody is { } v)
+        {
+            return v;
+        }
+
+        double low = double.MaxValue;
+        foreach (PdfHtmlTextBlock b in _p.Analysis.Text.Blocks)
+        {
+            if (b.Role != PdfTextRole.Body)
+            {
+                continue;
+            }
+
+            foreach (PdfHtmlTextLine l in b.Lines)
+            {
+                LineProfile pr = LineProfile.Of(l);
+                if (pr.Chars >= 20 && pr.Size > Body * 0.93)
+                {
+                    low = Math.Min(low, l.Bounds.Bottom);
+                }
+            }
+        }
+
+        _lowestBody = low == double.MaxValue ? _p.Analysis.Height : low;
+        return _lowestBody.Value;
     }
 
     private static readonly string[] CaptionWords =
@@ -1136,8 +1259,13 @@ internal sealed partial class UntaggedBuilder
             t = Math.Max(t, line.Bounds.Top);
         }
 
+        node.Order = _currentOrder;
         _flow.Add(new Flow(node, new PdfRectangle(l, b, r, t)));
     }
 
-    private void FlowAdd(SNode node, PdfRectangle bounds) => _flow.Add(new Flow(node, bounds));
+    private void FlowAdd(SNode node, PdfRectangle bounds)
+    {
+        node.Order = _currentOrder;
+        _flow.Add(new Flow(node, bounds));
+    }
 }

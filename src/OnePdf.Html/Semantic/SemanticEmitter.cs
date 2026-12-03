@@ -54,14 +54,81 @@ internal sealed class SemanticEmitter : PageEmitter
         }
 
         var pc = new SemanticPageContext(c, stats);
-        PageObjects objects = PageObjects.For(doc, a);
-        TagIndex? tags = doc.Facts.Tags;
-        if (tags is not null && TaggedBuilder.Covers(a, tags))
+        if (c.Options.Fonts == PdfHtmlFontMode.WebFonts)
         {
-            return TaggedBuilder.Build(pc, objects, tags);
+            pc.Faces = SemanticFaces.Build(c);
         }
 
-        return new UntaggedBuilder(pc, objects).Build();
+        PageObjects objects = PageObjects.For(doc, a);
+        TagIndex? tags = doc.Facts.Tags;
+        SPage page = tags is not null && TaggedBuilder.Coverage(a, tags) > 0 ? Mix(pc, objects, tags) : new UntaggedBuilder(pc, objects).Build();
+        page.FontCss = pc.Faces?.Css ?? string.Empty;
+        return page;
+    }
+
+    /// <summary>
+    /// A page the tree covers in part: the tree decides what it covers, the layout is read for the text it leaves out, and that text is put among the
+    /// tagged elements by where it stands in the page's reading order (an element goes before the first tagged element that starts later).
+    /// </summary>
+    private static SPage Mix(SemanticPageContext pc, PageObjects objects, TagIndex tags)
+    {
+        PdfHtmlPageAnalysis a = pc.Analysis;
+        List<PdfHtmlTextBlock> rest = TaggedBuilder.Leftover(a, tags, objects, out List<int> orders);
+        pc.DeferLinkReport = rest.Count > 0;
+        SPage page = TaggedBuilder.Build(pc, objects, tags);
+        if (rest.Count == 0)
+        {
+            return page;
+        }
+
+        SPage extra = new UntaggedBuilder(pc, objects, rest, orders).Build();
+        pc.DeferLinkReport = false;
+        pc.ReportUnplacedLinks();
+        page.Header.AddRange(extra.Header);
+        page.Footer.AddRange(extra.Footer);
+        page.Asides.AddRange(extra.Asides);
+
+        // The document element (and any wrapper that writes no element of its own) holds the whole tagged part as one block: put the text the tree
+        // left out between its children, and keep the wrapper itself, whose key joins it to the next page's.
+        List<SNode> tagged = page.Blocks;
+        while (tagged.Count == 1 && tagged[0].Tag.Length == 0 && tagged[0].Runs is not { Count: > 0 } && tagged[0].Kids.Count > 0)
+        {
+            tagged = tagged[0].Kids;
+        }
+
+        // Tagged elements with no text of their own (a figure) take the order of the element before them.
+        var orderOf = new int[tagged.Count];
+        int last = 0;
+        for (int i = 0; i < tagged.Count; i++)
+        {
+            if (tagged[i].Order >= 0)
+            {
+                last = tagged[i].Order;
+            }
+
+            orderOf[i] = last;
+        }
+
+        var merged = new List<SNode>(tagged.Count + extra.Blocks.Count);
+        int next = 0;
+        foreach (SNode n in extra.Blocks)
+        {
+            while (next < tagged.Count && orderOf[next] <= n.Order)
+            {
+                merged.Add(tagged[next++]);
+            }
+
+            merged.Add(n);
+        }
+
+        while (next < tagged.Count)
+        {
+            merged.Add(tagged[next++]);
+        }
+
+        tagged.Clear();
+        tagged.AddRange(merged);
+        return page;
     }
 
     internal override bool IsEmpty(object model) => model is SPage { Blocks.Count: 0 };
@@ -89,6 +156,11 @@ internal sealed class SemanticEmitter : PageEmitter
             root = b.Document.CreateDocumentFragment();
             string label = c.Document.Document.PageLabels?.GetLabel(a.PageIndex) is { Length: > 0 and <= 64 } l ? l : n;
             b.Add(root, "span", ("id", "page-" + n), ("class", "page-marker"), ("role", "doc-pagebreak"), ("aria-label", "Page " + label));
+        }
+
+        if (page.FontCss.Length > 0)
+        {
+            b.AddText(b.Add(root, "style"), page.FontCss);
         }
 
         SemanticRenderer.Render(b, root, page.Header);
@@ -125,6 +197,12 @@ internal static class PageJoiner
         {
             return;
         }
+
+        // Text that moves to the earlier page keeps its faces: the rules travel with it.
+        a.FontCss += b.FontCss;
+        b.FontCss = string.Empty;
+
+        DropHeaderEcho(a, b);
 
         // Walk down the last element of the first page and the first element of the second while they are the same element (same structure element, or an
         // untagged paragraph or list that goes on).
@@ -163,6 +241,17 @@ internal static class PageJoiner
                 continue;
             }
 
+            if (x.Tag == "table" && HeadText(x) is { Length: > 0 } hx && HeadText(y) == hx)
+            {
+                // The header the table repeats on its next page is page furniture: the joined table has it once.
+                y.Kids.RemoveAll(static k => k.Tag == "thead");
+                if (x.Kids.Count > 0 && y.Kids.Count > 0 && x.Kids[^1].Key is { } kx && y.Kids[0].Key is { } ky && kx.Equals(ky) && x.Kids[^1].Tag == y.Kids[0].Tag)
+                {
+                    x.Kids[^1].Kids.AddRange(y.Kids[0].Kids);
+                    y.Kids.RemoveAt(0);
+                }
+            }
+
             if (x.Runs is not null && y.Runs is not null)
             {
                 RunBuilder.Append(x.Runs, y.Runs);
@@ -193,6 +282,173 @@ internal static class PageJoiner
             }
         }
     }
+
+    /// <summary>
+    /// A table that goes on over a page break often repeats its header row at the top of the next page. When the next page starts with blocks that spell
+    /// exactly the header of the table the first page ends with (a producer that did not mark the repeat as an artifact, so it comes through as headings or
+    /// paragraphs) and a table follows them, the echo is page furniture for the join: it is dropped, so the table can continue. A header that arrives
+    /// as the continuing table's own header rows is dropped in <see cref="Join"/>.
+    /// </summary>
+    private static void DropHeaderEcho(SPage a, SPage b)
+    {
+        List<SNode> la = a.Blocks;
+        List<SNode> lb = b.Blocks;
+        for (int guard = 0; guard < 8; guard++)
+        {
+            if (la.Count > 0 && la[^1].Tag.Length == 0 && la[^1].Runs is not { Count: > 0 } && la.Count == 1)
+            {
+                la = la[0].Kids;
+            }
+
+            if (lb.Count > 0 && lb[0].Tag.Length == 0 && lb[0].Runs is not { Count: > 0 } && lb.Count == 1)
+            {
+                lb = lb[0].Kids;
+                continue;
+            }
+
+            break;
+        }
+
+        if (la.Count == 0 || lb.Count < 2)
+        {
+            return;
+        }
+
+        SNode last = la[^1];
+        for (int d = 0; d < 8 && last.Tag != "table" && last.Kids.Count > 0; d++)
+        {
+            last = last.Kids[^1];
+        }
+
+        if (last.Tag != "table")
+        {
+            return;
+        }
+
+        SNode? thead = last.Kids.Find(static k => k.Tag == "thead");
+        if (thead is null)
+        {
+            return;
+        }
+
+        // The header's cells, in order, without white space. The echo spells each of them once, in blocks before the table and, when the reading order
+        // put a cell later than the rows, right after it; or it spells the whole header in one block.
+        var cells = new List<string>();
+        CollectCells(thead, cells);
+        string head = string.Concat(cells);
+        if (cells.Count == 0 || head.Length == 0)
+        {
+            return;
+        }
+
+        int t = lb.FindIndex(static n => n.Tag == "table");
+        if (t < 1 || t > 32)
+        {
+            return;
+        }
+
+        var remaining = new List<string>(cells);
+        var drop = new List<int>();
+        for (int i = 0; i < t; i++)
+        {
+            string text = Squash(TextOf(lb[i]));
+            if (text == head && drop.Count == 0 && i == t - 1)
+            {
+                remaining.Clear();
+            }
+            else if (!remaining.Remove(text))
+            {
+                return;
+            }
+
+            drop.Add(i);
+        }
+
+        for (int j = t + 1; j < lb.Count && remaining.Count > 0; j++)
+        {
+            if (remaining.Remove(Squash(TextOf(lb[j]))))
+            {
+                drop.Add(j);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (remaining.Count > 0)
+        {
+            return;
+        }
+
+        for (int k = drop.Count - 1; k >= 0; k--)
+        {
+            lb.RemoveAt(drop[k]);
+        }
+    }
+
+    private static void CollectCells(SNode n, List<string> cells)
+    {
+        var stack = new Stack<SNode>();
+        stack.Push(n);
+        int seen = 0;
+        while (stack.Count > 0 && seen++ < 4096)
+        {
+            SNode x = stack.Pop();
+            if (x.Tag is "th" or "td")
+            {
+                string text = Squash(TextOf(x));
+                if (text.Length > 0)
+                {
+                    cells.Add(text);
+                }
+
+                continue;
+            }
+
+            for (int i = x.Kids.Count - 1; i >= 0; i--)
+            {
+                stack.Push(x.Kids[i]);
+            }
+        }
+    }
+
+    /// <summary>The text of a table's header row (the first <c>thead</c> row, or a first row of header cells only) without white space, or empty.</summary>
+    private static string HeadText(SNode table)
+    {
+        SNode? head = table.Kids.Find(static k => k.Tag == "thead");
+        if (head is null)
+        {
+            return string.Empty;
+        }
+
+        return Squash(TextOf(head));
+    }
+
+    private static string TextOf(SNode n)
+    {
+        var sb = new System.Text.StringBuilder();
+        var stack = new Stack<SNode>();
+        stack.Push(n);
+        int seen = 0;
+        while (stack.Count > 0 && seen++ < 4096)
+        {
+            SNode x = stack.Pop();
+            if (x.Runs is not null)
+            {
+                sb.Append(RunBuilder.PlainText(x.Runs)).Append(' ');
+            }
+
+            for (int i = x.Kids.Count - 1; i >= 0; i--)
+            {
+                stack.Push(x.Kids[i]);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string Squash(string s) => string.Concat(s.Where(static c => !char.IsWhiteSpace(c)));
 
     private static bool IsUnit(string tag) =>
         tag is "p" or "ul" or "ol" or "table" or "aside" or "blockquote" or "figure" or "pre" or "figcaption" or "dl" || tag.Length == 2 && tag[0] == 'h' && tag[1] is >= '1' and <= '6';

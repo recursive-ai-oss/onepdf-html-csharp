@@ -34,14 +34,20 @@ internal sealed class SRun
     /// <summary>"serif", "mono" or "sans" when the font family differs from the document's main one, else null.</summary>
     internal string? Family;
 
+    /// <summary>The class of the web font face the run is set in, or null.</summary>
+    internal string? Face;
+
     /// <summary>When set, the run is a note marker that links to the note with this id.</summary>
     internal string? NoteTarget;
 
     /// <summary>The id the note marker itself carries, so the note can link back.</summary>
     internal string? NoteSourceId;
 
+    /// <summary>A small picture that sits in the text (a formula part, a symbol); the run holds an <c>img</c> node and no text.</summary>
+    internal SNode? Inline;
+
     internal bool SameStyle(SRun o) =>
-        Bold == o.Bold && Italic == o.Italic && Kind == o.Kind && Href == o.Href && Lang == o.Lang && Family == o.Family
+        Inline is null && o.Inline is null && Bold == o.Bold && Italic == o.Italic && Kind == o.Kind && Href == o.Href && Lang == o.Lang && Family == o.Family && Face == o.Face
         && NoteTarget is null && o.NoteTarget is null;
 }
 
@@ -81,6 +87,9 @@ internal sealed class SNode
 
     /// <summary>The first character is an upper-case letter or a digit, so the text likely starts something new.</summary>
     internal bool StartsUpper { get; set; }
+
+    /// <summary>Where the text this node holds first appears in the page's reading order (its first text block's index), or -1 when unknown. Used to put inferred content among tagged content.</summary>
+    internal int Order { get; set; } = -1;
 
     internal double Left { get; set; }
 
@@ -140,4 +149,7 @@ internal sealed class SPage
 
     /// <summary>The page's own aside blocks (annotations, notes that sit apart from the text).</summary>
     internal List<SNode> Asides { get; } = [];
+
+    /// <summary>Style rules (web font faces) that the page's text refers to; written at the start of the page.</summary>
+    internal string FontCss { get; set; } = string.Empty;
 }
