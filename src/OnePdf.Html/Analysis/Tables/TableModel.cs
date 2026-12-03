@@ -1,16 +1,16 @@
 namespace OnePdf.Html;
 
-/// <summary>A word as the table finder sees it: its box, the logical position it had in the page's text, and the facts about its type that headers are judged by.</summary>
+/// <summary>A word as the table finder sees it: its box in the frame the table is searched in, the logical position it had in the page's text, and the facts about its type that headers are judged by.</summary>
 internal sealed class TableWord
 {
-    internal TableWord(PdfHtmlTextWord source, int seq, int lineId, bool rtl, bool bold, bool running)
+    internal TableWord(PdfHtmlTextWord source, PdfRectangle bounds, int seq, int lineId, bool rtl, bool bold, bool running)
     {
         Source = source;
         Text = source.Text;
-        L = source.Bounds.Left;
-        B = source.Bounds.Bottom;
-        R = source.Bounds.Right;
-        T = source.Bounds.Top;
+        L = bounds.Left;
+        B = bounds.Bottom;
+        R = bounds.Right;
+        T = bounds.Top;
         Size = source.FontSize;
         Seq = seq;
         LineId = lineId;

@@ -357,7 +357,7 @@ internal sealed partial class TableDetector
                 {
                     int lastCol = Math.Min(g.Cols - 1, c.Col + c.ColSpan - 1);
                     int lastRow = Math.Min(g.Rows - 1, c.Row + c.RowSpan - 1);
-                    _formBoxes.Add(new PdfRectangle(g.ColL[c.Col], g.RowB[lastRow], g.ColR[lastCol], g.RowT[c.Row]));
+                    _formBoxes.Add(_frame.Unmap(new PdfRectangle(g.ColL[c.Col], g.RowB[lastRow], g.ColR[lastCol], g.RowT[c.Row])));
                 }
 
                 return false;
