@@ -2,7 +2,7 @@ using OnePdf;
 
 namespace OnePdf.Html.Eval;
 
-internal sealed record SemRow(string Category, string File, string Converter, bool Ok, string Error, Dictionary<string, Tally> Tallies, TextMetrics.Score Text, double Millis, long Bytes, Uncovered Uncovered = default);
+internal sealed record SemRow(string Category, string File, string Converter, bool Ok, string Error, Dictionary<string, Tally> Tallies, TextMetrics.Score Text, double Millis, long Bytes, Uncovered Uncovered = default, int Pages = 0);
 
 /// <summary>
 /// The semantic measurement. The truth for each file is a tree (a PDF's own tags, or a document built in code). The file is converted
@@ -59,6 +59,12 @@ internal static class SemanticRun
             }
 
             string truthText = Structure.Text(truth);
+            int pageCount;
+            using (PdfDocument pd = PdfDocument.Open(pdf))
+            {
+                pageCount = pd.Pages.Count;
+            }
+
             string input = o.Tagged ? pdf : Untag(pdf, Path.Combine(work, "untagged", id + ".pdf"));
             Console.WriteLine($"  {category}/{id}: {truthItems.Count} truth items");
             foreach (Converter c in o.Converters)
@@ -92,7 +98,7 @@ internal static class SemanticRun
                     tallies = StructureScore.Score(truthItems, [], !o.Tagged);
                 }
 
-                rows.Add(new SemRow(category, id, c.Name, ok, error, tallies, text, r.Millis, r.Bytes, uncovered));
+                rows.Add(new SemRow(category, id, c.Name, ok, error, tallies, text, r.Millis, r.Bytes, uncovered, pageCount));
             }
         }
 
@@ -232,6 +238,25 @@ internal static class SemanticRun
         }
 
         sb.AppendLine();
+        sb.AppendLine("## Output size: KB of HTML per PDF page (total bytes / total pages)");
+        sb.AppendLine();
+        sb.AppendLine("| category | " + string.Join(" | ", names) + " |");
+        sb.AppendLine("|---|" + string.Concat(names.Select(_ => "---:|")));
+        foreach (string cat in categories.Append("**overall**"))
+        {
+            bool all = cat == "**overall**";
+            sb.Append($"| {cat} |");
+            foreach (string n in names)
+            {
+                SemRow[] sel = [.. rows.Where(r => (all || r.Category == cat) && r.Converter == n && r.Ok)];
+                long pages = sel.Sum(r => r.Pages);
+                sb.Append($" {(pages == 0 ? 0 : sel.Sum(r => r.Bytes) / 1024.0 / pages):0.0} |");
+            }
+
+            sb.AppendLine();
+        }
+
+        sb.AppendLine();
         sb.AppendLine("## Found text the truth does not cover: share of found heading/paragraph/list-item/caption/note characters, left out of the structure score (see README)");
         sb.AppendLine();
         sb.AppendLine("| category | " + string.Join(" | ", names) + " |");
@@ -266,13 +291,13 @@ internal static class SemanticRun
 
     private static string FilesCsv(List<SemRow> rows)
     {
-        var sb = new StringBuilder("category,file,converter,ok,structure_f1,truth_items,found_items,matched,content_error,order_error,uncovered_items,uncovered_chars,text_chars,millis,bytes,error\n");
+        var sb = new StringBuilder("category,file,converter,ok,structure_f1,truth_items,found_items,matched,content_error,order_error,pages,uncovered_items,uncovered_chars,text_chars,millis,bytes,error\n");
         foreach (SemRow r in rows)
         {
             Tally t = Total([r], null);
             sb.AppendLine(string.Join(',', r.Category, r.File, r.Converter, r.Ok ? "1" : "0", t.F1.ToString("0.0000", CultureInfo.InvariantCulture), t.Truth, t.Found, t.Matched,
                 r.Text.ContentRate.ToString("0.0000", CultureInfo.InvariantCulture), r.Text.OrderRate.ToString("0.0000", CultureInfo.InvariantCulture),
-                r.Uncovered.Items, r.Uncovered.Chars, r.Uncovered.TotalChars,
+                r.Pages, r.Uncovered.Items, r.Uncovered.Chars, r.Uncovered.TotalChars,
                 r.Millis.ToString("0", CultureInfo.InvariantCulture), r.Bytes, r.Error.Replace(',', ';').Replace('\n', ' ')));
         }
 

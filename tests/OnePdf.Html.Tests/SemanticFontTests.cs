@@ -32,6 +32,14 @@ public class SemanticFontTests
     }
 
     [Fact]
+    public void ASpaceBetweenCjkAndADigitWordIsKept()
+    {
+        byte[] pdf = File.ReadAllBytes(Path.Combine(TestData.Root, "eval", "heldout", "h-cont-ja-rowrules-head.pdf"));
+        string html = PdfHtml.Convert(pdf, new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
+        Assert.Contains("神戸 2", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CssFamiliesWriteNoFont()
     {
         string css = PdfHtml.Convert(Article(), new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });

@@ -62,7 +62,8 @@ internal sealed class RunBuilder
             }
             else
             {
-                space = !(IsCjkEdge(_last, text));
+                // Two words the extraction set apart on one line stay apart unless both sides are CJK: "神戸 2" keeps its space.
+                space = !IsCjkBoth(_last, text);
             }
         }
 
@@ -149,6 +150,19 @@ internal sealed class RunBuilder
         int a = char.IsLowSurrogate(prev[^1]) && prev.Length >= 2 ? char.ConvertToUtf32(prev[^2], prev[^1]) : prev[^1];
         int b = char.IsHighSurrogate(next[0]) && next.Length >= 2 ? char.ConvertToUtf32(next[0], next[1]) : next[0];
         return IsCjk(a) || IsCjk(b);
+    }
+
+    /// <summary>True when CJK characters stand on both sides of the gap.</summary>
+    internal static bool IsCjkBoth(string prev, string next)
+    {
+        if (prev.Length == 0 || next.Length == 0)
+        {
+            return false;
+        }
+
+        int a = char.IsLowSurrogate(prev[^1]) && prev.Length >= 2 ? char.ConvertToUtf32(prev[^2], prev[^1]) : prev[^1];
+        int b = char.IsHighSurrogate(next[0]) && next.Length >= 2 ? char.ConvertToUtf32(next[0], next[1]) : next[0];
+        return IsCjk(a) && IsCjk(b);
     }
 
     internal static bool IsCjk(int cp) =>
