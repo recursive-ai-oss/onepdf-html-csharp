@@ -5,15 +5,15 @@ using System.Text.RegularExpressions;
 namespace OnePdf.Html.Tests;
 
 /// <summary>
-/// Pages whose strokes lie over themselves so often that drawing the page picture takes minutes and gigabytes: the converter decides from the page's
-/// content, not from a clock, that the picture is not drawn, reports it, and still writes the page.
+/// Pages with so many stroked segments that drawing the page picture takes too long or too much memory: the converter decides from the page's
+/// content, not from a clock, that the picture is not drawn, reports it, and still writes the page. Strokes that lie over themselves are drawn.
 /// </summary>
 public class RasterBudgetTests
 {
     /// <summary>
     /// A nearly vertical line drawn as a staircase on a 0.074 pt grid, as digitised plots are: tiny steps out and back, so each stretch of the stroke lies
-    /// over its neighbours. The cost of drawing it grows much faster than its length: with larger hops between the steps, 3,000 points take two
-    /// seconds, 6,000 sixteen and 12,000 more than half a minute and a gigabyte.
+    /// over its neighbours. Older drawing engines took sixteen seconds for 6,000 points and
+    /// half a minute and a gigabyte for 12,000; now it costs no more than a smooth path of the same length.
     /// </summary>
     private static string Staircase(int points, double x0 = 180, double y0 = 396)
     {
@@ -93,45 +93,64 @@ public class RasterBudgetTests
         return RawPdf.Assemble(bodies);
     }
 
+    /// <summary>The same wave as one path, long enough to pass the per-path limit.</summary>
+    private static string LongPath() => Wave((int)RasterBudget.MaxPathSegments + 2000);
+
     private static string? Verdict(byte[] pdf)
     {
         using var doc = PdfDocument.Open(pdf);
         return RasterBudget.Check(doc.Pages[0], CancellationToken.None);
     }
 
-    [Fact]
-    public void AStaircaseOfSixThousandPointsIsTooCostlyToDraw()
+    /// <summary>A page that draws a form of ten thousand stroked segments a hundred and ten times: over a million segments, none of them in a long path.</summary>
+    private static byte[] ManySegmentsPage()
     {
-        string? why = Verdict(ChartPage(Staircase(6000)));
-        Assert.NotNull(why);
-        Assert.Contains("lies over itself", why, StringComparison.Ordinal);
+        var form = new StringBuilder("0.5 w 20 100 m\n");
+        for (int i = 1; i <= 10_000; i++)
+        {
+            form.Append(CultureInfo.InvariantCulture, $"{20 + (i % 300)} {100 + ((i / 300) * 3)} l\n");
+        }
+
+        form.Append("S\n");
+        var page = new StringBuilder();
+        for (int i = 0; i < 110; i++)
+        {
+            page.Append("/X Do\n");
+        }
+
+        List<string> bodies =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 800] /Resources << /XObject << /X 5 0 R >> >> /Contents 4 0 R >>",
+            RawPdf.Stream(string.Empty, page.ToString()),
+            RawPdf.Stream("/Type /XObject /Subtype /Form /BBox [0 0 400 800]", form.ToString()),
+        ];
+        return RawPdf.Assemble(bodies);
     }
 
     [Fact]
-    public void AShortStaircaseAndSmoothLongPathsAreDrawn()
+    public void AStaircaseOverItselfIsDrawnBecauseTheDrawingEngineHandlesIt()
     {
-        Assert.Null(Verdict(ChartPage(Staircase(500))));
-        // Thousands of segments that do not lie over one another: the same count as the staircase, and cheap.
+        // Thousands of points that lie over one another cost nothing extra: only the number of segments counts.
+        Assert.Null(Verdict(ChartPage(Staircase(6000))));
+        Assert.Null(Verdict(ChartPage(Staircase(12000))));
         Assert.Null(Verdict(ChartPage(Wave(6000))));
-        Assert.Null(Verdict(ChartPage("")));
+        Assert.Null(Verdict(ChartPage(string.Empty)));
+    }
+
+    [Fact]
+    public void OneVeryLongStrokedPathIsTooCostlyToDraw()
+    {
+        string? why = Verdict(ChartPage(LongPath()));
+        Assert.NotNull(why);
+        Assert.Contains("stroked path of the page has", why, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ManyStrokedSegmentsOnOnePageAreTooCostlyEvenWhenNoPathIsLong()
     {
-        var sb = new StringBuilder("0.5 w\n");
-        for (int i = 0; i < 4500; i++)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"{20 + (i % 300)} {50 + (i / 300 * 40)} m");
-            for (int k = 1; k <= 100; k++)
-            {
-                sb.Append(CultureInfo.InvariantCulture, $" {20 + (i % 300) + (k * 0.2):F2} {50 + (i / 300 * 40)} l");
-            }
-
-            sb.Append(" S\n");
-        }
-
-        string? why = Verdict(ChartPage(sb.ToString()));
+        string? why = Verdict(ManySegmentsPage());
         Assert.NotNull(why);
         Assert.Contains("segments together", why, StringComparison.Ordinal);
     }
@@ -139,7 +158,7 @@ public class RasterBudgetTests
     [Fact]
     public void TheVerdictIsTheSameEveryTime()
     {
-        byte[] pdf = ChartPage(Staircase(6000));
+        byte[] pdf = ChartPage(LongPath());
         Assert.Equal(Verdict(pdf), Verdict(pdf));
         using var doc = PdfDocument.Open(pdf);
         Assert.Equal(RasterBudget.Measure(doc.Pages[0], CancellationToken.None), RasterBudget.Measure(doc.Pages[0], CancellationToken.None));
@@ -148,17 +167,17 @@ public class RasterBudgetTests
     [Fact]
     public void ADrawingOfCostlyStrokesIsLeftOutAndReportedInsteadOfTakingMinutes()
     {
-        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(Staircase(6000)), new PdfHtmlOptions { Mode = PdfHtmlMode.Semantic, MaxDegreeOfParallelism = 1 });
+        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(LongPath()), new PdfHtmlOptions { Mode = PdfHtmlMode.Semantic, MaxDegreeOfParallelism = 1 });
         PdfHtmlPage p = c.ConvertPage(0);
         Assert.DoesNotContain("<img", p.Html, StringComparison.Ordinal);
         Assert.Contains("A paragraph above the chart", p.Html, StringComparison.Ordinal);
-        Assert.Contains(p.Diagnostics, static d => d.Code == "raster-failed" && d.Message.Contains("lies over itself", StringComparison.Ordinal));
+        Assert.Contains(p.Diagnostics, static d => d.Code == "raster-failed" && d.Message.Contains("segments", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheSameDrawingWithFewerPointsIsStillCutFromThePage()
+    public void AStaircaseIsDrawnAsAFigure()
     {
-        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(Staircase(500)), new PdfHtmlOptions { Mode = PdfHtmlMode.Semantic, MaxDegreeOfParallelism = 1 });
+        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(Staircase(6000)), new PdfHtmlOptions { Mode = PdfHtmlMode.Semantic, MaxDegreeOfParallelism = 1 });
         PdfHtmlPage p = c.ConvertPage(0);
         Assert.Matches("<figure[^>]*><img src=\"data:image/png;base64,", p.Html);
         Assert.DoesNotContain(p.Diagnostics, static d => d.Code == "raster-failed");
@@ -167,7 +186,7 @@ public class RasterBudgetTests
     [Fact]
     public void FixedLayoutOfCostlyStrokesStillWritesThePageAsVectors()
     {
-        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(Staircase(6000)), new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxDegreeOfParallelism = 1 });
+        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(LongPath()), new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxDegreeOfParallelism = 1 });
         PdfHtmlPage p = c.ConvertPage(0);
         Assert.Contains("<svg", p.Html, StringComparison.Ordinal);
         Assert.Contains("A paragraph above the chart", Regex.Replace(p.Html, "<[^>]+>", string.Empty), StringComparison.Ordinal);
@@ -176,8 +195,9 @@ public class RasterBudgetTests
     [Fact]
     public void ThePageGetsNoPictureFromTheDocumentContext()
     {
-        using PdfHtmlConverter c = PdfHtmlConverter.Open(ChartPage(Staircase(6000)), new PdfHtmlOptions());
-        var ctx = new DocumentContext(c.Document, c.Options, new InputData(ChartPage(Staircase(6000))));
+        byte[] pdf = ChartPage(LongPath());
+        using PdfHtmlConverter c = PdfHtmlConverter.Open(pdf, new PdfHtmlOptions());
+        var ctx = new DocumentContext(c.Document, c.Options, new InputData(pdf));
         Assert.Throws<OneImage.ImageLimitException>(() => ctx.RenderPage(0, 72, CancellationToken.None));
     }
 }
