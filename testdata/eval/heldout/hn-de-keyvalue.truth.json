@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "name": "hn-de-keyvalue",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quartalsergebnis"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Bezirk: Detmold"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Umsatz: Erfurt"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Auftr\u00E4ge: Fulda"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Retouren: Gotha"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Marge: Hameln"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Bestand: Ilmenau"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Soll: Jena"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Alle Betr\u00E4ge in Tausend."
+          }
+        ]
+      }
+    ]
+  }
+}

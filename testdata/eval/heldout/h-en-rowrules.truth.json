@@ -1,0 +1,395 @@
+{
+  "version": 1,
+  "name": "h-en-rowrules",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quarterly results"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The figures below come from the ledgers of the quarter."
+          }
+        ]
+      },
+      {
+        "role": "Table",
+        "children": [
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Region"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Sales"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Orders"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Dalton"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "24"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "2,252"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Elmwood"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "565"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "8,243"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Farnley"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "448.8"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "9,888.1"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Grafton"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "738"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "9,626"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Hadley"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "417"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "955.9"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Irwell"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "17"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "9,789"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Jarrow"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "994"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "9,785"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Kendal"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "50.1"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "4,854"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Linton"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "886"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "505.0"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Marden"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "329"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "2,695.0"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "All amounts are in thousands."
+          }
+        ]
+      }
+    ]
+  }
+}

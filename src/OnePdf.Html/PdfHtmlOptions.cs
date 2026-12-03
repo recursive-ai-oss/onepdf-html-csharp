@@ -6,8 +6,25 @@ public enum PdfHtmlMode
     /// <summary>Reflowing HTML: the text of each page as paragraphs and headings in reading order, with links and document metadata. No page images.</summary>
     Semantic = 0,
 
-    /// <summary>Each page is a box of the page's size, drawn as a picture, with the page's text laid over it as transparent, selectable, positioned text.</summary>
+    /// <summary>Each page is a box of the page's size: vector content as SVG, images, and the page's text as real, selectable, positioned text in fonts built from the PDF's own glyphs.</summary>
     FixedLayout = 1,
+}
+
+/// <summary>How the PDF's fonts reach the HTML.</summary>
+public enum PdfHtmlFontMode
+{
+    /// <summary>
+    /// The glyph shapes the PDF draws are written as WOFF2 web fonts (subset to the glyphs a page uses), so text looks exactly like the PDF in any browser. Standard
+    /// and other non-embedded fonts become web fonts from the substitute outlines OnePdf uses. This is the default.
+    /// </summary>
+    WebFonts = 0,
+
+    /// <summary>
+    /// No font is written: text is set in CSS font families chosen from each font's name (Helvetica and Arial as sans-serif, Times and Georgia as serif, Courier as
+    /// monospace, with bold and italic from the name). Output is much smaller and the text uses the reader's own fonts, so letter shapes and widths differ from the
+    /// PDF; every word is placed where the PDF has it. A glyph the extraction has no text for is not drawn.
+    /// </summary>
+    CssFamilies = 1,
 }
 
 /// <summary>How the output is split into files by the path-based conversion methods.</summary>
@@ -135,6 +152,9 @@ public sealed class PdfHtmlOptions
     /// documents quick to open. Each page keeps its size, so scrolling and links work as usual. Default false.
     /// </summary>
     public bool LazyPages { get; init; }
+
+    /// <summary>How fonts are written in fixed-layout pages: web fonts built from the PDF's glyphs (default) or CSS font families chosen by name.</summary>
+    public PdfHtmlFontMode Fonts { get; init; } = PdfHtmlFontMode.WebFonts;
 
     /// <summary>The resolution of the page picture in fixed-layout mode, in dots per inch of page. Between 36 and 600. Default 144.</summary>
     public double RasterDpi { get; init; } = 144;

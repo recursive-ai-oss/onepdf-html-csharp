@@ -1,0 +1,330 @@
+{
+  "version": 1,
+  "name": "t-ruled",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Visits by town"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The table below was compiled from the visit records of the year."
+          }
+        ]
+      },
+      {
+        "role": "Table",
+        "children": [
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Town"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Visits"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Revenue"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Change"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Aldbury"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "10"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "1,000"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u002B1.0%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Bexley"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "47"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "1,953"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "-2.1%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Carrow"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "84"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "2,906"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u002B3.2%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Dunmore"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "31"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "3,859"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "-4.3%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Eastwick"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "68"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "4,812"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u002B5.4%"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Fenton"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "15"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "5,765"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "-6.5%"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Figures are rounded to the nearest unit."
+          }
+        ]
+      }
+    ]
+  }
+}

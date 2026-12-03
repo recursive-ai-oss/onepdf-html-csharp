@@ -85,7 +85,7 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
         string dir = o.OutDir ?? "semantic";
         Directory.CreateDirectory(dir);
         bool ok = true;
-        foreach (GenDoc d in SemanticGen.Documents())
+        foreach (GenDoc d in o.Set == "heldout" ? HeldOutGen.Documents() : SemanticGen.Documents())
         {
             string pdf = Path.Combine(dir, d.Name + ".pdf");
             SemanticGen.WritePdf(d, pdf);
@@ -93,7 +93,7 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
             using PdfDocument doc = PdfDocument.Open(pdf);
             (double f1, string detail) = SemanticGen.Check(d, pdf);
             Console.WriteLine($"{d.Name}: {doc.Pages.Count} page(s); tags read back vs construction F1 {f1:0.000} [{detail}] (matched/truth/found)");
-            ok &= f1 >= 0.999;
+            ok &= f1 >= 0.999 || !d.TagCheck;
         }
 
         return ok ? 0 : 1;

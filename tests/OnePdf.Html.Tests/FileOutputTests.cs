@@ -17,7 +17,7 @@ public class FileOutputTests
             Assert.Matches("href=\"doc_files/img-[A-Za-z0-9_-]{12}\\.png\"", html);
             Assert.DoesNotContain("data:image", html, StringComparison.Ordinal);
             // Both pages show the same picture: one file, defined once and used twice.
-            string[] files = Directory.GetFiles(Path.Combine(dir, "doc_files"));
+            string[] files = Directory.GetFiles(Path.Combine(dir, "doc_files"), "*.png");
             Assert.Single(files);
             Assert.Equal(1, html.Split("<image id=", StringSplitOptions.None).Length - 1);
             Assert.Equal(2, html.Split("<use href=", StringSplitOptions.None).Length - 1);
@@ -44,7 +44,7 @@ public class FileOutputTests
             Assert.Matches("href=\"assets/img-[A-Za-z0-9_-]{12}\\.png\"", p1);
             Assert.DoesNotContain("second", p1, StringComparison.Ordinal);
             Assert.Contains("second", File.ReadAllText(Path.Combine(output, "page-0002.html")), StringComparison.Ordinal);
-            Assert.Single(Directory.GetFiles(Path.Combine(output, "assets")));
+            Assert.Single(Directory.GetFiles(Path.Combine(output, "assets"), "*.png"));
             string index = File.ReadAllText(Path.Combine(output, "index.html"));
             Assert.Contains("href=\"page-0002.html\"", index, StringComparison.Ordinal);
         }

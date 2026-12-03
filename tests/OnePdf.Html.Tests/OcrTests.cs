@@ -247,6 +247,8 @@ public class OcrTests
         diagnostics = r.Diagnostics;
         string html = Encoding.UTF8.GetString(ms.ToArray());
         html = System.Text.RegularExpressions.Regex.Replace(html, @"<(style|script|svg|head)\b.*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
+        // What a reader neither selects nor hears: the page's own glyphs, drawn from private-use characters under the recognised text.
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"<(span|div)\b[^>]*aria-hidden=""true""[^>]*>.*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
         html = System.Text.RegularExpressions.Regex.Replace(html, @"</(p|h[1-6]|li|td|th|tr|div|section)>|<(li|ul|ol)\b[^>]*>|<br\s*/?>", "\n");
         return System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, "<[^>]*>", string.Empty));
     }
