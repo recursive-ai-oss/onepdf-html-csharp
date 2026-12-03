@@ -1279,7 +1279,8 @@ internal sealed class FixedTextPage
             span.SetAttribute("class", st.Family);
         }
 
-        if (_privateFamilies.Contains(st.Family))
+        bool glyphsOnly = _privateFamilies.Contains(st.Family);
+        if (glyphsOnly)
         {
             span.SetAttribute("aria-hidden", "true");
         }
@@ -1290,7 +1291,16 @@ internal sealed class FixedTextPage
             span.SetAttribute("style", css);
         }
 
-        b.AddText(span, s.Text.ToString());
+        // Characters that only stand for glyphs the PDF gave no Unicode value are drawn from generated content, so they are in
+        // the picture but are not text: a reader neither selects nor copies them and they never reach the page's text.
+        if (glyphsOnly)
+        {
+            span.SetAttribute("data-g", s.Text.ToString());
+        }
+        else
+        {
+            b.AddText(span, s.Text.ToString());
+        }
     }
 
     private static string SpanCss(SpanStyle st, SpanStyle chain, PackedSpan s, bool rtl)

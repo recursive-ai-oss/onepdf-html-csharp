@@ -256,6 +256,30 @@ public class OcrTests
     private static double ContentError(string truth, string observed) => TextMetricsForTests.Content(truth, observed);
 
     [Theory]
+    [InlineData("broken-private-use-lists.pdf", true)]
+    [InlineData("broken-no-map-report.pdf", true)]
+    [InlineData("broken-no-map-article.pdf", false)]
+    public void GlyphsWithoutUnicodeAreDrawnButNeverCopied(string file, bool recognise)
+    {
+        // A page whose layer is broken keeps drawing its own glyphs; the characters that stand for them are generated content,
+        // so no private-use character is in the text a reader selects (no aria-hidden stripping needed to see that).
+        using var ms = new MemoryStream();
+        PdfHtml.Convert(new MemoryStream(File.ReadAllBytes(ScanPath(file))), ms, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, TextSource = recognise ? Shared.Value : null });
+        string html = Encoding.UTF8.GetString(ms.ToArray());
+        string markup = System.Text.RegularExpressions.Regex.Replace(html, @"<(style|script|svg|head)\b.*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
+        markup = System.Text.RegularExpressions.Regex.Replace(markup, @"</(p|h[1-6]|li|td|th|tr|div|section)>|<br\s*/?>", "\n");
+        string text = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(markup, "<[^>]*>", string.Empty));
+        Assert.DoesNotContain(text, c => c is >= '\uE000' and <= '\uF8FF');
+        Assert.Contains("data-g=\"", html, StringComparison.Ordinal);
+        Assert.Contains("::before{content:attr(data-g)}", html, StringComparison.Ordinal);
+        if (recognise)
+        {
+            string truth = Truth(file.Contains("-lists", StringComparison.Ordinal) ? "scan-lists.truth.txt" : file.Contains("-report", StringComparison.Ordinal) ? "scan-report.truth.txt" : "scan-article.truth.txt");
+            Assert.True(ContentError(truth, text) < 0.05, "recognised text of " + file);
+        }
+    }
+
+    [Theory]
     [InlineData("scan-article.pdf", PdfHtmlMode.Semantic)]
     [InlineData("scan-article.pdf", PdfHtmlMode.FixedLayout)]
     [InlineData("scan-greek-article.pdf", PdfHtmlMode.Semantic)]
