@@ -27,6 +27,8 @@ internal sealed partial class FixedComposer : PdfDevice
     private int _type3Depth;
     private readonly StringBuilder _textClip = new();
     private bool _textClipUsed;
+    private int _layers;
+    private bool _textAfter;
 
     /// <summary>The composer of a page: text and images go through the page's nodes, and layers are appended to <paramref name="page"/>.</summary>
     internal FixedComposer(FixedPageState state, HtmlBuilder builder, MutableNode page, IFixedTextRenderer text, FixedTextContext textContext)
@@ -63,6 +65,9 @@ internal sealed partial class FixedComposer : PdfDevice
         internal bool Written;
         internal MutableNode? Parent;
         internal string? EphemeralKey;
+
+        /// <summary>The page-pixel bounds of a clip that is an axis-aligned rectangle, or null.</summary>
+        internal (double L, double T, double R, double B)? Rect;
     }
 
     private sealed class Canvas
@@ -76,6 +81,7 @@ internal sealed partial class FixedComposer : PdfDevice
         internal readonly StringBuilder Seg = new();
         internal readonly List<Frame> Frames = [];
         internal bool SegActive;
+        internal int SegLayer = -1;
         internal readonly bool ForceSvg;
         internal MutableNode? Container;
     }
@@ -190,12 +196,20 @@ internal sealed partial class FixedComposer : PdfDevice
     /// <summary>Opens the SVG segment and the <c>g</c> elements of the frames that are not <c>div</c>s yet.</summary>
     private void EnsureSeg()
     {
+        // Text lifted out of the layers sits above the open layer; vector content that comes after it goes into a new one.
+        if (_cv.SegActive && _textAfter && IsTop)
+        {
+            FlushSeg();
+        }
+
+        _textAfter = false;
         if (_cv.SegActive)
         {
             return;
         }
 
         _cv.SegActive = true;
+        _cv.SegLayer = IsTop ? _layers++ : -1;
         foreach (Frame f in _cv.Frames)
         {
             if (!f.Noop && !f.Div)
@@ -231,6 +245,11 @@ internal sealed partial class FixedComposer : PdfDevice
 
         MutableNode svg = _b.Document.CreateElement("svg", RecursiveAI.OneHtml.ElementNamespace.Svg);
         svg.SetAttribute("class", "v");
+        if (_cv.SegLayer >= 0)
+        {
+            svg.SetAttribute("style", "z-index:" + InvariantInt((2 * _cv.SegLayer) + 2));
+        }
+
         svg.SetAttribute("width", CssFormat.Num(_s.WidthPx));
         svg.SetAttribute("height", CssFormat.Num(_s.HeightPx));
         svg.SetAttribute("viewBox", "0 0 " + CssFormat.Num(_s.WidthPx) + " " + CssFormat.Num(_s.HeightPx));
@@ -248,6 +267,7 @@ internal sealed partial class FixedComposer : PdfDevice
         }
 
         FlushSeg();
+        bool top = IsTop;
         foreach (Frame f in _cv.Frames)
         {
             if (f.Noop || f.Div)
@@ -257,6 +277,13 @@ internal sealed partial class FixedComposer : PdfDevice
 
             MutableNode div = _b.Element("div", ("class", "f"));
             string style = DivStyle(f);
+            if (top)
+            {
+                // The outermost frame is a layer of the page.
+                style += "z-index:" + InvariantInt((2 * _layers++) + 2) + ";";
+                top = false;
+            }
+
             if (style.Length > 0)
             {
                 div.SetAttribute("style", style);
@@ -267,6 +294,55 @@ internal sealed partial class FixedComposer : PdfDevice
             _cv.Container = div;
             f.Div = true;
         }
+    }
+
+    /// <summary>True while no frame has been turned into a <c>div</c>: what is written now is a top-level layer of the page.</summary>
+    private bool IsTop
+    {
+        get
+        {
+            foreach (Frame f in _cv.Frames)
+            {
+                if (f.Div)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Tells the text renderer where the next run lies in the painting order and which frames enclose it.</summary>
+    private void DescribeText(FixedTextContext tc)
+    {
+        tc.SupportsDetach = true;
+        tc.Z = (2 * _layers) + 1;
+        tc.InFrame = false;
+        double l = double.MinValue, t = double.MinValue, r = double.MaxValue, b = double.MaxValue;
+        bool any = false;
+        foreach (Frame f in _cv.Frames)
+        {
+            if (f.Noop)
+            {
+                continue;
+            }
+
+            bool pureClip = f.ClipId is not null && f.MaskId is null && f.Blend is null && !f.Isolate && f.Opacity >= 0.9995 && !f.Ephemeral;
+            if (!pureClip || f.Rect is not { } rect)
+            {
+                tc.InFrame = true;
+                continue;
+            }
+
+            any = true;
+            l = Math.Max(l, rect.L);
+            t = Math.Max(t, rect.T);
+            r = Math.Min(r, rect.R);
+            b = Math.Min(b, rect.B);
+        }
+
+        tc.ClipBoundsPx = any ? new PdfBounds(l, t, r, b) : null;
     }
 
     /// <summary>Adds a node the text renderer made, at the current place of the painting order.</summary>
@@ -372,7 +448,8 @@ internal sealed partial class FixedComposer : PdfDevice
 
         var sb = new StringBuilder();
         AppendPath(sb, path, m, 2);
-        Push(new Frame { ClipId = ClipDef(sb.ToString(), evenOdd) });
+        (double, double, double, double)? rect = TryRect(path, m, out double rl, out double rt, out double rr, out double rb) ? (rl, rt, rr, rb) : null;
+        Push(new Frame { ClipId = ClipDef(sb.ToString(), evenOdd), Rect = rect });
     }
 
     public override void PushTextClip(in PdfGraphicsState state)
@@ -413,8 +490,13 @@ internal sealed partial class FixedComposer : PdfDevice
     }
 
     /// <summary>Whether a clip is a rectangle that contains the whole page, which clips nothing.</summary>
-    private bool CoversPage(in PdfPath path, in PdfMatrix m)
+    private bool CoversPage(in PdfPath path, in PdfMatrix m) =>
+        TryRect(path, m, out double l, out double t, out double r, out double b) && l <= 0.5 && t <= 0.5 && r >= _s.WidthPx - 0.5 && b >= _s.HeightPx - 0.5;
+
+    /// <summary>Whether a path is an axis-aligned rectangle in the output space, and its bounds there.</summary>
+    private static bool TryRect(in PdfPath path, in PdfMatrix m, out double l, out double t, out double r, out double b)
     {
+        l = t = r = b = 0;
         ReadOnlySpan<byte> verbs = path.VerbBytes.Span;
         ReadOnlySpan<double> p = path.Points.Span;
         int points = 0;
@@ -436,7 +518,10 @@ internal sealed partial class FixedComposer : PdfDevice
             return false;
         }
 
-        double l = double.MaxValue, t = double.MaxValue, r = double.MinValue, b = double.MinValue;
+        l = double.MaxValue;
+        t = double.MaxValue;
+        r = double.MinValue;
+        b = double.MinValue;
         for (int i = 0; i + 1 < p.Length; i += 2)
         {
             (double x, double y) = m.Transform(p[i], p[i + 1]);
@@ -456,7 +541,7 @@ internal sealed partial class FixedComposer : PdfDevice
             }
         }
 
-        return l <= 0.5 && t <= 0.5 && r >= _s.WidthPx - 0.5 && b >= _s.HeightPx - 0.5;
+        return double.IsFinite(l) && double.IsFinite(r) && double.IsFinite(t) && double.IsFinite(b);
     }
 
     public override void BeginGroup(in PdfGroupInfo group, in PdfGraphicsState state)
