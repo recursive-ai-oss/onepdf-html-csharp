@@ -9,6 +9,7 @@
     <Project Path="tests/OnePdf.Html.Tests/OnePdf.Html.Tests.csproj" />
     <Project Path="tests/OnePdf.Html.AotSmoke/OnePdf.Html.AotSmoke.csproj" />
     <Project Path="tests/OnePdf.Html.Ocr.AotSmoke/OnePdf.Html.Ocr.AotSmoke.csproj" />
+    <Project Path="tests/OnePdf.Html.Docs.Tests/OnePdf.Html.Docs.Tests.csproj" />
     <Project Path="tests/OnePdf.Html.Render.Tests/OnePdf.Html.Render.Tests.csproj" />
     <Project Path="tests/OnePdf.Html.Render.AotSmoke/OnePdf.Html.Render.AotSmoke.csproj" />
   </Folder>
