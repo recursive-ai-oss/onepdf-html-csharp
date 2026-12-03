@@ -117,7 +117,9 @@ internal sealed partial class UntaggedBuilder
             Flow b = _flow[i + 1];
             // Two paragraphs the extraction cut apart with no more space between them than between lines, the first not at a sentence end, are one.
             bool tight = a.Node.OpenEnd && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.5
-                && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 0.6 && b.Node.Runs is { Count: > 0 } && SameLook(a.Node, b.Node);
+                && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 0.6 && b.Node.Runs is { Count: > 0 } && SameLook(a.Node, b.Node)
+                // The first piece reaches as far as the second: a short line that was ended on purpose (a title's) is not cut text.
+                && a.Node.Right >= b.Node.Right - a.Node.Size * 1.5;
             if (a.Node.Tag == "p" && b.Node.Tag == "p" && (Continues(a.Node, b.Node) && b.Node.LowerStart || tight))
             {
                 RunBuilder.Append(a.Node.Runs!, b.Node.Runs!);

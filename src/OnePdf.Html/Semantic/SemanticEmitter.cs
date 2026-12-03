@@ -103,39 +103,71 @@ internal sealed class SemanticEmitter : PageEmitter
             tagged = tagged[0].Kids;
         }
 
-        // Tagged elements with no text of their own (a figure) take the order of the element before them.
-        var orderOf = new int[tagged.Count];
-        int last = 0;
-        for (int i = 0; i < tagged.Count; i++)
-        {
-            if (tagged[i].Order >= 0)
-            {
-                last = tagged[i].Order;
-            }
-
-            orderOf[i] = last;
-        }
-
-        var merged = new List<SNode>(tagged.Count + extra.Blocks.Count);
-        int next = 0;
         foreach (SNode n in extra.Blocks)
         {
-            while (next < tagged.Count && orderOf[next] <= n.Order)
+            Place(tagged, n);
+        }
+
+        return page;
+    }
+
+    /// <summary>
+    /// Puts an inferred block among tagged siblings by its place in the page's reading order: after the last element that starts no later, and inside that
+    /// element when it is a container (a section, a division, a list) whose text runs past the block, so a sentence the tree left out of a section stays in it.
+    /// Elements with no text of their own (a figure) take the order of the element before them.
+    /// </summary>
+    private static void Place(List<SNode> list, SNode n)
+    {
+        for (int depth = 0; depth < 64; depth++)
+        {
+            int at = 0;
+            int last = 0;
+            int hold = -1;
+            for (int i = 0; i < list.Count; i++)
             {
-                merged.Add(tagged[next++]);
+                if (list[i].Order >= 0)
+                {
+                    last = list[i].Order;
+                }
+
+                if (last <= n.Order)
+                {
+                    at = i + 1;
+                    hold = i;
+                }
             }
 
-            merged.Add(n);
+            if (hold >= 0 && list[hold] is { Kids.Count: > 0 } c && c.Runs is not { Count: > 0 } && c.Tag is not ("figure" or "table" or "ul" or "ol")
+                && (list.Count == 1 || MaxOrder(c) >= n.Order))
+            {
+                list = c.Kids;
+                continue;
+            }
+
+            list.Insert(at, n);
+            return;
         }
 
-        while (next < tagged.Count)
+        list.Add(n);
+    }
+
+    /// <summary>The highest reading-order index among a node and its descendants, or -1.</summary>
+    private static int MaxOrder(SNode root)
+    {
+        int max = -1;
+        var stack = new Stack<SNode>();
+        stack.Push(root);
+        while (stack.Count > 0)
         {
-            merged.Add(tagged[next++]);
+            SNode x = stack.Pop();
+            max = Math.Max(max, x.Order);
+            foreach (SNode k in x.Kids)
+            {
+                stack.Push(k);
+            }
         }
 
-        tagged.Clear();
-        tagged.AddRange(merged);
-        return page;
+        return max;
     }
 
     internal override bool IsEmpty(object model) => model is SPage { Blocks.Count: 0 };

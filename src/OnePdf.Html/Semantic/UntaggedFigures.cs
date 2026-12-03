@@ -154,6 +154,37 @@ internal sealed partial class UntaggedBuilder
             g.Bounds = grown;
         }
 
+        // A chart's axis numbers, titles and legend stand just outside its lines: short labels near a drawing are part of it, and a label brings the next one
+        // in (an axis title lies beyond the tick numbers). Captions and running text are not labels.
+        List<PdfHtmlTextLine> candidates = [.. a.Text.Blocks.Where(static b => !b.IsTable).SelectMany(static b => b.Lines)
+            .Where(static l => !l.IsVertical && l.Words.Count is >= 1 and <= 6 && l.Text.Length <= 32 && !CaptionLike(l.Text) && !(l.Words.Count >= 3 && EndsTerminal(l.Text)))];
+        foreach (FigureRegion g in result)
+        {
+            for (int round = 0; round < 4; round++)
+            {
+                bool grew = false;
+                foreach (PdfHtmlTextLine l in candidates)
+                {
+                    double height = l.Bounds.Top - l.Bounds.Bottom;
+                    double margin = Math.Max(8, height * 1.2);
+                    if (height > 0 && height < 40 && !Inside(l.Bounds, g.Bounds) && Overlaps(l.Bounds, g.Bounds, margin))
+                    {
+                        PdfRectangle u = Union(g.Bounds, l.Bounds);
+                        if (u.Right - u.Left <= a.Width * 0.95 && u.Top - u.Bottom <= a.Height * 0.7)
+                        {
+                            g.Bounds = u;
+                            grew = true;
+                        }
+                    }
+                }
+
+                if (!grew)
+                {
+                    break;
+                }
+            }
+        }
+
         // Drawings that overlap are one.
         for (int i = 0; i < result.Count; i++)
         {
