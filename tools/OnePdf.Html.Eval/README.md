@@ -69,12 +69,16 @@ Each file is converted **without its tags** (they are removed first; `--tagged` 
 
 | metric | definition |
 |---|---|
-| **structure F1** | per kind, items of the truth and of the output are aligned in document order; an item matches when its attributes are equal and its text is at least 80 % similar. F1 = 2 x matches / (truth items + found items). Kinds: heading (level), paragraph, list (ordered, depth), list item (depth), table (rows, columns), cell (row, column, spans, header or data), figure (alt text), caption, link (target), note. |
+| **structure F1** | per kind, items of the truth and of the output are aligned in document order; an item matches when its attributes are equal and its text is at least 80 % similar (white space is not compared). F1 = 2 x matches / (truth items + found items). Kinds: heading (level), paragraph, list (ordered, depth), list item (depth), table (rows, columns), cell (row, column, spans, header or data), figure (alt text), caption, link (target), note. |
 | **reading order** | content and order error (as above) of the truth text against the HTML's text in document order. |
 
-The mapping from HTML (see `HtmlMap.cs`): `h1`-`h6` (or `role=heading` with `aria-level`), `p`, `ul`/`ol` and `li`, `table` with `tr`/`th`/`td` (`colspan`, `rowspan`) and `caption`, `figure` or `img` (`alt`) with `figcaption`, `a[href]`, and any element with `role="doc-footnote"` or `"doc-endnote"` as a note. Everything else is a transparent container.
+The mapping from HTML (see `HtmlMap.cs`): `h1`-`h6` (or `role=heading` with `aria-level`), `p`, `ul`/`ol` and `li`, `table` with `tr`/`th`/`td` (`colspan`, `rowspan`) and `caption`, `figure` or `img` (`alt`) with `figcaption`, `a[href]`, any element with `role="doc-footnote"` or `"doc-endnote"` as a note, and `role="doc-pageheader"` or `"doc-pagefooter"` as an artifact (page furniture, left out like the tags' artifacts). Everything else is a transparent container.
 
 A figure is scored by presence and position (its place among the figures in document order) when the converter is given the PDF with its tags removed, because such a file carries no alt text to find; the row "Figure alt" reports separately how many of the figures that have alt text in the truth got the same text. With `--tagged` the alt text is part of the match. Every converter is scored the same way.
+
+Before scoring, both trees are coalesced the same way: sibling captions with nothing between them become one caption (producers tag each line of a caption), and sibling links with nothing between them and the same target, or none, become one link (producers tag each fragment of an address). Running heads and feet marked with `doc-pageheader` / `doc-pagefooter` are artifacts, as the tags' own artifacts are. The items compared are written to `items/<file>.<converter>.truth.txt` and `.found.txt` in the results folder.
+
+A real producer's tags often cover only part of a page (running heads, side text, captions it forgot). The truth is what the tags cover. A found heading, paragraph, list item, caption or note whose text shares fewer than half of its four-character runs with the truth's text is about text the truth says nothing on, so it is neither a hit nor an extra; the same rule applies to every converter and to both input modes. The results report that share (per category, and per file in `semantic-files.csv`: `uncovered_items`, `uncovered_chars`, `text_chars`). Content and order error are not filtered, so text outside the tags still counts there. A small picture inside a line of text (`img` in a paragraph, list item, cell, heading or span) is part of the line and not a figure in either tree.
 
 Results: `semantic-results.md`, `semantic-files.csv`.
 

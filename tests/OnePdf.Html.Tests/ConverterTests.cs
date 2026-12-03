@@ -12,7 +12,7 @@ public class ConverterTests
     [Fact]
     public void SemanticOutputHasHeadingsLinksLanguageAndMetadata()
     {
-        string html = PdfHtml.Convert(ThreePages());
+        string html = PdfHtml.Convert(ThreePages(), new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
         Assert.Contains("<html lang=\"en-GB\">", html, StringComparison.Ordinal);
         Assert.Contains("<title>Three chapters</title>", html, StringComparison.Ordinal);
         Assert.Matches("<h1[^>]*>(<a [^>]*>)?Chapter One(</a>)?</h1>", html);

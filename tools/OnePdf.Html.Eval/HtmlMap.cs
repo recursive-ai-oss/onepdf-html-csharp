@@ -6,7 +6,7 @@ namespace OnePdf.Html.Eval;
 /// Maps a browser DOM (serialised by <see cref="Dom"/>) to the shared tree. This is the contract a semantic converter is judged by:
 /// <c>h1</c>-<c>h6</c> (or <c>role=heading</c> with <c>aria-level</c>), <c>p</c>, <c>ul</c>/<c>ol</c> with <c>li</c>, <c>table</c> with
 /// <c>tr</c>/<c>th</c>/<c>td</c> (<c>colspan</c>, <c>rowspan</c>) and <c>caption</c>, <c>figure</c> or <c>img</c> (<c>alt</c>) with <c>figcaption</c>,
-/// <c>a[href]</c>, and any element with <c>role=doc-footnote</c> or <c>doc-endnote</c> as a note. Everything else is a transparent container.
+/// <c>a[href]</c>, and any element with <c>role=doc-footnote</c> or <c>doc-endnote</c> as a note, and `doc-pageheader` or `doc-pagefooter` as an artifact. Everything else is a transparent container.
 /// </summary>
 internal static class HtmlMap
 {
@@ -38,7 +38,7 @@ internal static class HtmlMap
             }
             else if (k is JsonObject)
             {
-                Node? n = MapElement(k);
+                Node? n = MapElement(k, el["t"]?.GetValue<string>());
                 if (n is not null)
                 {
                     into.Add(n);
@@ -49,10 +49,18 @@ internal static class HtmlMap
 
     private static string? A(JsonNode el, string name) => el["a"]?[name]?.GetValue<string>();
 
-    private static Node? MapElement(JsonNode el)
+    private static readonly HashSet<string> TextHosts = ["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "span", "a", "em", "strong", "b", "i", "sup", "sub", "code", "dt", "dd", "caption", "figcaption"];
+
+    private static Node? MapElement(JsonNode el, string? parentTag = null)
     {
         string tag = el["t"]!.GetValue<string>();
         string? role = A(el, "role");
+        if (role is "doc-pageheader" or "doc-pagefooter")
+        {
+            // Running heads and feet marked by their ARIA role are page furniture, like the tags' artifacts: not content in either tree.
+            return new Node("Artifact");
+        }
+
         Node n;
         switch (tag)
         {
@@ -108,6 +116,12 @@ internal static class HtmlMap
 
                 return n;
             case "img":
+                if (parentTag is not null && TextHosts.Contains(parentTag))
+                {
+                    // A picture set in a line of text is part of the line; the tags do not count it as a figure, so neither does the map.
+                    return null;
+                }
+
                 n = new Node("Figure");
                 n.Attrs["alt"] = A(el, "alt") ?? "";
                 return n;
@@ -119,6 +133,9 @@ internal static class HtmlMap
                     return n;
                 }
 
+                return null;
+            case "style" or "script":
+                // Rules and the like are not content.
                 return null;
             case "br":
                 return Node.TextLeaf("\n");
