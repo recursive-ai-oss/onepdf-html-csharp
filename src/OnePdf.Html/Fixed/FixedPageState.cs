@@ -59,22 +59,62 @@ internal sealed class FixedPageState
     /// <summary>A piece of the page picture as a PNG file, or null at the asset limit.</summary>
     internal string? RasterPiece(Image raster, int x, int y, int w, int h)
     {
-        Image piece = raster.Crop(x, y, w, h);
         using var ms = new MemoryStream();
-        // The picture is opaque (the page on white paper): a large piece is a smooth area such as a gradient or a photograph, which JPEG stores in a fraction of the size.
-        bool jpeg = (long)w * h >= 40_000;
-        if (jpeg)
+        bool jpeg;
+        try
         {
-            piece.Save(ms, JpegFormat.Instance, new SaveOptions { EncoderOptions = new JpegEncoderOptions { Quality = 88 } }, Emit.CancellationToken);
+            Image piece = raster.Crop(x, y, w, h);
+            // The picture is opaque (the page on white paper): a large piece is a smooth area such as a gradient or a photograph, which JPEG stores in a fraction of the size.
+            jpeg = (long)w * h >= 40_000;
+            if (jpeg)
+            {
+                piece.Save(ms, JpegFormat.Instance, new SaveOptions { EncoderOptions = new JpegEncoderOptions { Quality = 88 } }, Emit.CancellationToken);
+            }
+            else
+            {
+                piece.Save(ms, PngFormat.Instance, cancellationToken: Emit.CancellationToken);
+            }
         }
-        else
+        catch (ImageException ex)
         {
-            piece.Save(ms, PngFormat.Instance, cancellationToken: Emit.CancellationToken);
+            // The picture is drawn lazily, so a drawing failure shows up here, while a piece is encoded. Report it once and leave the piece out.
+            if (!_pieceFailureReported)
+            {
+                _pieceFailureReported = true;
+                Emit.Report(PdfSeverity.Error, "raster-failed", "a piece of the page picture could not be drawn: " + ex.Message);
+            }
+
+            return null;
         }
 
         byte[] data = ms.ToArray();
         string key = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(data).AsSpan(0, 9)).Replace('+', '-').Replace('/', '_');
         return Emit.Assets.Add(jpeg ? "image/jpeg" : "image/png", jpeg ? "jpg" : "png", data, key);
+    }
+
+    private bool _pieceFailureReported;
+
+    /// <summary>
+    /// The most pieces of the page picture one page may cut. A page can ask for thousands (a tiling pattern whose cells overlap, repeated thousands of
+    /// times), each a crop and an encode; past this number the elements are left out with a warning, so one page cannot take unbounded time or use up the
+    /// page's assets before its fonts are written.
+    /// </summary>
+    internal const int MaxRasterPieces = 256;
+
+    private int _rasterPieces;
+    private int _rasterPiecesSkipped;
+
+    /// <summary>Counts a piece about to be cut; false when the page has used its pieces (the skipped ones are counted for the report).</summary>
+    internal bool TakeRasterPiece()
+    {
+        if (_rasterPieces >= MaxRasterPieces)
+        {
+            _rasterPiecesSkipped++;
+            return false;
+        }
+
+        _rasterPieces++;
+        return true;
     }
 
     /// <summary>A new id, unique in the document: page number and a counter.</summary>
@@ -132,6 +172,11 @@ internal sealed class FixedPageState
 
     internal void ReportFallbacks()
     {
+        if (_rasterPiecesSkipped > 0)
+        {
+            Emit.Report(PdfSeverity.Warning, "raster-limit", $"{_rasterPiecesSkipped} element(s) drawn from the page picture were left out: a page may cut at most {MaxRasterPieces} pieces from it");
+        }
+
         foreach (KeyValuePair<string, int> kv in Fallbacks)
         {
             Emit.Report(PdfSeverity.Info, "raster-fallback", $"{kv.Value} element(s) were drawn from the page picture: {kv.Key}");

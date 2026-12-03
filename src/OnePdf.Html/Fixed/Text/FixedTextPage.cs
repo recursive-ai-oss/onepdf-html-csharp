@@ -468,12 +468,13 @@ internal sealed class FixedTextPage
         _ => cp,
     };
 
-    /// <summary>Characters a browser draws nothing for or treats specially in running text; a glyph with one of them as its text is mapped privately instead.</summary>
+    /// <summary>Characters a browser draws nothing for or treats specially in running text, and code points no font can map (noncharacters, beyond U+10FFFF); a glyph with one of them as its text is mapped privately instead.</summary>
     internal static bool Unsafe(int cp) =>
         cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp == 0xAD || cp == 0x34F || cp == 0x61C || cp == 0x115F || cp == 0x1160 || cp == 0x17B4 || cp == 0x17B5
         || (cp >= 0x180B && cp <= 0x180F) || (cp >= 0x200B && cp <= 0x200F) || (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2060 && cp <= 0x206F)
         || cp == 0x3164 || (cp >= 0xFE00 && cp <= 0xFE0F) || cp == 0xFEFF || cp == 0xFFA0 || (cp >= 0xFFF0 && cp <= 0xFFFB) || cp == 0xFFFD
-        || (cp >= 0xE0000 && cp <= 0xE0FFF) || (cp >= 0xD800 && cp <= 0xDFFF);
+        || (cp >= 0xE0000 && cp <= 0xE0FFF) || (cp >= 0xD800 && cp <= 0xDFFF)
+        || (cp >= 0xFDD0 && cp <= 0xFDEF) || (cp & 0xFFFE) == 0xFFFE || cp > 0x10FFFF;
 
     internal static int[]? Characters(string? text)
     {
@@ -506,7 +507,7 @@ internal sealed class FixedTextPage
         var ids = new Dictionary<GlyphShape, int>(ReferenceEqualityComparer.Instance);
         foreach (GlyphShape s in shapes)
         {
-            ids[s] = fb.AddGlyph(s.Outline, s.Advance);
+            ids[s] = fb.AddGlyph(s.Outline, ClampAdvance(s.Advance));
         }
 
         foreach ((int cp, GlyphShape s) in singles)
@@ -523,13 +524,19 @@ internal sealed class FixedTextPage
         return WebFont.ToWoff2(notice is null ? sfnt : SfntNames.WithNotice(sfnt, notice));
     }
 
+    /// <summary>
+    /// A width in a broken PDF can be any number; the font's glyph programs store an advance in 16 bits, so one beyond 32 em would fail the whole font.
+    /// Such a width is cut to that bound (no real glyph is wider).
+    /// </summary>
+    private static int ClampAdvance(int advance) => Math.Clamp(advance, -32_000, 32_000);
+
     private static byte[]? BuildGhostFont(Dictionary<int, int> table)
     {
         var fb = new FontBuilder(1000) { FamilyName = "Text", Ascent = 500, Descent = -500 };
         var glyphByAdvance = new SortedDictionary<int, int>();
         foreach (int adv in table.Values.Distinct().Order())
         {
-            glyphByAdvance[adv] = fb.AddGlyph(null, adv);
+            glyphByAdvance[adv] = fb.AddGlyph(null, ClampAdvance(adv));
         }
 
         foreach ((int cp, int adv) in table.OrderBy(static kv => kv.Key))

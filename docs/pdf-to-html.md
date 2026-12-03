@@ -351,7 +351,7 @@ foreach (PdfHtmlTable table in analysis.Tables)
 }
 ```
 
-`PdfHtmlPageAnalysis` also has `PageIndex`, `Page` (the OnePDF page), `TextLayer` (OnePDF's extraction, glyphs retained), `Diagnostics` and `DisplayList` (the page interpreted into a display list, built on first use). `PdfHtmlLink` has `Bounds`, `Href` (a kept `http`, `https` or `mailto` target, or null) and `TargetPage` (zero-based, or -1). `PdfHtmlTable` has its `Cells` (`PdfHtmlTableCell`: `Row`, `Column`, `RowSpan`, `ColumnSpan`, `Bounds`, `IsHeader`, `Text`, `Words`), `Bounds`, `RowCount`, `ColumnCount`, `HeaderRowCount`, `HeaderColumnCount`, `IsRuled`, `IsRightToLeft`, `Columns`, `AtPageTop` and `AtPageBottom`. `PdfHtmlTables.Continues`, `Merge` and `Flow` are the helpers the converter uses to join a table across a page break and to place tables among text blocks.
+`PdfHtmlPageAnalysis` also has `PageIndex`, `Page` (the OnePDF page), `TextLayer` (OnePDF's extraction, glyphs retained), `Diagnostics` and `DisplayList` (the page interpreted into a display list, built on first use). `PdfHtmlLink` has `Bounds`, `Href` (a kept `http`, `https` or `mailto` target, or null) and `TargetPage` (zero-based, or -1). `PdfHtmlTable` has its `Cells` (`PdfHtmlTableCell`: `Row`, `Column`, `RowSpan`, `ColumnSpan`, `Bounds`, `IsHeader`, `Text`, `Words`), `Bounds`, `RowCount`, `ColumnCount`, `HeaderRowCount`, `HeaderColumnCount`, `HeaderColumns` (every column whose body cells are row headers, including label columns after the first), `IsRuled`, `IsRightToLeft`, `Columns`, `AtPageTop` and `AtPageBottom`. `PdfHtmlTables.Continues`, `Merge` and `Flow` are the helpers the converter uses to join a table across a page break and to place tables among text blocks.
 
 ## Text sources and OCR
 

@@ -836,6 +836,11 @@ internal sealed partial class FixedComposer
             return;
         }
 
+        if (!_s.TakeRasterPiece())
+        {
+            return;
+        }
+
         OneImage.Image? raster = _s.GetRaster(out double dpi);
         if (raster is null)
         {

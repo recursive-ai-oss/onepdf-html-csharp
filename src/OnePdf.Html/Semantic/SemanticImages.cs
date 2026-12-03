@@ -34,9 +34,20 @@ internal static class SemanticImages
         int y0 = Math.Clamp((int)Math.Floor((pageHeight - area.Top - 1) * k), 0, raster.Height - 1);
         int x1 = Math.Clamp((int)Math.Ceiling((area.Right + 1) * k), x0 + 1, raster.Width);
         int y1 = Math.Clamp((int)Math.Ceiling((pageHeight - area.Bottom + 1) * k), y0 + 1, raster.Height);
-        OneImage.Image piece = raster.Crop(x0, y0, x1 - x0, y1 - y0);
         using var ms = new MemoryStream();
-        piece.Save(ms, PngFormat.Instance, cancellationToken: c.CancellationToken);
+        try
+        {
+            // The page picture is drawn lazily, so a drawing failure (a page whose transforms leave the finite range, say) surfaces while the piece is
+            // encoded. The figure is then left out and reported; the text layer still carries the page's text.
+            OneImage.Image piece = raster.Crop(x0, y0, x1 - x0, y1 - y0);
+            piece.Save(ms, PngFormat.Instance, cancellationToken: c.CancellationToken);
+        }
+        catch (OneImage.ImageException ex)
+        {
+            c.Report(PdfSeverity.Error, "raster-failed", "a figure picture was left out because the page picture could not be drawn: " + ex.Message);
+            return null;
+        }
+
         string? url = c.Assets.Add("image/png", "png", ms.ToArray());
         if (url is null)
         {
