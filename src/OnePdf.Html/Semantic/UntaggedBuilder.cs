@@ -209,6 +209,9 @@ internal sealed partial class UntaggedBuilder
 
         internal PdfRectangle Bounds { get; set; } = bounds;
 
+        /// <summary>For a list joined from several: where its last part stands (a part in the next column is the one the next list goes on from).</summary>
+        internal PdfRectangle? Tail { get; set; }
+
         /// <summary>The quarter turns of the text's direction on the page (see <c>PdfHtmlTextWord.Turn</c>): its lines stack across the box's width when this is odd.</summary>
         internal int Turn { get; set; }
     }
@@ -231,7 +234,7 @@ internal sealed partial class UntaggedBuilder
         // A whole page is read in flow order with its detected tables; the part of a tagged page its tree leaves out is just those text blocks.
         IEnumerable<(object Item, int Order)> items = _textOnly
             ? _blocks.Select((bl, i) => ((object)bl, _orders![i]))
-            : JoinLabels([.. PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1))]);
+            : JoinBulletColumns(JoinLabels(JoinCutLines([.. PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1))])));
         foreach ((object item, int order) in items)
         {
             _currentOrder = order;
@@ -305,6 +308,8 @@ internal sealed partial class UntaggedBuilder
 
         MergeHeadings();
         MergeBlockContinuations();
+        // An item cut by a column break and finished in the next column's paragraph joined its list above; the list that goes on below that paragraph is the same list.
+        MergeLists();
         if (!_textOnly)
         {
             PlaceObjects();
@@ -429,7 +434,7 @@ internal sealed partial class UntaggedBuilder
 
     private void AddBlock(PdfHtmlTextBlock block, bool keptFurniture = false)
     {
-        List<PdfHtmlTextLine> lines = JoinRaisedLabels([.. block.Lines.Where(l => l.Words.Count > 0 && !_figureLines.Contains(l))]);
+        List<PdfHtmlTextLine> lines = JoinRaisedLabels(SplitAtBullets([.. block.Lines.Where(l => l.Words.Count > 0 && !_figureLines.Contains(l))]));
         if (lines.Count == 0)
         {
             return;
@@ -498,10 +503,11 @@ internal sealed partial class UntaggedBuilder
             }
         }
 
+        double blockEnd = lines.Max(End);
         int start = 0;
         for (int i = 1; i <= lines.Count; i++)
         {
-            if (i == lines.Count || titled[i - 1] || titled[i] || StyleBreak(profiles[i - 1], profiles[i]))
+            if (i == lines.Count || titled[i - 1] || titled[i] || StyleBreak(profiles[i - 1], profiles[i]) && !BoldWrapsIntoPlain(lines[i - 1], lines[i], profiles[i - 1], profiles[i], blockEnd))
             {
                 AddSegment(block, lines, profiles, start, i, keptFurniture);
                 start = i;
@@ -691,6 +697,22 @@ internal sealed partial class UntaggedBuilder
         return true;
     }
 
+    /// <summary>
+    /// True when a bold line that fills the column (the next line's first word would not have fitted) goes on in a line of the same size that is not bold,
+    /// directly under it: the end of one bold paragraph set partly in a fallback font that has no bold face, not a bold lead-in followed by plain text.
+    /// </summary>
+    private static bool BoldWrapsIntoPlain(PdfHtmlTextLine p, PdfHtmlTextLine c, LineProfile pp, LineProfile cp, double blockEnd)
+    {
+        if (!pp.Bold || cp.Bold || Math.Abs(pp.Size - cp.Size) > 0.5 || p.Words.Count == 0 || c.Words.Count == 0 || p.IsVertical || c.IsVertical
+            || p.Direction != PdfTextDirection.LeftToRight || c.Direction != PdfTextDirection.LeftToRight || EndsTerminal(p.Text) || p.Bounds.Top - c.Bounds.Top > pp.Size * 1.6)
+        {
+            return false;
+        }
+
+        double next = c.Words[0].Bounds.Right - c.Words[0].Bounds.Left;
+        return End(p) + next + pp.Size * 0.3 >= blockEnd && End(c) - Start(c) <= End(p) - Start(p);
+    }
+
     private static bool StyleBreak(LineProfile a, LineProfile b)
     {
         if (a.Chars == 0 || b.Chars == 0)
@@ -728,6 +750,12 @@ internal sealed partial class UntaggedBuilder
 
         _ = first;
         int level = HeadingLevel(lines, size, allBold, chars, block, from > 0 || to < all.Count);
+        if (level > 0 && IsCoverStack(lines, size, DocumentContext.NormalizeKey(string.Join(' ', lines.Select(static l => l.Text)))))
+        {
+            // Tall stacks of lines (a cover's title, subtitle and author, an address) are not one heading; the paragraph rules cut them where a line was ended on purpose.
+            level = 0;
+        }
+
         if (level > 0)
         {
             SNode h = new("h" + RunBuilder.Num(level));
@@ -778,6 +806,30 @@ internal sealed partial class UntaggedBuilder
         }
     }
 
+    /// <summary>
+    /// True for at least three lines that, joined, would be too tall to be a heading (the same bound <see cref="TooTallForHeading"/> uses): a cover's
+    /// title, subtitle and author, or an address, each line meant, or running text set a little large. They go to the paragraph rules. An outline title is never one.
+    /// </summary>
+    private bool IsCoverStack(List<PdfHtmlTextLine> lines, double size, string key)
+    {
+        if (lines.Count < 3 || _outlineTitles.Contains(key) || _outline.Exists(e => e.Key == key))
+        {
+            return false;
+        }
+
+        double top = lines.Max(static l => l.Bounds.Top);
+        double bottom = lines.Min(static l => l.Bounds.Bottom);
+        return (top - bottom) / (size * 1.1) > 3.2;
+    }
+
+    private static readonly HashSet<string> OpenEndWords = new(StringComparer.Ordinal)
+    {
+        "be", "is", "are", "was", "were", "the", "a", "an", "of", "to", "and", "or", "that", "which", "as", "by", "in", "on", "for", "with", "if", "than", "such", "has", "have",
+    };
+
+    /// <summary>True when the word is a short function word that a sentence's first half ends on and a title does not (lower case, so a title's own "A" or "The" is no evidence).</summary>
+    private static bool OpenPhraseEnd(string word) => OpenEndWords.Contains(word);
+
     private int HeadingLevel(List<PdfHtmlTextLine> lines, double size, bool allBold, int chars, PdfHtmlTextBlock block, bool partOfBlock)
     {
         _ = block;
@@ -800,6 +852,12 @@ internal sealed partial class UntaggedBuilder
         {
             // Section "1." is a top-level heading unless the document has larger headings above it (its title), which then rank before it.
             return Math.Clamp(depth + _p.Stats.TiersAbove(size), 1, 6);
+        }
+
+        // A line that stops on a word no title ends on ("... is said to be") leads into what follows it, a list or a displayed statement: it is text.
+        if (lines.Count == 1 && lines[0].Words.Count >= 5 && OpenPhraseEnd(lines[0].Words[^1].Text))
+        {
+            return 0;
         }
 
         // An address is not a title, however large or bold it is set (the DOI banner of a paper).
@@ -1009,6 +1067,9 @@ internal sealed partial class UntaggedBuilder
         internal List<PdfHtmlTextLine> Lines { get; } = [];
 
         internal Marker? Marker { get; set; }
+
+        /// <summary>The unit is a line ended on purpose (an entry of a stack of short lines): it is never joined to its neighbours as cut text.</summary>
+        internal bool Entry { get; set; }
     }
 
     private sealed record Marker(bool Ordered, char Style, int Value, int Words, double Left, string Text);
@@ -1052,6 +1113,7 @@ internal sealed partial class UntaggedBuilder
             {
                 stack.Clear();
                 SNode p = MakeParagraph(u.Lines, size);
+                p.Entry = u.Entry;
                 if (p.Runs is { Count: > 0 })
                 {
                     topLevel.Add((p, Bounds(u.Lines)));
@@ -1255,14 +1317,15 @@ internal sealed partial class UntaggedBuilder
         PdfHtmlTextLine? prev = null;
         bool hangingBlock = IsHangingBlock(lines, size, minStart, edge, out double indent, out int pairs, out int fullPairs) || pairs >= 1 && fullPairs == pairs && PageHangs(minStart, indent, size);
         bool[] centredStack = CentredStacks(lines, size);
+        bool shortStack = IsShortLineStack(lines, size, minStart, maxEnd);
         for (int li = 0; li < lines.Count; li++)
         {
             PdfHtmlTextLine line = lines[li];
             Marker? marker = StartsWithMarker(line, out Marker? mk) ? mk : null;
-            bool isNew = cur is null || marker is not null || li > 0 && centredStack[li] && centredStack[li - 1] && prev!.Words.Count > 0 && line.Words.Count > 0 && Math.Abs(prev.Bounds.Top - line.Bounds.Top) < size * 4 || ParagraphBreak(prev!, line, li + 1 < lines.Count ? lines[li + 1] : null, cur, typical, size, minStart, maxEnd, edge, hangingBlock);
+            bool isNew = cur is null || marker is not null || shortStack || li > 0 && centredStack[li] && centredStack[li - 1] && prev!.Words.Count > 0 && line.Words.Count > 0 && Math.Abs(prev.Bounds.Top - line.Bounds.Top) < size * 4 || ParagraphBreak(prev!, line, li + 1 < lines.Count ? lines[li + 1] : null, cur, typical, size, minStart, maxEnd, edge, hangingBlock);
             if (isNew)
             {
-                cur = new Unit { Marker = marker };
+                cur = new Unit { Marker = marker, Entry = shortStack };
                 units.Add(cur);
             }
 
@@ -1271,6 +1334,32 @@ internal sealed partial class UntaggedBuilder
         }
 
         return units;
+    }
+
+    /// <summary>
+    /// True for two to eight lines at one margin, each a short capitalised line without a sentence end or a label and colon (a record of fields reads as one), the longest well short of the width that running text
+    /// in the document reaches (<see cref="TextStats.BodyMeasure"/>): an address, a list of names or titles, each line meant. Wrapped text would have used the
+    /// room, and its lines go on in lower case.
+    /// </summary>
+    private bool IsShortLineStack(List<PdfHtmlTextLine> lines, double size, double minStart, double maxEnd)
+    {
+        double measure = _p.Stats.BodyMeasure;
+        if (lines.Count is < 2 or > 8 || measure <= 0 || maxEnd - minStart > measure * 0.6)
+        {
+            return false;
+        }
+
+        foreach (PdfHtmlTextLine l in lines)
+        {
+            string t = l.Text.TrimEnd();
+            if (l.IsVertical || l.Direction != PdfTextDirection.LeftToRight || l.Words.Count == 0 || Math.Abs(Start(l) - minStart) > size * 0.5
+                || !(char.IsUpper(FirstChar(t)) || char.IsDigit(FirstChar(t))) || t.Length == 0 || t[^1] is '.' or '-' or ',' or ';' or ':' || t.Contains(": ", StringComparison.Ordinal) || StartsWithMarker(l, out Marker? sm) && sm is { Style: '*' or '1' })
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

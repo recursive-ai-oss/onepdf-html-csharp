@@ -87,8 +87,9 @@ internal sealed class TextStats
 
     private readonly double[] _tiers;
 
-    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null, TextVocabulary? vocabulary = null, IReadOnlySet<char>? letterLabels = null)
+    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null, TextVocabulary? vocabulary = null, IReadOnlySet<char>? letterLabels = null, double measure = 0)
     {
+        BodyMeasure = measure;
         LetterLabels = letterLabels ?? EmptyLetters;
         Vocabulary = vocabulary ?? EmptyVocabulary;
         Furniture = furniture ?? EmptyFurniture;
@@ -122,6 +123,12 @@ internal sealed class TextStats
 
     /// <summary>The size of the text most of the document is set in, in points.</summary>
     internal double BodySize { get; }
+
+    /// <summary>
+    /// The width a line of running text reaches, in points: the 90th percentile of the widths of body-size lines in blocks of at least four lines (0 when
+    /// the sample held none). Text set in a column narrower than this is not wrapped to the page.
+    /// </summary>
+    internal double BodyMeasure { get; }
 
     /// <summary>The share of characters set clearly smaller than the body text (0 to 1).</summary>
     internal double SmallShare { get; }
@@ -205,7 +212,7 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
         }
 
         TextStats stats = From(pages);
-        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes, turned), stats.Vocabulary, stats.LetterLabels) : stats;
+        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes, turned), stats.Vocabulary, stats.LetterLabels, stats.BodyMeasure) : stats;
     }
 
     private const double BandShare = 0.12;
@@ -307,6 +314,7 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
         var sizeChars = new Dictionary<double, long>();
         var tierLines = new Dictionary<double, int>();
         var lineSizes = new List<(double Size, int Chars)>();
+        var lineWidths = new List<(double Size, double Width)>();
         var familyChars = new Dictionary<string, long>(StringComparer.Ordinal);
         long total = 0;
         var vocabulary = new TextVocabulary();
@@ -353,6 +361,10 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
                     if (p.Chars > 0)
                     {
                         lineSizes.Add((p.Size, p.Chars));
+                        if (b.Lines.Count >= 4 && !l.IsVertical && l.Direction == PdfTextDirection.LeftToRight)
+                        {
+                            lineWidths.Add((p.Size, l.Bounds.Right - l.Bounds.Left));
+                        }
                     }
                 }
             }
@@ -406,8 +418,10 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
             }
         }
 
+        double[] widths = [.. lineWidths.Where(w => Math.Abs(w.Size - body) <= body * 0.1).Select(static w => w.Width).Order()];
+        double measure = widths.Length >= 8 ? widths[(int)(0.9 * (widths.Length - 1))] : 0;
         string family = familyChars.OrderByDescending(static k => k.Value).ThenBy(static k => k.Key, StringComparer.Ordinal).First().Key;
-        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true, null, vocabulary, letters);
+        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true, null, vocabulary, letters, measure);
     }
 }
 
