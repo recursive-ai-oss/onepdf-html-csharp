@@ -189,7 +189,8 @@ internal static class HtmlMap
                 return A(k, "alt");
             }
 
-            if (FirstAlt(k) is { } deeper)
+            // A figure inside a figure is another figure with its own picture: its alt text is not the outer figure's.
+            if (k["t"]?.GetValue<string>() != "figure" && FirstAlt(k) is { } deeper)
             {
                 return deeper;
             }
