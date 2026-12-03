@@ -45,6 +45,9 @@ internal sealed class FixedPageState
     /// <summary>Images written for this page, by the object and the colour they were made for.</summary>
     internal Dictionary<(object, string), (string? Url, int Width, int Height, string? Key)> Images { get; } = [];
 
+    /// <summary>Whether the page's note that a shading pattern's graphics state is not applied has been reported.</summary>
+    internal bool PatternStateNoted { get; set; }
+
     /// <summary>Elements drawn from the page picture, by reason.</summary>
     internal SortedDictionary<string, int> Fallbacks { get; } = new(StringComparer.Ordinal);
 
