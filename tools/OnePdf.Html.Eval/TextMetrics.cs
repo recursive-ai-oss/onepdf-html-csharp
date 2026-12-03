@@ -44,7 +44,7 @@ internal static class TextMetrics
         }
 
         Flush();
-        return tokens;
+        return JoinLineEndHyphens(tokens);
 
         void Flush()
         {
@@ -54,6 +54,28 @@ internal static class TextMetrics
                 cur.Clear();
             }
         }
+    }
+
+    /// <summary>
+    /// A word the typesetter broke at a line end ("re-" then "trieval") is one word, whether a text keeps the two pieces apart or joins them. Both sides of every
+    /// comparison are normalised the same way, so a converter that joins broken words is not penalised against a reference that does not.
+    /// </summary>
+    private static List<string> JoinLineEndHyphens(List<string> tokens)
+    {
+        List<string> o = new(tokens.Count);
+        foreach (string t in tokens)
+        {
+            if (o.Count > 0 && o[^1].Length >= 2 && o[^1][^1] == '-' && char.IsLetter(o[^1][^2]) && !IsCjk(o[^1][^2]) && t.Length > 0 && char.IsLower(t[0]))
+            {
+                o[^1] = o[^1][..^1] + t;
+            }
+            else
+            {
+                o.Add(t);
+            }
+        }
+
+        return o;
     }
 
     /// <summary>Distances and the denominators (reference sizes), additive across pages.</summary>
