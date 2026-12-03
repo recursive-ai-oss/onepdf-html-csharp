@@ -73,7 +73,7 @@ internal sealed class SemanticEmitter : PageEmitter
     private static SPage Mix(SemanticPageContext pc, PageObjects objects, TagIndex tags)
     {
         PdfHtmlPageAnalysis a = pc.Analysis;
-        List<PdfHtmlTextBlock> rest = TaggedBuilder.Leftover(a, tags, out List<int> orders);
+        List<PdfHtmlTextBlock> rest = TaggedBuilder.Leftover(a, tags, objects, out List<int> orders);
         pc.DeferLinkReport = rest.Count > 0;
         SPage page = TaggedBuilder.Build(pc, objects, tags);
         if (rest.Count == 0)

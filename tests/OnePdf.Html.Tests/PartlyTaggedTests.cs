@@ -11,7 +11,7 @@ public class PartlyTaggedTests
             "/P <</MCID 0>> BDC BT /F1 11 Tf 72 700 Td (Tagged paragraph one.) Tj ET EMC\n" +
             "/P <</MCID 1>> BDC BT /F1 11 Tf 72 660 Td (Value) Tj ET q 8 0 0 8 120 660 cm /Im1 Do Q EMC\n" +
             "BT /F1 11 Tf 72 600 Td (Loose text outside the tags.) Tj ET\n" +
-            "/Figure <</MCID 2>> BDC 0.8 g 72 400 120 80 re f 0 0 1 rg 90 420 40 40 re f EMC\n";
+            "/Figure <</MCID 2>> BDC 0.8 g 72 100 120 80 re f 0 0 1 rg 90 120 40 40 re f EMC\n";
         List<string> bodies =
         [
             "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 7 0 R /Lang (en) >>",
@@ -54,6 +54,18 @@ public class PartlyTaggedTests
     {
         string html = Html();
         Assert.Matches(new Regex("<figure[^>]*><img[^>]*alt=\"A chart\""), html);
+    }
+
+    [Fact]
+    public void TheFigurePictureShowsTheFigureAreaNotAnotherPartOfThePage()
+    {
+        // The figure is low on the page, so a crop taken with the vertical axis the wrong way up would show white paper.
+        Match m = Regex.Match(Html(), "<figure[^>]*><img src=\"data:image/png;base64,([^\"]+)\"");
+        Assert.True(m.Success);
+        using var ms = new MemoryStream(Convert.FromBase64String(m.Groups[1].Value));
+        OneImage.Image img = OneImage.Image.Load(ms);
+        bool blue = img.ToArray<OneImage.Rgba32>().Any(static p => p.B > 200 && p.R < 60 && p.G < 60);
+        Assert.True(blue);
     }
 
     [Fact]

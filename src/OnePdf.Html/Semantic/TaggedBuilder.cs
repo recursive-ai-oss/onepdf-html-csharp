@@ -100,7 +100,7 @@ internal sealed class TaggedBuilder
     /// The lines of the page the tree does not cover (a line is left out when at least half of its visible characters are in tagged content), grouped
     /// into blocks as the text layer has them, each with the block's index in the page's reading order.
     /// </summary>
-    internal static List<PdfHtmlTextBlock> Leftover(PdfHtmlPageAnalysis analysis, TagIndex tags, out List<int> orders)
+    internal static List<PdfHtmlTextBlock> Leftover(PdfHtmlPageAnalysis analysis, TagIndex tags, PageObjects objects, out List<int> orders)
     {
         HashSet<int> mcids = tags.Mcids(analysis.PageIndex);
         var result = new List<PdfHtmlTextBlock>();
@@ -117,6 +117,12 @@ internal sealed class TaggedBuilder
                 foreach (PdfHtmlTextWord w in l.Words)
                 {
                     if (!w.IsVisible || w.Text.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    // What the producer marked as an artifact is not content, so it is no leftover either.
+                    if (w.MarkedContentId < 0 && objects.IsArtifactWord(w.Bounds))
                     {
                         continue;
                     }
@@ -649,12 +655,11 @@ internal sealed class TaggedBuilder
     private int BlockAbove(PdfRectangle area)
     {
         IReadOnlyList<PdfHtmlTextBlock> blocks = _p.Analysis.Text.Blocks;
-        double topUp = _p.Analysis.Height - area.Bottom;
         int best = -1;
         for (int i = 0; i < blocks.Count; i++)
         {
             PdfRectangle b = blocks[i].Bounds;
-            if (b.Bottom >= topUp - 1 && b.Right > area.Left && b.Left < area.Right)
+            if (b.Bottom >= area.Top - 1 && b.Right > area.Left && b.Left < area.Right)
             {
                 best = i;
             }
@@ -694,7 +699,7 @@ internal sealed class TaggedBuilder
             return false;
         }
 
-        SNode? img = SemanticImages.RegionImage(c, _raster, _rasterDpi, area, alt);
+        SNode? img = SemanticImages.RegionImage(c, _raster, _rasterDpi, area, a.Height, alt);
         if (img is null)
         {
             return false;

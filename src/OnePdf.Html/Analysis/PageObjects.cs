@@ -50,6 +50,7 @@ internal sealed class PageNote
 internal sealed class PageObjects
 {
     private const int MaxObjects = 4096;
+    private const int MaxArtifactGlyphs = 200_000;
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfHtmlPageAnalysis, PageObjects> Cache = new();
 
@@ -57,6 +58,68 @@ internal sealed class PageObjects
 
     /// <summary>The area the vector paths of each marked-content id cover (output space), so a figure drawn with paths can be cut from the page picture.</summary>
     internal Dictionary<int, PdfRectangle> PathBounds { get; } = [];
+
+    /// <summary>Origins (text space, points, y up) of the glyphs the page draws inside <c>/Artifact</c> marked content: what the producer says is not content (running heads, page numbers, rules' labels).</summary>
+    internal List<(double X, double Y)> ArtifactGlyphs { get; } = [];
+
+    private Dictionary<(int, int), List<int>>? _artifactGrid;
+
+    private const double ArtifactCell = 24;
+
+    /// <summary>True when a glyph the page draws as an artifact starts inside <paramref name="b"/> (grown by a point): the word is the producer's page furniture, not content.</summary>
+    internal bool IsArtifactWord(PdfRectangle b)
+    {
+        if (ArtifactGlyphs.Count == 0)
+        {
+            return false;
+        }
+
+        if (_artifactGrid is null)
+        {
+            var grid = new Dictionary<(int, int), List<int>>();
+            for (int i = 0; i < ArtifactGlyphs.Count; i++)
+            {
+                var key = ((int)Math.Floor(ArtifactGlyphs[i].X / ArtifactCell), (int)Math.Floor(ArtifactGlyphs[i].Y / ArtifactCell));
+                if (!grid.TryGetValue(key, out List<int>? l))
+                {
+                    grid[key] = l = [];
+                }
+
+                l.Add(i);
+            }
+
+            _artifactGrid = grid;
+        }
+
+        double l0 = Math.Min(b.Left, b.Right) - 1, r0 = Math.Max(b.Left, b.Right) + 1;
+        double b0 = Math.Min(b.Bottom, b.Top) - 1, t0 = Math.Max(b.Bottom, b.Top) + 1;
+        if (!double.IsFinite(l0 + r0 + b0 + t0) || (r0 - l0) > 4000 || (t0 - b0) > 4000)
+        {
+            return false;
+        }
+
+        for (int cx = (int)Math.Floor(l0 / ArtifactCell); cx <= (int)Math.Floor(r0 / ArtifactCell); cx++)
+        {
+            for (int cy = (int)Math.Floor(b0 / ArtifactCell); cy <= (int)Math.Floor(t0 / ArtifactCell); cy++)
+            {
+                if (!_artifactGrid.TryGetValue((cx, cy), out List<int>? l))
+                {
+                    continue;
+                }
+
+                foreach (int i in l)
+                {
+                    (double x, double y) = ArtifactGlyphs[i];
+                    if (x >= l0 && x <= r0 && y >= b0 && y <= t0)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
 
     internal List<PageField> Fields { get; } = [];
 
@@ -80,6 +143,7 @@ internal sealed class PageObjects
     {
         var device = new ImageCollector(a.Height);
         a.DisplayList.Replay(device);
+        ArtifactGlyphs.AddRange(device.Artifacts);
         foreach (KeyValuePair<int, PdfRectangle> kv in device.Paths)
         {
             PathBounds[kv.Key] = kv.Value;
@@ -171,6 +235,28 @@ internal sealed class PageObjects
 
         internal Dictionary<int, PdfRectangle> Paths { get; } = [];
 
+        internal List<(double X, double Y)> Artifacts { get; } = [];
+
+        private readonly List<bool> _artifactStack = [];
+        private int _artifactDepth;
+
+        public override void ShowGlyphRun(in PdfGlyphRun run, in PdfGraphicsState state)
+        {
+            if (_artifactDepth == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < run.Glyphs.Length && Artifacts.Count < MaxArtifactGlyphs; i++)
+            {
+                PdfMatrix m = run.GlyphMatrix(i).Then(state.Ctm);
+                if (m.IsFinite)
+                {
+                    Artifacts.Add((m.E, _height - m.F));
+                }
+            }
+        }
+
         public override void FillPath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => AddPath(path, state, 0);
 
         public override void StrokePath(in PdfPath path, in PdfGraphicsState state) => AddPath(path, state, Math.Max(0, state.LineWidth) / 2);
@@ -221,12 +307,29 @@ internal sealed class PageObjects
 
         public override void BeginMarkedContent(string tag, PdfDictionary? properties)
         {
+            bool artifact = tag == "Artifact";
+            _artifactStack.Add(artifact);
+            if (artifact)
+            {
+                _artifactDepth++;
+            }
+
             long id = properties?.GetInt("MCID", -1) ?? -1;
             _mcids.Add(id >= 0 && id <= int.MaxValue ? (int)id : -1);
         }
 
         public override void EndMarkedContent()
         {
+            if (_artifactStack.Count > 0)
+            {
+                if (_artifactStack[^1])
+                {
+                    _artifactDepth--;
+                }
+
+                _artifactStack.RemoveAt(_artifactStack.Count - 1);
+            }
+
             if (_mcids.Count > 0)
             {
                 _mcids.RemoveAt(_mcids.Count - 1);
