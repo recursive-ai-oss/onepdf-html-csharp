@@ -190,6 +190,49 @@ internal static class Structure
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Joins what producers and converters cut into pieces without meaning to: sibling captions with nothing between them are one caption (a
+    /// producer tags each line of a caption), and sibling links with nothing between them and the same target, or none, are one link (a
+    /// producer tags each fragment of an address). Both trees go through this, so no converter is favoured.
+    /// </summary>
+    internal static void Coalesce(Node root)
+    {
+        var stack = new Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            Node n = stack.Pop();
+            for (int i = 0; i + 1 < n.Kids.Count;)
+            {
+                Node a = n.Kids[i];
+                Node b = n.Kids[i + 1];
+                bool same = a.Role == b.Role && (a.Role == "Caption" || a.Role == "Link" && (a.Attr("href") ?? "") == (b.Attr("href") ?? ""));
+                if (same && a.Text.Length == 0 && b.Text.Length == 0)
+                {
+                    if (a.Role == "Caption")
+                    {
+                        a.Add(Node.TextLeaf(" "));
+                    }
+
+                    foreach (Node k in b.Kids)
+                    {
+                        a.Add(k);
+                    }
+
+                    n.Kids.RemoveAt(i + 1);
+                    continue;
+                }
+
+                i++;
+            }
+
+            foreach (Node k in n.Kids)
+            {
+                stack.Push(k);
+            }
+        }
+    }
+
     internal static List<Item> Items(Node root)
     {
         var o = new List<Item>();
@@ -339,6 +382,9 @@ internal static class Structure
     private static int Span(Node cell, string key) => int.TryParse(cell.Attr(key), NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v > 0 ? v : 1;
 }
 
+/// <summary>Found text items the truth does not cover, with their characters and the characters of all found text items.</summary>
+internal readonly record struct Uncovered(int Items, long Chars, long TotalChars);
+
 /// <summary>Counts of truth items, found items and matches for one kind.</summary>
 internal readonly record struct Tally(long Truth, long Found, long Matched)
 {
@@ -360,8 +406,17 @@ internal static class StructureScore
     /// common subsequence), and an item matches when its attributes are equal (nesting depth, heading level, table position and
     /// spans, header or data) and its text is at least 80 % similar by edit distance; a link whose truth has no target matches any target.
     /// </summary>
-    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence = false)
+    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence = false) => Score(truth, found, figuresByPresence, out _);
+
+    /// <summary>
+    /// As <see cref="Score(List{Item}, List{Item}, bool)"/>, and says how many text items (and characters) of the found side were left out because
+    /// the truth does not cover them. A partly tagged page has truth only for what its tags cover; a found heading, paragraph, list item, caption or note
+    /// whose text shares fewer than half of its four-character runs with the truth's text is about text the truth is silent on, so it is neither a hit
+    /// nor an extra. The same rule applies to every converter. Content and order error still see all of the text.
+    /// </summary>
+    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence, out Uncovered uncovered)
     {
+        found = DropUncovered(truth, found, out uncovered);
         var result = new Dictionary<string, Tally>();
         if (figuresByPresence)
         {
@@ -393,6 +448,57 @@ internal static class StructureScore
         return result;
     }
 
+    private static readonly HashSet<string> TextKinds = ["Heading", "Paragraph", "ListItem", "Caption", "Note"];
+
+    private static List<Item> DropUncovered(List<Item> truth, List<Item> found, out Uncovered uncovered)
+    {
+        var grams = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Item t in truth)
+        {
+            string q = Squash(t.Text);
+            for (int i = 0; i + 4 <= q.Length; i++)
+            {
+                grams.Add(q.Substring(i, 4));
+            }
+        }
+
+        var kept = new List<Item>(found.Count);
+        int items = 0;
+        long chars = 0, all = 0;
+        foreach (Item f in found)
+        {
+            string q = Squash(f.Text);
+            if (TextKinds.Contains(f.Kind))
+            {
+                all += q.Length;
+            }
+
+            if (TextKinds.Contains(f.Kind) && q.Length >= 4)
+            {
+                int hit = 0, n = q.Length - 3;
+                for (int i = 0; i < n; i++)
+                {
+                    if (grams.Contains(q.Substring(i, 4)))
+                    {
+                        hit++;
+                    }
+                }
+
+                if (hit * 2 < n)
+                {
+                    items++;
+                    chars += q.Length;
+                    continue;
+                }
+            }
+
+            kept.Add(f);
+        }
+
+        uncovered = new Uncovered(items, chars, all);
+        return kept;
+    }
+
     private static long Lcs(Item[] t, Item[] f)
     {
         var prev = new int[f.Length + 1];
@@ -421,8 +527,13 @@ internal static class StructureScore
         return Similar(t.Text, f.Text);
     }
 
+    /// <summary>Text with every white space removed: where a space falls (between CJK words, around punctuation) is not what an item says.</summary>
+    private static string Squash(string s) => s.Any(char.IsWhiteSpace) ? string.Concat(s.Where(static c => !char.IsWhiteSpace(c))) : s;
+
     private static bool Similar(string a, string b)
     {
+        a = Squash(a);
+        b = Squash(b);
         if (a == b)
         {
             return true;

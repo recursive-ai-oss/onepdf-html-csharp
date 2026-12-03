@@ -340,13 +340,18 @@ internal sealed class TextStats
             }
         }
 
-        // Neighbouring sizes (a few tenths apart) are one tier.
+        // Sizes less than a tenth apart are one tier (a heading style set a little differently from line to line, or a font's rounding); a tier is
+        // known by its smallest size, so every size in it ranks the same.
         var tiers = new List<double>();
         foreach (double s in tierLines.Keys.OrderByDescending(static k => k))
         {
-            if (tiers.Count == 0 || tiers[^1] - s > 0.6)
+            if (tiers.Count == 0 || tiers[^1] / s > 1.1)
             {
                 tiers.Add(s);
+            }
+            else
+            {
+                tiers[^1] = s;
             }
         }
 

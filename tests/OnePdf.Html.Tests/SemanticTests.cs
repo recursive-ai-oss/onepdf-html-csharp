@@ -9,7 +9,8 @@ public class SemanticTests
     private const string Sans = "Helvetica";
     private const string Bold = "Helvetica-Bold";
 
-    private static string Convert(byte[] pdf, PdfHtmlOptions? options = null) => PdfHtml.Convert(pdf, options ?? new PdfHtmlOptions());
+    // The tests read the element structure, so they set text in CSS families (no faces wrapped around runs); the web fonts have tests of their own.
+    private static string Convert(byte[] pdf, PdfHtmlOptions? options = null) => PdfHtml.Convert(pdf, options ?? new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
 
     private static string Body(string html) => html[(html.IndexOf("<body", StringComparison.Ordinal))..];
 
@@ -172,6 +173,31 @@ public class SemanticTests
         Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("&lt;script&gt;", html, StringComparison.Ordinal);
         AssertParses(html);
+    }
+
+    [Fact]
+    public void WrappedLinesUnderABulletStayInItsItem()
+    {
+        byte[] pdf = StylePdf.Build([new StylePage([
+            .. StylePdf.Lines(72, 720, 11, 14, Sans, "\u0095 first item that is long enough"),
+            .. StylePdf.Lines(86, 706, 11, 14, Sans, "to wrap onto a second line"),
+            .. StylePdf.Lines(72, 692, 11, 14, Sans, "\u0095 second item"),
+        ])]);
+        string html = Convert(pdf);
+        Assert.Equal(2, Regex.Count(html, "<li[ >]"));
+        Assert.Contains("first item that is long enough to wrap onto a second line", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TwoHeadingLinesOfOneSizeAreOneHeading()
+    {
+        byte[] pdf = StylePdf.Build([new StylePage([
+            .. StylePdf.Lines(72, 720, 20, 24, Bold, "A Long Title That Needs", "Two Lines"),
+            .. StylePdf.Lines(72, 660, 11, 14, Sans, "Body text of the document goes here and runs on.", "A second body line follows it."),
+        ])]);
+        string html = Convert(pdf);
+        Assert.Equal(1, Regex.Count(html, "<h1[ >]"));
+        Assert.Contains("A Long Title That Needs Two Lines", html, StringComparison.Ordinal);
     }
 
     // ---- committed files

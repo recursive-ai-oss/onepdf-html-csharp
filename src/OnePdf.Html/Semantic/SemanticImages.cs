@@ -22,6 +22,33 @@ internal static class SemanticImages
         return fig;
     }
 
+    /// <summary>
+    /// A figure drawn with paths has no image object to pass through, so the area it covers is cut from the page picture (drawn once per page at the
+    /// raster resolution) and written as a PNG. Text inside the area is part of the picture; the text layer carries it too.
+    /// </summary>
+    internal static SNode? RegionImage(EmitContext c, OneImage.Image raster, double dpi, PdfRectangle area, double pageHeight, string? alt)
+    {
+        double k = dpi / 72.0;
+        int x0 = Math.Clamp((int)Math.Floor((area.Left - 1) * k), 0, raster.Width - 1);
+        // The area is in text space (y up); picture rows count from the top.
+        int y0 = Math.Clamp((int)Math.Floor((pageHeight - area.Top - 1) * k), 0, raster.Height - 1);
+        int x1 = Math.Clamp((int)Math.Ceiling((area.Right + 1) * k), x0 + 1, raster.Width);
+        int y1 = Math.Clamp((int)Math.Ceiling((pageHeight - area.Bottom + 1) * k), y0 + 1, raster.Height);
+        OneImage.Image piece = raster.Crop(x0, y0, x1 - x0, y1 - y0);
+        using var ms = new MemoryStream();
+        piece.Save(ms, PngFormat.Instance, cancellationToken: c.CancellationToken);
+        string? url = c.Assets.Add("image/png", "png", ms.ToArray());
+        if (url is null)
+        {
+            c.Report(PdfSeverity.Warning, "assets-limit", "a figure picture was left out because the page reached its asset limit");
+            return null;
+        }
+
+        var img = new SNode("img");
+        img.Set("src", url).Set("alt", alt ?? string.Empty).Set("width", RunBuilder.Num(x1 - x0)).Set("height", RunBuilder.Num(y1 - y0)).Set("loading", "lazy").Set("decoding", "async");
+        return img;
+    }
+
     internal static SNode? Image(EmitContext c, PageImage im, string? alt)
     {
         if (Interlocked.Exchange(ref s_registered, 1) == 0)
