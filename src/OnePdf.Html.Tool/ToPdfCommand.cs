@@ -16,6 +16,7 @@ internal sealed class ToPdfCommand : IConversionCommand
                          --margin <len>  --margins <top,right,bottom,left>        (lengths take mm, cm, in, pt or px; default px)
               Running:   --header <text> --header-left <text> --header-right <text>   --footer <text> --footer-left <text> --footer-right <text>
                          --page-numbers (footer "Page N of M")   --header-style <css>  --footer-style <css>
+                         --header-html <file> --footer-html <file>   (an HTML template across the page area; images load like the document's)
                          In a text, <span class="pageNumber"></span>, <span class="totalPages"></span> and <span class="title"></span> are replaced.
               Output:    --links web|internal|all|none (default web)  --no-outline  --no-tags  --profile ua1|a2a|a2a-ua1
                          --title <t> --author <a> --subject <s> --keywords <k> --language <bcp47>  --date <ISO 8601>  --no-compress
@@ -55,6 +56,8 @@ internal sealed class ToPdfCommand : IConversionCommand
         HtmlMargins? margins = null;
         string?[] header = new string?[3];
         string?[] footer = new string?[3];
+        string? headerHtml = null;
+        string? footerHtml = null;
         string? headerStyle = null;
         string? footerStyle = null;
         bool pageNumbers = false;
@@ -126,6 +129,12 @@ internal sealed class ToPdfCommand : IConversionCommand
                         break;
                     case "--page-numbers":
                         pageNumbers = true;
+                        break;
+                    case "--header-html":
+                        headerHtml = ReadTemplate(Value());
+                        break;
+                    case "--footer-html":
+                        footerHtml = ReadTemplate(Value());
                         break;
                     case "--header-style":
                         headerStyle = Value();
@@ -234,8 +243,8 @@ internal sealed class ToPdfCommand : IConversionCommand
                 PageSize = size,
                 Orientation = orientation,
                 Margins = margins,
-                Header = Running(header, headerStyle),
-                Footer = Running(footer, footerStyle),
+                Header = Running(header, headerHtml, headerStyle),
+                Footer = Running(footer, footerHtml, footerStyle),
                 Links = links,
                 Outline = outline ? new HtmlOutlineOptions() : null,
                 Tagged = tagged,
@@ -260,8 +269,25 @@ internal sealed class ToPdfCommand : IConversionCommand
         }
     }
 
-    private static HtmlHeaderFooter? Running(string?[] t, string? style)
+    private static string ReadTemplate(string path)
     {
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new ArgumentException("cannot read the template '" + path + "': " + ex.Message);
+        }
+    }
+
+    private static HtmlHeaderFooter? Running(string?[] t, string? html, string? style)
+    {
+        if (!string.IsNullOrWhiteSpace(html))
+        {
+            return style is null ? new HtmlHeaderFooter { Html = html } : new HtmlHeaderFooter { Html = html, Style = style };
+        }
+
         if (t.All(string.IsNullOrWhiteSpace))
         {
             return null;

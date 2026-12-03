@@ -10,7 +10,7 @@
     <PackageVersion Include="RecursiveAI.OneImage.Pdf" Version="1.11.2" />
     <PackageVersion Include="RecursiveAI.OneHtml" Version="1.7.0" />
     <PackageVersion Include="RecursiveAI.OneOcr" Version="1.1.0" />
-    <PackageVersion Include="RecursiveAI.OneRender.Pdf" Version="1.6.0-preview.2" />
+    <PackageVersion Include="RecursiveAI.OneRender.Pdf" Version="1.6.0-preview.3" />
   </ItemGroup>
   <ItemGroup>
     <!-- Test projects only. -->

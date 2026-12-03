@@ -132,8 +132,12 @@ public sealed class HtmlToPdfConverter
         Facts facts = ReadFacts(input);
 
         string? title = o.Title ?? facts.Title;
-        string? css = PageCss.Build(o, title, source.Url?.AbsoluteUri);
+        string? css = PageCss.Build(o, title, source.Url?.AbsoluteUri, out string? running);
         string html = css is null ? input.Html : Inject(input.Html, css);
+        if (running is not null)
+        {
+            html = InjectRunning(html, running);
+        }
 
         (double w, double h, double top, double right, double bottom, double left) = PageCss.Setup(o);
         var renderOptions = new HtmlPdfOptions
@@ -217,6 +221,36 @@ public sealed class HtmlToPdfConverter
         string style = "<style>" + css + "</style>";
         int at = html.LastIndexOf("</body", StringComparison.OrdinalIgnoreCase);
         return at < 0 ? html + style : html.Insert(at, style);
+    }
+
+    // A running element is assigned to the page of the box that follows it, so the templates go at the start of the body, where page 1 starts.
+    private static string InjectRunning(string html, string markup)
+    {
+        int at = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+        if (at >= 0)
+        {
+            char quote = '\0';
+            for (int i = at + 5; i < html.Length; i++)
+            {
+                char c = html[i];
+                if (quote != '\0')
+                {
+                    quote = c == quote ? '\0' : quote;
+                }
+                else if (c is '"' or '\'')
+                {
+                    quote = c;
+                }
+                else if (c == '>')
+                {
+                    return html.Insert(i + 1, markup);
+                }
+            }
+        }
+
+        // No body tag: the parser puts what follows the head into the body, so the end of the head is the place.
+        int head = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+        return head >= 0 ? html.Insert(head + 7, markup) : markup + html;
     }
 
     private static string PdfDate(DateTimeOffset d) =>

@@ -31,8 +31,10 @@ internal static class PageCss
     /// The CSS to append, or null when the options say nothing the document's own rules do not. A value set in the options is written as a
     /// plain <c>@page</c> rule after the document's style sheets, so it wins over the document's <c>@page</c> rule for the same property.
     /// </summary>
-    public static string? Build(HtmlToPdfOptions o, string? title, string? url)
+    public static string? Build(HtmlToPdfOptions o, string? title, string? url, out string? markup)
     {
+        markup = null;
+        var running = new StringBuilder();
         var sb = new StringBuilder();
         var decl = new StringBuilder();
         (double w, double h, double top, double right, double bottom, double left) = Setup(o);
@@ -46,25 +48,52 @@ internal static class PageCss
             decl.Append("margin:").Append(Px(top)).Append(' ').Append(Px(right)).Append(' ').Append(Px(bottom)).Append(' ').Append(Px(left)).Append(';');
         }
 
-        AppendBoxes(decl, o.Header, Header, title, url);
-        AppendBoxes(decl, o.Footer, Footer, title, url);
-        if (decl.Length == 0)
+        var rules = new StringBuilder();
+        double areaWidth = Math.Max(1, w - left - right);
+        AppendBoxes(decl, rules, running, o.Header, Header, "header", areaWidth, title, url);
+        AppendBoxes(decl, rules, running, o.Footer, Footer, "footer", areaWidth, title, url);
+        if (decl.Length == 0 && rules.Length == 0)
         {
             return null;
         }
 
-        sb.Append("@page{").Append(decl).Append('}');
+        if (decl.Length > 0)
+        {
+            sb.Append("@page{").Append(decl).Append('}');
+        }
+
+        sb.Append(rules);
+        if (running.Length > 0)
+        {
+            // The placeholders of a rich template are generated content, so the page counters are read where the template is drawn.
+            sb.Append("[data-onepdf-hf] .pageNumber::after{content:counter(page)}[data-onepdf-hf] .totalPages::after{content:counter(pages)}");
+            markup = running.ToString();
+        }
+
         return sb.ToString();
     }
 
-    private static void AppendBoxes(StringBuilder css, HtmlHeaderFooter? t, (string Box, int Slot)[] boxes, string? title, string? url)
+    private static void AppendBoxes(StringBuilder css, StringBuilder rules, StringBuilder running, HtmlHeaderFooter? t, (string Box, int Slot)[] boxes, string kind, double areaWidth, string? title, string? url)
     {
         if (t is null || t.IsEmpty)
         {
             return;
         }
 
+        string style = t.Style.Trim().TrimEnd(';');
+        if (!string.IsNullOrWhiteSpace(t.Html))
+        {
+            // One template across the page area: the centre box, made as wide as the area.
+            string name = "onepdf-" + kind + "-all";
+            string slotName = kind + "-all";
+            running.Append(TemplateMarkup.Wrap(slotName, t.Html, title, url, t.Date));
+            rules.Append("[data-onepdf-hf=\"").Append(slotName).Append("\"]{position:running(").Append(name).Append(")}");
+            css.Append(boxes[1].Box).Append('{').Append(style).Append(";width:").Append(Px(areaWidth)).Append(";content:element(").Append(name).Append(");}");
+            return;
+        }
+
         string?[] templates = [t.Left, t.Center, t.Right];
+        string[] slotNames = ["left", "center", "right"];
         foreach ((string box, int slot) in boxes)
         {
             string? template = templates[slot];
@@ -73,12 +102,22 @@ internal static class PageCss
                 continue;
             }
 
-            css.Append(box).Append('{').Append(t.Style.Trim().TrimEnd(';')).Append(";content:").Append(Content(template, title, url)).Append(";}");
+            if (TemplateMarkup.IsRich(template))
+            {
+                string slotName = kind + "-" + slotNames[slot];
+                string name = "onepdf-" + slotName;
+                running.Append(TemplateMarkup.Wrap(slotName, template, title, url, t.Date));
+                rules.Append("[data-onepdf-hf=\"").Append(slotName).Append("\"]{position:running(").Append(name).Append(")}");
+                css.Append(box).Append('{').Append(style).Append(";content:element(").Append(name).Append(");}");
+                continue;
+            }
+
+            css.Append(box).Append('{').Append(style).Append(";content:").Append(Content(template, title, url, t.Date)).Append(";}");
         }
     }
 
     /// <summary>One CSS <c>content</c> value for a template: its text as strings, its placeholders as counters.</summary>
-    internal static string Content(string template, string? title, string? url)
+    internal static string Content(string template, string? title, string? url, string? date = null)
     {
         Document doc = Document.Parse(template);
         Node body = doc.DocumentElement.IsNull ? default : doc.DocumentElement.QuerySelector("body");
@@ -102,6 +141,9 @@ internal static class PageCss
                             break;
                         case "url":
                             builder.Text(url ?? string.Empty);
+                            break;
+                        case "date":
+                            builder.Text(date ?? string.Empty);
                             break;
                         default:
                             if (n.LocalName is "br" or "p" or "div")
@@ -189,7 +231,7 @@ internal static class PageCss
         }
     }
 
-    private static string? Placeholder(Node element)
+    internal static string? Placeholder(Node element)
     {
         string? cls = element.GetAttribute("class");
         if (cls is null)
@@ -199,7 +241,7 @@ internal static class PageCss
 
         foreach (string token in cls.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (token is "pageNumber" or "totalPages" or "title" or "url")
+            if (token is "pageNumber" or "totalPages" or "title" or "url" or "date")
             {
                 return token;
             }
