@@ -89,15 +89,35 @@ public class OutputSafetyTests
         Assert.NotEmpty(OutputSafety.Check(Page("<p>&#x110000; &#0;</p>")));
     }
 
-    [Fact]
-    public void CharacterRulesApplyOnlyWhenAsked()
+    [Theory]
+    [InlineData("\u0001")]
+    [InlineData("\u0007")]
+    [InlineData("\0")]
+    [InlineData("\u001B")]
+    [InlineData("\f")]
+    [InlineData("\u007F")]
+    [InlineData("\u0085")]
+    [InlineData("\uFFFF")]
+    [InlineData("\uFDD0")]
+    public void ControlCharactersNoncharactersAndLoneSurrogatesAreFound(string c)
     {
-        string html = Page("<p>a\u0001b \uFFFF \0</p>");
-        Assert.Empty(OutputSafety.Check(html));
-        List<string> strict = OutputSafety.Check(html, 20, OutputChecks.Strict);
-        Assert.Contains(strict, static f => f.Contains("control character", StringComparison.Ordinal));
-        Assert.Contains(OutputSafety.Check(Page("<p>\uD800</p>"), 20, OutputChecks.Strict), static f => f.Contains("surrogate", StringComparison.Ordinal));
+        Assert.NotEmpty(OutputSafety.Check(Page("<p>a" + c + "b</p>")));
+        Assert.Empty(OutputSafety.Check(Page("<p>a" + c + "b</p>"), 20, OutputChecks.Output & ~OutputChecks.Characters & ~OutputChecks.WellFormed));
     }
+
+    [Fact]
+    public void LoneSurrogatesAreFound()
+    {
+        // Built at run time: test data holding a lone surrogate does not survive being written as UTF-8.
+        foreach (char c in new[] { (char)0xD800, (char)0xDC00 })
+        {
+            Assert.NotEmpty(OutputSafety.Check(Page("<p>a" + c + "b</p>")));
+        }
+    }
+
+    [Fact]
+    public void TabsLineFeedsAndPairedSurrogatesAreFine() =>
+        Assert.Empty(OutputSafety.Check(Page("<p>a\tb\nc\r\nd \U0001F600 \u00E9 \u2028</p>")));
 
     [Fact]
     public void MarkupOnlyProfileLeavesUrlsAlone()

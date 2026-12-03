@@ -9,7 +9,7 @@ namespace OnePdf.Html.Sweep;
 // a CSV with one row per conversion. See fuzz/README.md for the commands.
 //
 //   OnePdf.Html.Sweep --dir <folder>... [--out sweep.csv] [--modes semantic,fixed] [--jobs 1] [--page-seconds 10] [--file-seconds 300]
-//                     [--peak-mb 1024] [--limit N] [--skip N] [--strict-characters]
+//                     [--peak-mb 1024] [--limit N] [--skip N] [--lenient-characters]
 //
 // A hang is any page over --page-seconds, or a file that does not finish within --file-seconds (the child is killed). Over --peak-mb of
 // peak working set is a memory finding. Outcomes: ok, typed:<exception> (a documented error for a file that is not usable, counted
@@ -17,13 +17,13 @@ namespace OnePdf.Html.Sweep;
 // Exit code 0 when no row is crash, violation, hang or memory; 1 otherwise; 2 for a usage error.
 internal static class Program
 {
-    private const string Header = "file,mode,outcome,detail,pages,seconds,max_page_seconds,peak_mb,html_bytes,diagnostics,violations";
+    private const string Header = "file,mode,outcome,detail,pages,seconds,max_page_seconds,peak_mb,html_bytes,diagnostics,violations,sha256";
 
     private static int Main(string[] args)
     {
         if (args.Length >= 3 && args[0] == "--child")
         {
-            return Child(args[1], args[2], args.Length > 4 && args[4] == "strict");
+            return Child(args[1], args[2], !(args.Length > 4 && args[4] == "lenient"));
         }
 
         var dirs = new List<string>();
@@ -35,7 +35,7 @@ internal static class Program
         double peakMb = 1024;
         int limit = int.MaxValue;
         int skip = 0;
-        bool strict = false;
+        bool lenient = false;
         for (int i = 0; i < args.Length; i++)
         {
             string Value() => i + 1 < args.Length ? args[++i] : throw new ArgumentException(args[i] + " needs a value");
@@ -52,7 +52,7 @@ internal static class Program
                     case "--peak-mb": peakMb = double.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--limit": limit = int.Parse(Value(), CultureInfo.InvariantCulture); break;
                     case "--skip": skip = int.Parse(Value(), CultureInfo.InvariantCulture); break;
-                    case "--strict-characters": strict = true; break;
+                    case "--lenient-characters": lenient = true; break;
                     default: throw new ArgumentException("unknown option " + args[i]);
                 }
             }
@@ -65,7 +65,7 @@ internal static class Program
 
         if (dirs.Count == 0 || modes.Any(static m => m is not ("semantic" or "fixed")) || jobs < 1)
         {
-            Console.Error.WriteLine("usage: OnePdf.Html.Sweep --dir <folder>... [--out file.csv] [--modes semantic,fixed] [--jobs n] [--page-seconds s] [--file-seconds s] [--peak-mb m] [--limit n] [--skip n] [--strict-characters]");
+            Console.Error.WriteLine("usage: OnePdf.Html.Sweep --dir <folder>... [--out file.csv] [--modes semantic,fixed] [--jobs n] [--page-seconds s] [--file-seconds s] [--peak-mb m] [--limit n] [--skip n] [--lenient-characters]");
             return 2;
         }
 
@@ -106,7 +106,7 @@ internal static class Program
                     }
 
                     (string file, string mode) = work[i];
-                    string row = RunOne(file, mode, pageSeconds, fileSeconds, peakMb, strict, out string outcome);
+                    string row = RunOne(file, mode, pageSeconds, fileSeconds, peakMb, lenient, out string outcome);
                     lock (gate)
                     {
                         rows[i] = row;
@@ -138,7 +138,7 @@ internal static class Program
 
     // ---------------------------------------------------------------- parent: one child process per conversion
 
-    private static string RunOne(string file, string mode, double pageSeconds, double fileSeconds, double peakMb, bool strict, out string outcome)
+    private static string RunOne(string file, string mode, double pageSeconds, double fileSeconds, double peakMb, bool lenient, out string outcome)
     {
         string? exe = Environment.ProcessPath;
         string self = typeof(Program).Assembly.Location;
@@ -152,7 +152,7 @@ internal static class Program
         psi.ArgumentList.Add(file);
         psi.ArgumentList.Add(mode);
         psi.ArgumentList.Add(pageSeconds.ToString(CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add(strict ? "strict" : "lenient");
+        psi.ArgumentList.Add(lenient ? "lenient" : "strict");
         var sw = Stopwatch.StartNew();
         using Process p = Process.Start(psi)!;
         Task<string> stdout = p.StandardOutput.ReadToEndAsync();
@@ -195,17 +195,17 @@ internal static class Program
         if (killed)
         {
             outcome = killReason.StartsWith("file", StringComparison.Ordinal) ? "hang" : "memory";
-            return $"{name},{mode},{outcome},{Csv(killReason)},,{sw.Elapsed.TotalSeconds:F2},,{peakSeen:F0},,,";
+            return $"{name},{mode},{outcome},{Csv(killReason)},,{sw.Elapsed.TotalSeconds:F2},,{peakSeen:F0},,,,";
         }
 
-        // The child prints one line: outcome|detail|pages|seconds|maxPageSeconds|peakMb|htmlBytes|diagnostics|violations
+        // The child prints one line: outcome|detail|pages|seconds|maxPageSeconds|peakMb|htmlBytes|diagnostics|violations|sha256
         string line = output.Split('\n').LastOrDefault(static l => l.Contains('|', StringComparison.Ordinal)) ?? "";
         string[] f = line.Split('|');
-        if (f.Length < 9)
+        if (f.Length < 10)
         {
             outcome = "crash";
             string why = errText.Length > 0 ? errText.Split('\n')[0] : "exit code " + p.ExitCode + ", no result";
-            return $"{name},{mode},crash:process,{Csv(why)},,{sw.Elapsed.TotalSeconds:F2},,{peakSeen:F0},,,";
+            return $"{name},{mode},crash:process,{Csv(why)},,{sw.Elapsed.TotalSeconds:F2},,{peakSeen:F0},,,,";
         }
 
         outcome = f[0];
@@ -225,7 +225,7 @@ internal static class Program
             }
         }
 
-        return $"{name},{mode},{Csv(outcome)},{Csv(f[1])},{f[2]},{f[3]},{f[4]},{f[5]},{f[6]},{f[7]},{Csv(f[8])}";
+        return $"{name},{mode},{Csv(outcome)},{Csv(f[1])},{f[2]},{f[3]},{f[4]},{f[5]},{f[6]},{f[7]},{Csv(f[8])},{f[9]}";
     }
 
     private static string Csv(string s) => s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + s.Replace("\"", "\"\"", StringComparison.Ordinal).Replace('\n', ' ').Replace('\r', ' ') + "\"" : s;
@@ -247,11 +247,14 @@ internal static class Program
         string outcome = "ok";
         string detail = "";
         string violations = "";
+        string sha = "";
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         try
         {
             using PdfHtmlConverter c = PdfHtmlConverter.Open(file, options);
             PdfHtmlDocumentShell shell = c.CreateShell();
             var html = new StringBuilder(shell.Prefix);
+            hash.AppendData(Encoding.UTF8.GetBytes(shell.Prefix));
             foreach (int index in c.SelectedPages)
             {
                 var t = Stopwatch.StartNew();
@@ -260,6 +263,7 @@ internal static class Program
                 pages++;
                 bytes += page.Html.Length;
                 html.Append(page.Html);
+                hash.AppendData(Encoding.UTF8.GetBytes(page.Html));
                 // The whole document is checked, but a very large one only up to a bound: the check parses it all.
                 if (html.Length > 64 << 20)
                 {
@@ -270,7 +274,9 @@ internal static class Program
 
             diagnostics = c.Diagnostics.Count;
             html.Append(shell.Suffix);
-            List<string> found = OutputSafety.Check(html.ToString(), 5, strict ? OutputChecks.Strict : OutputChecks.Output);
+            hash.AppendData(Encoding.UTF8.GetBytes(shell.Suffix));
+            sha = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+            List<string> found = OutputSafety.Check(html.ToString(), 5, strict ? OutputChecks.Output : OutputChecks.Output & ~OutputChecks.Characters);
             if (found.Count > 0)
             {
                 outcome = "violation";
@@ -290,7 +296,7 @@ internal static class Program
 
         double peak = Process.GetCurrentProcess().PeakWorkingSet64 / 1048576.0;
         Console.WriteLine(string.Join('|', outcome, Clean(detail), pages, sw.Elapsed.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture), maxPage.ToString("F2", CultureInfo.InvariantCulture),
-            peak.ToString("F0", CultureInfo.InvariantCulture), bytes, diagnostics, Clean(violations)));
+            peak.ToString("F0", CultureInfo.InvariantCulture), bytes, diagnostics, Clean(violations), sha));
         return 0;
     }
 

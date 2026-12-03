@@ -50,7 +50,92 @@ internal sealed class HtmlBuilder
 
     /// <summary>The HTML of one node and its descendants.</summary>
     internal string Serialize(MutableNode node) =>
-        node.Kind == RecursiveAI.OneHtml.NodeKind.DocumentFragment ? _doc.SerializeChildren(node) : _doc.SerializeNode(node);
+        Clean(node.Kind == RecursiveAI.OneHtml.NodeKind.DocumentFragment ? _doc.SerializeChildren(node) : _doc.SerializeNode(node));
+
+    // Characters the HTML parser reports as errors and browsers drop or replace: C0 controls other than tab, line feed and carriage return, DEL and the
+    // C1 controls, noncharacters, and surrogates that are not part of a pair. PDF text can hold any of them (a broken ToUnicode map, a stray control code),
+    // and OneHtml's writer, which escapes markup characters only, would pass them through. Every document, page and index leaves through Serialize, so
+    // this one place covers all text and attribute values.
+    private static readonly System.Buffers.SearchValues<char> Suspect = System.Buffers.SearchValues.Create(SuspectChars());
+
+    private static char[] SuspectChars()
+    {
+        var chars = new List<char>();
+        for (int c = 0; c < 0x20; c++)
+        {
+            if (c is not (9 or 10 or 13))
+            {
+                chars.Add((char)c);
+            }
+        }
+
+        for (int c = 0x7F; c <= 0x9F; c++)
+        {
+            chars.Add((char)c);
+        }
+
+        for (int c = 0xFDD0; c <= 0xFDEF; c++)
+        {
+            chars.Add((char)c);
+        }
+
+        for (int c = 0xD800; c <= 0xDFFF; c++)
+        {
+            chars.Add((char)c);
+        }
+
+        chars.Add('\uFFFE');
+        chars.Add('\uFFFF');
+        return [.. chars];
+    }
+
+    /// <summary>Replaces what the HTML parser would reject (see above) with U+FFFD; returns the same string when there is nothing to replace.</summary>
+    internal static string Clean(string html)
+    {
+        int first = html.AsSpan().IndexOfAny(Suspect);
+        if (first < 0)
+        {
+            return html;
+        }
+
+        System.Text.StringBuilder? sb = null;
+        int copied = 0;
+        for (int i = first; i < html.Length; i++)
+        {
+            char c = html[i];
+            int length = 1;
+            bool bad;
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 < html.Length && char.IsLowSurrogate(html[i + 1]))
+                {
+                    // A pair is fine unless it names the last two code points of a plane.
+                    int scalar = char.ConvertToUtf32(c, html[i + 1]);
+                    bad = (scalar & 0xFFFE) == 0xFFFE;
+                    length = 2;
+                }
+                else
+                {
+                    bad = true;
+                }
+            }
+            else
+            {
+                bad = char.IsLowSurrogate(c) || c < ' ' && c is not ('\t' or '\n' or '\r') || c is >= '\u007F' and <= '\u009F' or >= '\uFDD0' and <= '\uFDEF' or '\uFFFE' or '\uFFFF';
+            }
+
+            if (bad)
+            {
+                sb ??= new System.Text.StringBuilder(html.Length);
+                sb.Append(html, copied, i - copied).Append('\uFFFD');
+                copied = i + length;
+            }
+
+            i += length - 1;
+        }
+
+        return sb is null ? html : sb.Append(html, copied, html.Length - copied).ToString();
+    }
 
     /// <summary>The first descendant element with this local name, in document order, or a null node.</summary>
     internal static MutableNode Find(MutableNode root, string localName)

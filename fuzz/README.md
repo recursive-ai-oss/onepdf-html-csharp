@@ -18,9 +18,9 @@ Everything that reads untrusted input has a fuzz target, and a sweep tool conver
 - link targets (`a`, `area`) that are fragments, relative references, `http`, `https` or `mailto`, never `javascript:`, `data:`, `file:`, `vbscript:` or another scheme (tabs, newlines and case tricks inside the scheme are seen through);
 - resource references (`src`, `srcset`, `poster`, `link href`, SVG `href`, CSS `url()`) that are fragments, relative paths or `data:` images and fonts, never an absolute or protocol-relative address;
 - no CSS `@import`, `expression()`, `behavior` or `-moz-binding`, with CSS escapes decoded first;
-- a well-formed document: the parser records no error.
+- a well-formed document: the parser records no error, and the text holds none of the characters listed next.
 
-`OutputChecks.Characters` adds control characters, noncharacters and unpaired surrogates in the text. A browser repairs those, so they are reported apart from the safety rules and are off in the fuzz targets and the sweep unless asked for (`--strict-characters`). `OutputChecks.Markup` alone (no URL, CSS or well-formedness rules) is the contract of the header and footer template sanitiser, whose links and images are judged later by the link and resource policies.
+The text rules (control characters other than tab, line feed and carriage return, DEL and the C1 controls, noncharacters, unpaired surrogates) are part of the default check. Browsers repair such characters, so they are no injection risk, but the converters replace them with U+FFFD when they write (`HtmlBuilder.Clean`) and the check holds them to it. `OutputChecks.Output & ~OutputChecks.Characters` turns them off, and the sweep does so with `--lenient-characters`. `OutputChecks.Markup` alone (no URL, CSS or well-formedness rules) is the contract of the header and footer template sanitiser, whose links and images are judged later by the link and resource policies.
 
 ## Targets
 
@@ -68,9 +68,9 @@ dotnet $WORK/sweep/OnePdf.Html.Sweep.dll --dir testdata --out $WORK/committed.cs
 dotnet $WORK/sweep/OnePdf.Html.Sweep.dll --dir $CACHE/files --dir $CORPUS/govdocs1 --out $WORK/local.csv --jobs 4
 ```
 
-Options: `--modes semantic,fixed` (both by default), `--jobs n` conversions at a time, `--page-seconds 10`, `--file-seconds 300`, `--peak-mb 1024`, `--limit n`, `--skip n` (to run a big corpus in chunks), `--strict-characters`.
+Options: `--modes semantic,fixed` (both by default), `--jobs n` conversions at a time, `--page-seconds 10`, `--file-seconds 300`, `--peak-mb 1024`, `--limit n`, `--skip n` (to run a big corpus in chunks), `--lenient-characters` (do not hold the text to the character rules).
 
-Every file is converted in each mode in its own process, page by page, with the library's default limits and one conversion thread. Rows: `file,mode,outcome,detail,pages,seconds,max_page_seconds,peak_mb,html_bytes,diagnostics,violations`. Outcomes:
+Every file is converted in each mode in its own process, page by page, with the library's default limits and one conversion thread. Rows (`sha256` is the hash of the whole output, for comparing two runs): `file,mode,outcome,detail,pages,seconds,max_page_seconds,peak_mb,html_bytes,diagnostics,violations,sha256`. Outcomes:
 
 - `ok`;
 - `typed:<exception>`, a documented error for a file that cannot be converted (not a PDF, needs a password, over a limit); expected and counted;

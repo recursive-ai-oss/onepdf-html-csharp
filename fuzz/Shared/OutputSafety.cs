@@ -21,9 +21,8 @@ namespace OnePdf.Html.Safety;
 /// a fragment, a relative path or a <c>data:</c> image or font, never an absolute or protocol-relative web address;</item>
 /// <item>no CSS <c>@import</c>, <c>expression()</c>, <c>behavior</c> or <c>-moz-binding</c> in a style element or attribute;</item>
 /// <item>well-formed: the parser records no error;</item>
-/// <item>only with <see cref="OutputChecks.Characters"/>: the text holds no unpaired surrogate, no noncharacter and no control character other than
-/// tab, line feed, form feed and carriage return. These are parse errors that browsers repair (a control character is dropped or shown as
-/// U+FFFD), so they are reported separately from the safety rules.</item>
+/// <item>the text holds no unpaired surrogate, no noncharacter and no control character other than tab, line feed and carriage return
+/// (<see cref="OutputChecks.Characters"/>). Browsers repair these, so they are no injection risk, but the converters never write them.</item>
 /// </list>
 /// </remarks>
 internal static class OutputSafety
@@ -118,12 +117,12 @@ internal static class OutputSafety
                 add("unpaired low surrogate at " + i);
                 return;
             }
-            else if (c < ' ' && c is not ('\t' or '\n' or '\f' or '\r'))
+            else if (c < ' ' && c is not ('\t' or '\n' or '\r'))
             {
                 add("control character U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture) + " at " + i);
                 return;
             }
-            else if (c is '\uFFFE' or '\uFFFF')
+            else if (c is '\uFFFE' or '\uFFFF' or (>= '\uFDD0' and <= '\uFDEF') or (>= '\u007F' and <= '\u009F'))
             {
                 add("noncharacter at " + i);
                 return;
@@ -444,8 +443,5 @@ internal enum OutputChecks
     Characters = 16,
 
     /// <summary>What the converters' output must satisfy.</summary>
-    Output = Markup | Urls | Css | WellFormed,
-
-    /// <summary>The output rules plus the character rules.</summary>
-    Strict = Output | Characters,
+    Output = Markup | Urls | Css | WellFormed | Characters,
 }
