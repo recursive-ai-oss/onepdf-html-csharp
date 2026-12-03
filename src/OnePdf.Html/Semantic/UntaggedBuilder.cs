@@ -274,7 +274,10 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
-            AddBlock(block, furniture);
+            foreach (PdfHtmlTextBlock part in _textOnly ? [block] : SplitByFormBoxes(block))
+            {
+                AddBlock(part, furniture);
+            }
         }
 
         if (header is not null)
@@ -312,6 +315,102 @@ internal sealed partial class UntaggedBuilder
         _p.ReportUnplacedLinks();
 
         return _page;
+    }
+
+    /// <summary>
+    /// The boxes of a form (ruled grids that are not tables) each hold one label and room to write. Text of a block that lies in different boxes is cut at the
+    /// box edges, so each label is a paragraph of its own rather than a line that runs from one box into the next; boxes read in the order the block met them.
+    /// </summary>
+    private List<PdfHtmlTextBlock> SplitByFormBoxes(PdfHtmlTextBlock block)
+    {
+        IReadOnlyList<PdfRectangle> boxes = _p.Analysis.FormBoxes;
+        if (boxes.Count == 0 || block.Lines.Count == 0 || block.IsTable)
+        {
+            return [block];
+        }
+
+        var order = new List<int>();
+        var groups = new Dictionary<int, List<PdfHtmlTextLine>>();
+        foreach (PdfHtmlTextLine line in block.Lines)
+        {
+            var runs = new List<(int Box, List<PdfHtmlTextWord> Words)>();
+            foreach (PdfHtmlTextWord w in line.Words)
+            {
+                int box = BoxOf(boxes, w.Bounds);
+                if (runs.Count == 0 || runs[^1].Box != box)
+                {
+                    int seen = runs.FindIndex(r => r.Box == box);
+                    if (seen >= 0)
+                    {
+                        runs[seen].Words.Add(w);
+                        continue;
+                    }
+
+                    runs.Add((box, []));
+                }
+
+                runs[^1].Words.Add(w);
+            }
+
+            foreach ((int box, List<PdfHtmlTextWord> words) in runs)
+            {
+                PdfHtmlTextLine piece = runs.Count == 1 ? line : new PdfHtmlTextLine(words, Bounds(words), line.Direction, line.IsVertical);
+                if (!groups.TryGetValue(box, out List<PdfHtmlTextLine>? list))
+                {
+                    list = [];
+                    groups[box] = list;
+                    order.Add(box);
+                }
+
+                list.Add(piece);
+            }
+        }
+
+        if (order.Count == 1)
+        {
+            return [block];
+        }
+
+        var parts = new List<PdfHtmlTextBlock>(order.Count);
+        foreach (int box in order)
+        {
+            List<PdfHtmlTextLine> lines = groups[box];
+            parts.Add(new PdfHtmlTextBlock(lines, Bounds(lines.Select(static l => l.Bounds)), block.Role, false) { Kind = block.Kind });
+        }
+
+        return parts;
+    }
+
+    private static int BoxOf(IReadOnlyList<PdfRectangle> boxes, PdfRectangle word)
+    {
+        double cx = (word.Left + word.Right) / 2;
+        double cy = (word.Bottom + word.Top) / 2;
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            PdfRectangle r = boxes[i];
+            if (cx >= r.Left - 0.5 && cx <= r.Right + 0.5 && cy >= r.Bottom - 0.5 && cy <= r.Top + 0.5)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static PdfRectangle Bounds(List<PdfHtmlTextWord> words) => Bounds(words.Select(static w => w.Bounds));
+
+    private static PdfRectangle Bounds(IEnumerable<PdfRectangle> rects)
+    {
+        double l = double.MaxValue, b = double.MaxValue, r = double.MinValue, t = double.MinValue;
+        foreach (PdfRectangle x in rects)
+        {
+            l = Math.Min(l, x.Left);
+            b = Math.Min(b, x.Bottom);
+            r = Math.Max(r, x.Right);
+            t = Math.Max(t, x.Top);
+        }
+
+        return new PdfRectangle(l, b, r, t);
     }
 
     private static SNode Furniture(string role)
@@ -1384,7 +1483,7 @@ internal sealed partial class UntaggedBuilder
         "figure", "fig.", "fig ", "table", "chart", "photo", "image", "illustration", "plate", "diagram", "map", "source", "abb.", "abbildung", "tabelle", "figura", "tabla", "tableau", "\u56FE", "\u8868", "\u56F3",
     ];
 
-    private static bool CaptionLike(string text)
+    internal static bool CaptionLike(string text)
     {
         string t = text.TrimStart();
         foreach (string w in CaptionWords)

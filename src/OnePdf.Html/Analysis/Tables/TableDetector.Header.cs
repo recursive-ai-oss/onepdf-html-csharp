@@ -8,6 +8,12 @@ internal sealed partial class TableDetector
     /// <summary>A grid under pictures that cover this share of it is a picture with a frame, not a table.</summary>
     private const double PictureCover = 0.3;
 
+    /// <summary>A ruled grid whose text fills less than this share of the boxes it stands in, as labels, is a form.</summary>
+    private const double FormInk = 0.35;
+
+    /// <summary>The same for a regular grid, where it takes less text to be a table.</summary>
+    private const double FormSparseInk = 0.2;
+
     /// <summary>The most header rows a table may have.</summary>
     private const int MaxHeaderRows = 4;
 
@@ -343,6 +349,20 @@ internal sealed partial class TableDetector
                 return false;
             }
 
+            // The boxes of a form are drawn as a grid too, but a form is not a table: each box holds a label over room to write in, and the labels do not
+            // line up into columns of values. They read best as the labels they are, in the order of the page.
+            if (g.Ruled && !g.Recognised && LooksLikeForm(g, texts))
+            {
+                foreach (GridCell c in g.Cells)
+                {
+                    int lastCol = Math.Min(g.Cols - 1, c.Col + c.ColSpan - 1);
+                    int lastRow = Math.Min(g.Rows - 1, c.Row + c.RowSpan - 1);
+                    _formBoxes.Add(new PdfRectangle(g.ColL[c.Col], g.RowB[lastRow], g.ColR[lastCol], g.RowT[c.Row]));
+                }
+
+                return false;
+            }
+
             // The grid lines of a chart make many cells of which only the axis labels hold text.
             if (g.Ruled && g.Rows * g.Cols >= 30)
             {
@@ -518,6 +538,97 @@ internal sealed partial class TableDetector
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// True for a ruled grid of form boxes: the text of its cells fills little of them (a label above the room for the answer) and the cells are
+    /// sentence-long labels, or most of them start with a field number ("1. Name of ...", "13A. ..."). The cells of a data table hold a word or a number
+    /// each, or fill their boxes.
+    /// </summary>
+    private static bool LooksLikeForm(Grid g, Dictionary<GridCell, string> texts)
+    {
+        double area = 0;
+        double ink = 0;
+        int texted = 0;
+        int labelled = 0;
+        int sentences = 0;
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count == 0 || texts[c].Trim().Length == 0)
+            {
+                continue;
+            }
+
+            double ca = (g.ColR[Math.Min(g.Cols - 1, c.Col + c.ColSpan - 1)] - g.ColL[c.Col]) * (g.RowT[c.Row] - g.RowB[Math.Min(g.Rows - 1, c.Row + c.RowSpan - 1)]);
+            double l = double.MaxValue, r = double.MinValue, b = double.MaxValue, t = double.MinValue;
+            foreach (TableWord w in c.Words)
+            {
+                l = Math.Min(l, w.L);
+                r = Math.Max(r, w.R);
+                b = Math.Min(b, w.B);
+                t = Math.Max(t, w.T);
+            }
+
+            area += ca;
+            ink += (r - l) * (t - b);
+            texted++;
+            if (c.Words.Count >= 4)
+            {
+                sentences++;
+            }
+
+            if (StartsWithFieldNumber(texts[c].AsSpan().Trim()))
+            {
+                labelled++;
+            }
+        }
+
+        // A questionnaire (a question column, then a column of boxes under YES and under NO) has a header row of short labels, one per column: a table.
+        var top = g.Cells.Where(static c => c.Row == 0 && c.Words.Count > 0).ToList();
+        if (top.Count >= 3 && top.Count >= g.Cols && top.All(static c => c.Words.Count <= 3))
+        {
+            return false;
+        }
+
+        // The boxes of a form have the sizes the questions need, so the grid is ragged: few cells for the rows and columns it is cut into. A regular matrix
+        // of text boxes is a table unless its text barely fills them.
+        bool ragged = g.Cells.Count <= 0.65 * g.Rows * g.Cols;
+        return texted >= 4 && (ragged ? ink < FormInk * area : ink < FormSparseInk * area) && (sentences >= 0.5 * texted || labelled >= 0.5 * texted);
+    }
+
+    /// <summary>"1. Name", "13A. Are", "(2) Date", "a. Source": a field number or letter, a point or bracket, then a word after a space.</summary>
+    private static bool StartsWithFieldNumber(ReadOnlySpan<char> t)
+    {
+        int i = 0;
+        if (i < t.Length && t[i] == '(')
+        {
+            i++;
+        }
+
+        int digits = 0;
+        while (i < t.Length && char.IsAsciiDigit(t[i]) && digits < 3)
+        {
+            i++;
+            digits++;
+        }
+
+        if (digits == 0)
+        {
+            if (i < t.Length && char.IsAsciiLetterLower(t[i]))
+            {
+                i++;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else if (i < t.Length && char.IsAsciiLetter(t[i]))
+        {
+            i++;
+        }
+
+        return i + 2 < t.Length && t[i] is '.' or ')' && t[i + 1] == ' ' && char.IsLetter(t[i + 2]);
     }
 
     /// <summary>True when many curves or slanted strokes, or a picture covering a good part of the grid, lie inside it.</summary>

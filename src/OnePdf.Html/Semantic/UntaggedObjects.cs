@@ -221,8 +221,25 @@ internal sealed partial class UntaggedBuilder
                 [0] = new PdfHtmlTextLine(words, Union(label.Bounds, head.Bounds), head.Direction, false),
             };
             var merged = new PdfHtmlTextBlock(lines, Union(lb.Bounds, pb2.Bounds), pb2.Role, false) { Kind = pb2.Kind };
-            items[best] = (merged, items[best].Order);
-            items.RemoveAt(i);
+            // A caption read before a table that the text it introduces comes after (the caption's two halves are cut by the table's header in the reading
+            // order) stays above the table it sits over.
+            int at = best;
+            if (i < best && Enumerable.Range(i + 1, best - i - 1).All(k => items[k].Item is PdfHtmlTable t && t.Bounds.Top <= merged.Bounds.Bottom + 1))
+            {
+                at = i;
+            }
+
+            if (at == i)
+            {
+                items[i] = (merged, items[best].Order);
+                items.RemoveAt(best);
+            }
+            else
+            {
+                items[best] = (merged, items[best].Order);
+                items.RemoveAt(i);
+            }
+
             i--;
         }
 

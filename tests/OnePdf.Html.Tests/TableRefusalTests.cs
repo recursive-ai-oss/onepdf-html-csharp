@@ -1,0 +1,118 @@
+using System.Text.RegularExpressions;
+
+namespace OnePdf.Html.Tests;
+
+/// <summary>
+/// What the table finder refuses to call a table (a drawing's grid lines, line numbers down a margin, the boxes of a form), what it keeps in one row
+/// (cells that wrap or are centred, note marks over numbers), and the joins across a page break past a note. Each page is a small generated file.
+/// </summary>
+public class TableRefusalTests
+{
+    private static string Convert(string name) => PdfHtml.Convert(File.ReadAllBytes(TestData.Of("eval", "refusals", name)), new PdfHtmlOptions());
+
+    private static int Count(string html, string pattern) => Regex.Count(html, pattern);
+
+    [Fact]
+    public void GridLinesOfADrawingAreNotATable()
+    {
+        // The same ruled grid is a table when nothing is drawn across it and not when a route is.
+        string control = Convert("art-grid-control.pdf");
+        Assert.Equal(1, Count(control, "<table[ >]"));
+        Assert.Equal(6, Count(control, "<tr[ >]"));
+        string art = Convert("art-grid.pdf");
+        Assert.DoesNotContain("<table", art, StringComparison.Ordinal);
+        Assert.Contains("Aldbury", art, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LineNumbersDownTheMarginAreNotATableColumn()
+    {
+        string html = Convert("pleading-numbers.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("JOHN SARABIA, individually", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBoxesOfAFormAreNotATable()
+    {
+        string html = Convert("form-grid.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        // The labels are still read, in the order of the page, and each box is its own item rather than a line that runs on into the next box.
+        int a = html.IndexOf("Name of the vessel owner", StringComparison.Ordinal);
+        int b = html.IndexOf("Date of arrival at the pier", StringComparison.Ordinal);
+        int c = html.IndexOf("Signature of the owner", StringComparison.Ordinal);
+        Assert.True(a >= 0 && a < b && b < c);
+        Assert.DoesNotContain("owner 2.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("pier 6.", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CellsThatWrapOverSeveralLinesStayInTheirRow()
+    {
+        string html = Convert("wrapped-cells.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(5, Count(html, "<tr[ >]"));
+        Assert.Equal(15, Count(html, "<t[hd][ >]"));
+        Assert.Contains("sold by the metre, for moorings", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALineSetAboveTheMiddleOfARowIsNotARowOfItsOwn()
+    {
+        string html = Convert("centred-rows.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(5, Count(html, "<tr[ >]"));
+        Assert.Equal(20, Count(html, "<t[hd][ >]"));
+        Assert.Matches("Mean wind[^<]*(<[^>]+>)*[^<]*speed", html);
+    }
+
+    [Fact]
+    public void RaisedNoteMarksJoinTheRowOfTheirNumber()
+    {
+        string html = Convert("note-marks.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(7, Count(html, "<tr[ >]"));
+        Assert.Equal(28, Count(html, "<t[hd][ >]"));
+        // The mark is written with its number, not as a cell or a row of its own.
+        Assert.Matches(@"1000\.5(</span>)?(<span[^>]*>)?<sup>a</sup>|1000\.5[^<]*(<[^>]+>)*a<", html);
+    }
+
+    [Fact]
+    public void ATableCutByAPageBreakIsOneTableWhenANoteStandsUnderItsFirstPart()
+    {
+        string html = Convert("table-note-break.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(33, Count(html, "<tr[ >]"));
+        // The note keeps its place after the table, once.
+        Assert.Equal(1, Count(html, "figures for the last quarter are provisional"));
+        Assert.True(html.IndexOf("provisional", StringComparison.Ordinal) > html.LastIndexOf("</table>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AParagraphCutByAPageBreakIsOneParagraphWhenAFootnoteStandsUnderItsFirstPart()
+    {
+        string html = Convert("paragraph-note-break.pdf");
+        Assert.Equal(1, Count(html, "closed the meeting"));
+        Match p = Regex.Match(html, "<p>(?:(?!</p>).)*pontoon on the north side(?:(?!</p>).)*</p>", RegexOptions.Singleline);
+        Assert.True(p.Success);
+        Assert.Contains("gales, and that the contractor", p.Value, StringComparison.Ordinal);
+        Assert.Contains("The county grant was approved", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATableWhoseCaptionIsReadAfterItsFirstPartStillJoinsItsSecondPart()
+    {
+        // The caption's two halves are far apart on the line, so the text layer reads the table between them.
+        using PdfDocument doc = PdfDocument.Open(File.ReadAllBytes(TestData.Of("eval", "files", "report-01-gov000331.pdf")), new PdfOpenOptions { AllowEditing = true });
+        doc.RemoveTags();
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        string html = PdfHtml.Convert(ms.ToArray(), new PdfHtmlOptions());
+        // The table of the watches and warnings (Table 5) is the one whose header names the action and the location.
+        Match t = Regex.Match(html, "<table(?:(?!</table>).)*>Action<(?:(?!</table>).)*Location<(?:(?!</table>).)*</table>", RegexOptions.Singleline);
+        Assert.True(t.Success);
+        Assert.Equal(29, Count(t.Value, "<tr[ >]"));
+        // Its caption is read before the table, though the text layer reads the table between the caption's halves.
+        Assert.True(html.IndexOf("Table 5. Watch and warning summary", StringComparison.Ordinal) is var c and >= 0 && c < t.Index);
+    }
+}

@@ -12,8 +12,9 @@ internal static class Program
             Scores the HTML's structure and reading order against the truth trees.
   items     --set <file.pdf|truth.json>
             Prints the structure items of a PDF's tags or of a truth file.
-  gen       --out <dir>
-            Writes the generated tagged test documents with their truth trees (and checks the tags written against the construction).
+  gen       --out <dir> [--set heldout|refusals]
+            Writes the generated tagged test documents with their truth trees (and checks the tags written against the construction);
+            with --set refusals, the small untagged pages the table refusal and join tests read.
 
 common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --only <text|category> --limit <n>
         --converter-args ""{in} -o {outfile} --mode {mode}""  --page-selector ""[data-page-no], .pf""";
@@ -82,6 +83,12 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
 
     private static int Generate(Options o)
     {
+        if (o.Set == "refusals")
+        {
+            RefusalGen.Write(o.OutDir ?? "refusals");
+            return 0;
+        }
+
         string dir = o.OutDir ?? "semantic";
         Directory.CreateDirectory(dir);
         bool ok = true;

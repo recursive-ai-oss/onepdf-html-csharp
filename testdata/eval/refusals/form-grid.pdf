@@ -1,0 +1,64 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1252 >>
+stream
+BT /F2 14 Tf 1 0 0 1 72 740 Tm (Application for a mooring permit) Tj ET
+0.5 w 72 710 m 540 710 l S
+0.5 w 72 660 m 540 660 l S
+0.5 w 72 710 m 72 660 l S
+0.5 w 340 710 m 340 660 l S
+0.5 w 540 710 m 540 660 l S
+BT /F1 8 Tf 1 0 0 1 76 698 Tm (1. Name of the vessel owner) Tj ET
+BT /F1 8 Tf 1 0 0 1 344 698 Tm (2. Telephone number of the owner) Tj ET
+0.5 w 72 660 m 540 660 l S
+0.5 w 72 610 m 540 610 l S
+0.5 w 72 660 m 72 610 l S
+0.5 w 200 660 m 200 610 l S
+0.5 w 340 660 m 340 610 l S
+0.5 w 540 660 m 540 610 l S
+BT /F1 8 Tf 1 0 0 1 76 648 Tm (3. Vessel length in metres) Tj ET
+BT /F1 8 Tf 1 0 0 1 204 648 Tm (4. Registration number of vessel) Tj ET
+BT /F1 8 Tf 1 0 0 1 344 648 Tm (5. Date of arrival at the pier) Tj ET
+0.5 w 72 610 m 540 610 l S
+0.5 w 72 540 m 540 540 l S
+0.5 w 72 610 m 72 540 l S
+0.5 w 540 610 m 540 540 l S
+BT /F1 8 Tf 1 0 0 1 76 598 Tm (6. Address at which the owner can be reached during the stay and the name of a person to contact) Tj ET
+0.5 w 72 540 m 540 540 l S
+0.5 w 72 490 m 540 490 l S
+0.5 w 72 540 m 72 490 l S
+0.5 w 280 540 m 280 490 l S
+0.5 w 540 540 m 540 490 l S
+BT /F1 8 Tf 1 0 0 1 76 528 Tm (7. Insurance company and policy number) Tj ET
+BT /F1 8 Tf 1 0 0 1 284 528 Tm (8. Signature of the owner of the vessel) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1754
+%%EOF

@@ -241,6 +241,75 @@ internal static class PageJoiner
         a.FontCss += b.FontCss;
         b.FontCss = string.Empty;
 
+        // What stands at the foot of the first page after the text that goes on (a footnote, the source line or caption of a table) and a note that the
+        // second page opens with to say the table continues are not part of the text: it continues past them. The footnotes and captions keep their page.
+        List<SNode> tail = PeelTail(a.Blocks);
+        List<SNode> marks = DropContinuedMarks(b.Blocks);
+        SNode? first = b.Blocks.Count > 0 ? b.Blocks[0] : null;
+        try
+        {
+            JoinCore(a, b);
+        }
+        finally
+        {
+            a.Blocks.AddRange(tail);
+            if (marks.Count > 0 && first is not null && b.Blocks.Count > 0 && ReferenceEquals(b.Blocks[0], first))
+            {
+                // The table did not continue, so the mark is the page's own text.
+                b.Blocks.InsertRange(0, marks);
+            }
+        }
+    }
+
+    private static List<SNode> PeelTail(List<SNode> blocks)
+    {
+        var tail = new List<SNode>();
+        while (blocks.Count > 1 && IsAside(blocks[^1]))
+        {
+            tail.Insert(0, blocks[^1]);
+            blocks.RemoveAt(blocks.Count - 1);
+        }
+
+        return tail;
+    }
+
+    /// <summary>A footnote, or a short unmarked paragraph that is a caption or source line ("Table 2.", "Source: ...").</summary>
+    private static bool IsAside(SNode n)
+    {
+        if (n.Key is not null)
+        {
+            return false;
+        }
+
+        if (n.Tag == "aside" && n.Get("role") == "doc-footnote")
+        {
+            return true;
+        }
+
+        return n.Tag == "p" && n.Runs is { Count: > 0 } runs && RunBuilder.PlainText(runs) is { Length: <= 400 } text && UntaggedBuilder.CaptionLike(text);
+    }
+
+    /// <summary>A paragraph that only says the table above it goes on ("Table 5 (continued)") is page furniture of the continuation and is dropped.</summary>
+    private static List<SNode> DropContinuedMarks(List<SNode> blocks)
+    {
+        var dropped = new List<SNode>();
+        while (blocks.Count > 1 && blocks[0].Key is null && blocks[0].Tag == "p" && blocks[0].Runs is { Count: > 0 } runs && IsContinuedMark(RunBuilder.PlainText(runs)) && blocks.Skip(1).Any(static n => n.Tag == "table"))
+        {
+            dropped.Add(blocks[0]);
+            blocks.RemoveAt(0);
+        }
+
+        return dropped;
+    }
+
+    private static bool IsContinuedMark(string text)
+    {
+        string t = text.Trim();
+        return t.Length <= 80 && UntaggedBuilder.CaptionLike(t) && (t.Contains("continued", StringComparison.OrdinalIgnoreCase) || t.EndsWith("(cont.)", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void JoinCore(SPage a, SPage b)
+    {
         DropHeaderEcho(a, b);
 
         // Walk down the last element of the first page and the first element of the second while they are the same element (same structure element, or an
