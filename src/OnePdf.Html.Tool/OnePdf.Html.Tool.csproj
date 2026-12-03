@@ -8,6 +8,13 @@
     <PackageId>$(PackagePrefix)$(LibName).Tool</PackageId>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>onepdf-html</ToolCommandName>
+    <!-- The tool is installed as a native executable: a run starts in milliseconds instead of spending a fifth of a second compiling code.
+         `dotnet pack` makes the top-level package that lists the others; `dotnet pack -r <rid>` makes one native package, on a machine of
+         that operating system; `dotnet pack -r any -p:PublishAot=false` makes the framework-dependent package that other platforms use. -->
+    <PublishAot>true</PublishAot>
+    <ToolPackageRuntimeIdentifiers>linux-x64;linux-arm64;osx-arm64;win-x64;any</ToolPackageRuntimeIdentifiers>
+    <!-- The top-level package holds no binaries, so it has no symbols; asking for a symbol package of it fails the pack. -->
+    <IncludeSymbols Condition="'$(RuntimeIdentifier)' == '' and '$(PackageRid)' == ''">false</IncludeSymbols>
     <Description>Command-line converter between PDF and HTML: onepdf-html in.pdf -o out.html (reflowing or fixed-layout) and onepdf-html in.html -o out.pdf.</Description>
     <PackageTags>pdf;html;pdf-to-html;html-to-pdf;converter;cli;dotnet-tool</PackageTags>
   </PropertyGroup>
