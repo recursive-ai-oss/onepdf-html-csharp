@@ -134,4 +134,32 @@ public class PartlyTaggedTests
         string b = PdfHtml.Convert(Pdf(), new PdfHtmlOptions { MaxDegreeOfParallelism = 4 });
         Assert.Equal(a, b);
     }
+
+    [Fact]
+    public void TextTheTreeLeftOutStaysInsideTheSectionItStandsIn()
+    {
+        string content =
+            "/P <</MCID 0>> BDC BT /F1 11 Tf 72 700 Td (First in section one.) Tj ET EMC\n" +
+            "BT /F1 11 Tf 72 670 Td (Loose between the two.) Tj ET\n" +
+            "/P <</MCID 1>> BDC BT /F1 11 Tf 72 640 Td (Second in section one.) Tj ET EMC\n" +
+            "/P <</MCID 2>> BDC BT /F1 11 Tf 72 500 Td (Only one in section two.) Tj ET EMC\n";
+        List<string> bodies =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /MarkInfo << /Marked true >> /StructTreeRoot 6 0 R /Lang (en) >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /StructParents 0 >>",
+            RawPdf.Stream(string.Empty, content),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Nums [0 [10 0 R 11 0 R 12 0 R]] >> >>",
+            "<< /Type /StructElem /S /Document /P 6 0 R /K [8 0 R 9 0 R] >>",
+            "<< /Type /StructElem /S /Sect /P 7 0 R /K [10 0 R 11 0 R] >>",
+            "<< /Type /StructElem /S /Sect /P 7 0 R /K [12 0 R] >>",
+            "<< /Type /StructElem /S /P /P 8 0 R /Pg 3 0 R /K 0 >>",
+            "<< /Type /StructElem /S /P /P 8 0 R /Pg 3 0 R /K 1 >>",
+            "<< /Type /StructElem /S /P /P 9 0 R /Pg 3 0 R /K 2 >>",
+        ];
+        string html = PdfHtml.Convert(RawPdf.Assemble(bodies), new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
+        Assert.Matches(new Regex("<section[^>]*>(?:(?!</section>).)*First in section one\\.(?:(?!</section>).)*Loose between the two\\.(?:(?!</section>).)*Second in section one\\.(?:(?!</section>).)*</section>", RegexOptions.Singleline), html);
+        Assert.Matches(new Regex("Loose between the two\\..*Second in section one\\.", RegexOptions.Singleline), html);
+    }
 }

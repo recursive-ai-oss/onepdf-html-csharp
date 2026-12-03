@@ -102,14 +102,20 @@ internal static class HtmlMap
             case "figure":
                 n = new Node("Figure");
                 n.Attrs["alt"] = FirstAlt(el) ?? A(el, "aria-label") ?? "";
+                // What a figure holds besides its picture is its text: the caption, and any text the producer kept with it (labels of a chart). It is content in
+                // both trees, so it counts in the text metrics wherever it stands.
                 foreach (JsonNode? k in el["c"]?.AsArray() ?? [])
                 {
-                    if (k is JsonObject && k["t"]?.GetValue<string>() == "figcaption")
+                    if (k is JsonValue v && v.TryGetValue(out string? text))
                     {
-                        Node? cap = MapElement(k);
-                        if (cap is not null)
+                        n.Add(Node.TextLeaf(text));
+                    }
+                    else if (k is JsonObject && k["t"]?.GetValue<string>() != "img")
+                    {
+                        Node? child = MapElement(k, "figure");
+                        if (child is not null)
                         {
-                            n.Add(cap);
+                            n.Add(child);
                         }
                     }
                 }

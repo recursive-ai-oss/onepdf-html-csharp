@@ -20,6 +20,17 @@ internal sealed class PageImage
     internal int Mcid { get; }
 }
 
+/// <summary>What a path the page draws looks like: <see cref="Rule"/> is a hairline (a table rule, an axis, a grid line, an underline), <see cref="Rect"/> a closed shape made of horizontal and vertical lines only (a bar, a table cell fill, a box), <see cref="Shape"/> anything else (curves, diagonals).</summary>
+internal enum MarkKind : byte
+{
+    Rule,
+    Rect,
+    Shape,
+}
+
+/// <summary>The area a path covers (upright page space, points, y up) and what it looks like.</summary>
+internal readonly record struct VectorMark(PdfRectangle Bounds, MarkKind Kind);
+
 /// <summary>A filled-in form field on the page.</summary>
 internal sealed class PageField
 {
@@ -58,6 +69,14 @@ internal sealed class PageObjects
 
     /// <summary>The area the vector paths of each marked-content id cover (output space), so a figure drawn with paths can be cut from the page picture.</summary>
     internal Dictionary<int, PdfRectangle> PathBounds { get; } = [];
+
+    /// <summary>Every path the page draws, in drawing order, so drawings made of paths (charts, diagrams, maps) can be found whatever their marked content. At most <see cref="MaxMarks"/>; see <see cref="MarksTruncated"/>.</summary>
+    internal List<VectorMark> Marks { get; } = [];
+
+    /// <summary>True when the page draws more paths than <see cref="MaxMarks"/>; the rest are not recorded.</summary>
+    internal bool MarksTruncated { get; private set; }
+
+    internal const int MaxMarks = 20_000;
 
     /// <summary>Origins (text space, points, y up) of the glyphs the page draws inside <c>/Artifact</c> marked content: what the producer says is not content (running heads, page numbers, rules' labels).</summary>
     internal List<(double X, double Y)> ArtifactGlyphs { get; } = [];
@@ -144,6 +163,8 @@ internal sealed class PageObjects
         var device = new ImageCollector(a.Height);
         a.DisplayList.Replay(device);
         ArtifactGlyphs.AddRange(device.Artifacts);
+        Marks.AddRange(device.Marks);
+        MarksTruncated = device.MarksTruncated;
         foreach (KeyValuePair<int, PdfRectangle> kv in device.Paths)
         {
             PathBounds[kv.Key] = kv.Value;
@@ -237,6 +258,10 @@ internal sealed class PageObjects
 
         internal List<(double X, double Y)> Artifacts { get; } = [];
 
+        internal List<VectorMark> Marks { get; } = [];
+
+        internal bool MarksTruncated { get; private set; }
+
         private readonly List<bool> _artifactStack = [];
         private int _artifactDepth;
 
@@ -263,8 +288,85 @@ internal sealed class PageObjects
 
         public override void FillStrokePath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => AddPath(path, state, Math.Max(0, state.LineWidth) / 2);
 
+        private void AddMark(in PdfPath path, in PdfGraphicsState state, double grow)
+        {
+            if (path.IsEmpty)
+            {
+                return;
+            }
+
+            if (Marks.Count >= MaxMarks)
+            {
+                MarksTruncated = true;
+                return;
+            }
+
+            PdfBounds b = state.Ctm.TransformBounds(path.ControlBounds());
+            double x0 = b.Left - grow;
+            double x1 = b.Right + grow;
+            double y0 = _height - b.Top - grow;
+            double y1 = _height - b.Bottom + grow;
+            if (!double.IsFinite(x0 + x1 + y0 + y1))
+            {
+                return;
+            }
+
+            double w = b.Right - b.Left;
+            double h = b.Top - b.Bottom;
+            MarkKind kind;
+            if (Math.Min(w, h) < 0.8)
+            {
+                kind = MarkKind.Rule;
+            }
+            else
+            {
+                // Horizontal and vertical lines only make a rectangle-like mark; a curve or a slanted segment makes a shape.
+                kind = MarkKind.Rect;
+                ReadOnlySpan<byte> verbs = path.VerbBytes.Span;
+                ReadOnlySpan<double> pts = path.Points.Span;
+                PdfMatrix m = state.Ctm;
+                int pi = 0;
+                double px = 0;
+                double py = 0;
+                foreach (byte v in verbs)
+                {
+                    var verb = (PdfPathVerb)v;
+                    if (verb == PdfPathVerb.Curve)
+                    {
+                        kind = MarkKind.Shape;
+                        break;
+                    }
+
+                    if (verb == PdfPathVerb.Close)
+                    {
+                        continue;
+                    }
+
+                    if (pi + 1 >= pts.Length)
+                    {
+                        break;
+                    }
+
+                    double x = m.A * pts[pi] + m.C * pts[pi + 1] + m.E;
+                    double y = m.B * pts[pi] + m.D * pts[pi + 1] + m.F;
+                    pi += 2;
+                    if (verb == PdfPathVerb.Line && Math.Abs(x - px) > 0.5 && Math.Abs(y - py) > 0.5)
+                    {
+                        kind = MarkKind.Shape;
+                        break;
+                    }
+
+                    px = x;
+                    py = y;
+                }
+            }
+
+            Marks.Add(new VectorMark(new PdfRectangle(x0, y0, x1, y1), kind));
+        }
+
         private void AddPath(in PdfPath path, in PdfGraphicsState state, double grow)
         {
+            AddMark(path, state, grow);
             int mcid = CurrentMcid();
             if (mcid < 0 || (!Paths.ContainsKey(mcid) && Paths.Count >= MaxObjects))
             {

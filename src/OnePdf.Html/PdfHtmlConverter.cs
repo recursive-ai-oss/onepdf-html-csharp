@@ -171,7 +171,7 @@ public sealed class PdfHtmlConverter : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, PageCount);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return RenderPrepared(Prepare(pageIndex, sink, cancellationToken), cancellationToken);
+        return RenderPrepared(Prepare(pageIndex, sink, null, cancellationToken), cancellationToken);
     }
 
     /// <summary>One page between its analysis and its serialisation: what an emitter that joins pages keeps until its neighbour is known.</summary>
@@ -186,14 +186,14 @@ public sealed class PdfHtmlConverter : IDisposable
         internal Exception? Error;
     }
 
-    private Prepared Prepare(int pageIndex, IPdfHtmlSink sink, CancellationToken cancellationToken)
+    private Prepared Prepare(int pageIndex, IPdfHtmlSink sink, SemanticFaces? faces, CancellationToken cancellationToken)
     {
         var p = new Prepared { PageIndex = pageIndex, Assets = new AssetStore(sink, Options, pageIndex) };
         try
         {
             p.Analysis = PageAnalyzer.Analyze(_context, pageIndex, cancellationToken);
             p.Builder = new HtmlBuilder(Options);
-            p.Context = new EmitContext(_context, p.Analysis, sink, p.Builder, p.Assets, cancellationToken);
+            p.Context = new EmitContext(_context, p.Analysis, sink, p.Builder, p.Assets, cancellationToken) { DocumentFaces = faces };
             if (_emitter.JoinsPages)
             {
                 p.Model = _emitter.Prepare(p.Context);
@@ -265,13 +265,16 @@ public sealed class PdfHtmlConverter : IDisposable
             _pageDiagnostics[-1] = [new PdfHtmlDiagnostic(PdfSeverity.Warning, PdfHtmlDiagnosticSource.Converter, -1, "pages-out-of-range", $"the page selection reaches beyond the document's {PageCount} pages; those pages were ignored")];
         }
 
-        PdfHtmlDocumentShell shell = CreateShell();
-        sink.BeginDocument(shell);
         int degree = Options.EffectiveDegree();
+        // What the pages share (the web fonts) is read first, so each is written once, in the document's style, however many pages use it.
+        var sharedFiles = new List<PdfHtmlAsset>();
+        SemanticFaces? faces = _emitter.PrepareDocument(_context, sink, degree, sharedFiles, cancellationToken);
+        PdfHtmlDocumentShell shell = DocumentShellBuilder.Build(_context, _emitter, faces);
+        sink.BeginDocument(shell);
         SharedImages? shared = sink.PagesShareDocument ? new SharedImages() : null;
         if (_emitter.JoinsPages)
         {
-            ConvertJoined(sink, pages, degree, cancellationToken);
+            ConvertJoined(sink, pages, degree, faces, sharedFiles, cancellationToken);
         }
         else if (degree == 1 || pages.Count <= 1)
         {
@@ -312,7 +315,7 @@ public sealed class PdfHtmlConverter : IDisposable
     /// Converts pages for an emitter that joins what a page break cut (a paragraph, a list, a table): a window of pages is prepared in parallel, each page is
     /// joined to the one before it in page order, and a page is written once the page after it is known. Only the last page of a window waits for the next window.
     /// </summary>
-    private void ConvertJoined(IPdfHtmlSink sink, IReadOnlyList<int> pages, int degree, CancellationToken cancellationToken)
+    private void ConvertJoined(IPdfHtmlSink sink, IReadOnlyList<int> pages, int degree, SemanticFaces? faces, List<PdfHtmlAsset> sharedFiles, CancellationToken cancellationToken)
     {
         // Pages not yet written, in page order, from the last page that still has content: what a break cut is joined into that page, so it has to wait
         // for the pages after it even when they are emptied by the join and a window ends.
@@ -326,7 +329,7 @@ public sealed class PdfHtmlConverter : IDisposable
             {
                 for (int k = 0; k < count; k++)
                 {
-                    batch[k] = Prepare(pages[start + k], sink, cancellationToken);
+                    batch[k] = Prepare(pages[start + k], sink, faces, cancellationToken);
                 }
             }
             else
@@ -334,7 +337,7 @@ public sealed class PdfHtmlConverter : IDisposable
                 try
                 {
                     Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = cancellationToken },
-                        k => batch[k] = Prepare(pages[start + k], sink, cancellationToken));
+                        k => batch[k] = Prepare(pages[start + k], sink, faces, cancellationToken));
                 }
                 catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
                 {
@@ -366,14 +369,14 @@ public sealed class PdfHtmlConverter : IDisposable
             {
                 var ready = pending.GetRange(0, beforeAt);
                 pending.RemoveRange(0, beforeAt);
-                WriteReady(sink, ready, degree, cancellationToken);
+                WriteReady(sink, ready, degree, sharedFiles, cancellationToken);
             }
         }
 
-        WriteReady(sink, pending, degree, cancellationToken);
+        WriteReady(sink, pending, degree, sharedFiles, cancellationToken);
     }
 
-    private void WriteReady(IPdfHtmlSink sink, List<Prepared> ready, int degree, CancellationToken cancellationToken)
+    private void WriteReady(IPdfHtmlSink sink, List<Prepared> ready, int degree, List<PdfHtmlAsset> sharedFiles, CancellationToken cancellationToken)
     {
         var pagesOut = new PdfHtmlPage[ready.Count];
         if (degree == 1 || ready.Count == 1)
@@ -396,8 +399,16 @@ public sealed class PdfHtmlConverter : IDisposable
             }
         }
 
-        foreach (PdfHtmlPage p in pagesOut)
+        foreach (PdfHtmlPage p0 in pagesOut)
         {
+            PdfHtmlPage p = p0;
+            if (sharedFiles.Count > 0)
+            {
+                // The files the whole document shares (its web fonts) are written with the first page; every page's style refers to them by path.
+                p = new PdfHtmlPage(p.PageIndex, p.Width, p.Height, p.Html, [.. sharedFiles, .. p.Assets], p.Diagnostics);
+                sharedFiles.Clear();
+            }
+
             sink.WritePage(p);
         }
     }
