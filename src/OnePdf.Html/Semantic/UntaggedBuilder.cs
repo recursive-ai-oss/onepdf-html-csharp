@@ -22,6 +22,9 @@ internal sealed class SemanticPageContext
 
     internal EmitContext Context { get; }
 
+    /// <summary>The page's web font faces when fonts are written, else null.</summary>
+    internal SemanticFaces? Faces { get; set; }
+
     internal TextStats Stats { get; }
 
     internal PdfHtmlPageAnalysis Analysis => Context.Analysis;
@@ -115,7 +118,8 @@ internal sealed class SemanticPageContext
             }
         }
 
-        return new RunStyle(w.IsBold, w.IsItalic, kind, HrefFor(w.Bounds), lang, family);
+        string? face = Faces?.ClassFor(w.FontName);
+        return new RunStyle(w.IsBold, w.IsItalic, kind, HrefFor(w.Bounds), lang, face is null ? family : null, face);
     }
 }
 

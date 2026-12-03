@@ -29,7 +29,7 @@ public class PartlyTaggedTests
         return RawPdf.Assemble(bodies);
     }
 
-    private static string Html() => PdfHtml.Convert(Pdf(), new PdfHtmlOptions());
+    private static string Html() => PdfHtml.Convert(Pdf(), new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
 
     [Fact]
     public void UntaggedTextIsPlacedAmongTheTaggedBlocksByReadingOrder()

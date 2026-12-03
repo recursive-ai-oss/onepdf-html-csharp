@@ -134,6 +134,9 @@ internal static class HtmlMap
                 }
 
                 return null;
+            case "style" or "script":
+                // Rules and the like are not content.
+                return null;
             case "br":
                 return Node.TextLeaf("\n");
             case "a":

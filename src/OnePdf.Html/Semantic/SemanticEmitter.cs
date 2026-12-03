@@ -54,14 +54,16 @@ internal sealed class SemanticEmitter : PageEmitter
         }
 
         var pc = new SemanticPageContext(c, stats);
-        PageObjects objects = PageObjects.For(doc, a);
-        TagIndex? tags = doc.Facts.Tags;
-        if (tags is not null && TaggedBuilder.Coverage(a, tags) > 0)
+        if (c.Options.Fonts == PdfHtmlFontMode.WebFonts)
         {
-            return Mix(pc, objects, tags);
+            pc.Faces = SemanticFaces.Build(c);
         }
 
-        return new UntaggedBuilder(pc, objects).Build();
+        PageObjects objects = PageObjects.For(doc, a);
+        TagIndex? tags = doc.Facts.Tags;
+        SPage page = tags is not null && TaggedBuilder.Coverage(a, tags) > 0 ? Mix(pc, objects, tags) : new UntaggedBuilder(pc, objects).Build();
+        page.FontCss = pc.Faces?.Css ?? string.Empty;
+        return page;
     }
 
     /// <summary>
@@ -156,6 +158,11 @@ internal sealed class SemanticEmitter : PageEmitter
             b.Add(root, "span", ("id", "page-" + n), ("class", "page-marker"), ("role", "doc-pagebreak"), ("aria-label", "Page " + label));
         }
 
+        if (page.FontCss.Length > 0)
+        {
+            b.AddText(b.Add(root, "style"), page.FontCss);
+        }
+
         SemanticRenderer.Render(b, root, page.Header);
         SemanticRenderer.Render(b, root, page.Blocks);
         SemanticRenderer.Render(b, root, page.Footer);
@@ -190,6 +197,10 @@ internal static class PageJoiner
         {
             return;
         }
+
+        // Text that moves to the earlier page keeps its faces: the rules travel with it.
+        a.FontCss += b.FontCss;
+        b.FontCss = string.Empty;
 
         // Walk down the last element of the first page and the first element of the second while they are the same element (same structure element, or an
         // untagged paragraph or list that goes on).

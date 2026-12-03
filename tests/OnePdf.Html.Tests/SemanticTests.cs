@@ -9,7 +9,8 @@ public class SemanticTests
     private const string Sans = "Helvetica";
     private const string Bold = "Helvetica-Bold";
 
-    private static string Convert(byte[] pdf, PdfHtmlOptions? options = null) => PdfHtml.Convert(pdf, options ?? new PdfHtmlOptions());
+    // The tests read the element structure, so they set text in CSS families (no faces wrapped around runs); the web fonts have tests of their own.
+    private static string Convert(byte[] pdf, PdfHtmlOptions? options = null) => PdfHtml.Convert(pdf, options ?? new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
 
     private static string Body(string html) => html[(html.IndexOf("<body", StringComparison.Ordinal))..];
 

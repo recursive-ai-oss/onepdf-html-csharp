@@ -34,6 +34,9 @@ internal sealed class SRun
     /// <summary>"serif", "mono" or "sans" when the font family differs from the document's main one, else null.</summary>
     internal string? Family;
 
+    /// <summary>The class of the web font face the run is set in, or null.</summary>
+    internal string? Face;
+
     /// <summary>When set, the run is a note marker that links to the note with this id.</summary>
     internal string? NoteTarget;
 
@@ -44,7 +47,7 @@ internal sealed class SRun
     internal SNode? Inline;
 
     internal bool SameStyle(SRun o) =>
-        Inline is null && o.Inline is null && Bold == o.Bold && Italic == o.Italic && Kind == o.Kind && Href == o.Href && Lang == o.Lang && Family == o.Family
+        Inline is null && o.Inline is null && Bold == o.Bold && Italic == o.Italic && Kind == o.Kind && Href == o.Href && Lang == o.Lang && Family == o.Family && Face == o.Face
         && NoteTarget is null && o.NoteTarget is null;
 }
 
@@ -143,4 +146,7 @@ internal sealed class SPage
 
     /// <summary>The page's own aside blocks (annotations, notes that sit apart from the text).</summary>
     internal List<SNode> Asides { get; } = [];
+
+    /// <summary>Style rules (web font faces) that the page's text refers to; written at the start of the page.</summary>
+    internal string FontCss { get; set; } = string.Empty;
 }

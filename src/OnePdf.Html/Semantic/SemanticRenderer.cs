@@ -96,7 +96,11 @@ internal static class SemanticRenderer
             }
 
             MutableNode node = target;
-            if (r.Family is "serif" or "sans")
+            if (r.Face is not null)
+            {
+                node = b.Add(node, "span", ("class", r.Face));
+            }
+            else if (r.Family is "serif" or "sans")
             {
                 node = b.Add(node, "span", ("class", "ff-" + r.Family));
             }
