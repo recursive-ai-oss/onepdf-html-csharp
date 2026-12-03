@@ -88,7 +88,8 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$(_ProjectDir.StartsWith('$(_SrcDir)'))">
-    <None Include="$(MSBuildThisFileDirectory)PACKAGE.md" Pack="true" PackagePath="/" />
+    <!-- Each package carries the readme that fits it, kept beside its project. -->
+    <None Include="$(MSBuildProjectDirectory)/PACKAGE.md" Pack="true" PackagePath="/" />
     <None Include="$(MSBuildThisFileDirectory)LICENSE-MIT" Pack="true" PackagePath="/" />
     <None Include="$(MSBuildThisFileDirectory)LICENSE-APACHE" Pack="true" PackagePath="/" />
     <None Include="$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
