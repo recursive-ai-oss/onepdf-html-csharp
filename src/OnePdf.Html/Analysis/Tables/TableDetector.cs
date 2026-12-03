@@ -32,25 +32,40 @@ internal sealed partial class TableDetector
 
     private const int MaxRecognisedColumns = 64;
 
+    /// <summary>Fewest words running in one sideways direction for the page to be searched for tables in that direction.</summary>
+    private const int MinTurnedWords = 6;
+
     private readonly PdfHtmlPageAnalysis _a;
+    private readonly TableFrame _frame;
+    private readonly PageRulings _pageRulings;
     private readonly List<TableWord> _words = [];
-    private readonly double _pageW;
     private readonly double _pageH;
     private TableRulings? _rulings;
     private readonly List<PdfRectangle> _formBoxes = [];
 
-    private TableDetector(PdfHtmlPageAnalysis a)
+    /// <summary>The page's rules in page space, read once for every frame the page is searched in.</summary>
+    private sealed class PageRulings
+    {
+        internal TableRulings? Value { get; set; }
+    }
+
+    private TableDetector(PdfHtmlPageAnalysis a, TableFrame frame, PageRulings pageRulings)
     {
         _a = a;
-        _pageW = a.Width;
-        _pageH = a.Height;
+        _frame = frame;
+        _pageRulings = pageRulings;
+        _pageH = frame.Height;
         Collect();
     }
 
     /// <summary>What the table finder made of a page: its tables, and the boxes of the grids it refused as forms.</summary>
     internal sealed record TableScan(IReadOnlyList<PdfHtmlTable> Tables, IReadOnlyList<PdfRectangle> FormBoxes);
 
-    /// <summary>The tables of a page in reading order of their top edges. Cheap on pages without table-like text: the page is not interpreted again for rules unless rows of separate cells are there.</summary>
+    /// <summary>
+    /// The tables of a page in reading order of their top edges. Cheap on pages without table-like text: the page is not interpreted again for rules unless rows of separate cells are there.
+    /// Text that runs sideways on the displayed page (a page turned by <c>/Rotate</c>, a wide table drawn along the long edge) is searched in a frame turned to read it,
+    /// one frame per direction the text runs in; upright text is searched exactly as if nothing else were on the page.
+    /// </summary>
     internal static TableScan Detect(PdfHtmlPageAnalysis analysis)
     {
         if (analysis.Text.Origin == PdfHtmlTextOrigin.Recognized && analysis.Text.Blocks.Count == 0)
@@ -58,26 +73,62 @@ internal sealed partial class TableDetector
             return new TableScan([], []);
         }
 
-        var d = new TableDetector(analysis);
+        var pageRulings = new PageRulings();
+        var tables = new List<PdfHtmlTable>();
+        var formBoxes = new List<PdfRectangle>();
+        var turns = new int[4];
+        foreach (PdfHtmlTextBlock block in analysis.Text.Blocks)
+        {
+            foreach (PdfHtmlTextLine line in block.Lines)
+            {
+                foreach (PdfHtmlTextWord w in line.Words)
+                {
+                    turns[w.Turn & 3]++;
+                }
+            }
+        }
+
+        for (int turn = 0; turn < 4; turn++)
+        {
+            if (turn != 0 && turns[turn] < MinTurnedWords)
+            {
+                continue;
+            }
+
+            var d = new TableDetector(analysis, new TableFrame(turn, analysis.Width, analysis.Height), pageRulings);
+            d.Run(tables);
+            formBoxes.AddRange(d._formBoxes);
+            if (tables.Count >= MaxTables)
+            {
+                break;
+            }
+        }
+
+        tables.Sort(static (x, y) => y.Bounds.Top.CompareTo(x.Bounds.Top) is var c and not 0 ? c : x.Bounds.Left.CompareTo(y.Bounds.Left));
+        return new TableScan(tables, formBoxes);
+    }
+
+    /// <summary>Finds this frame's tables and adds them, in page space, to <paramref name="tables"/>.</summary>
+    private void Run(List<PdfHtmlTable> tables)
+    {
         var grids = new List<Grid>();
 
         // Tables a text source recognised come with their structure; their words are not looked at again.
-        if (analysis.Text.Origin == PdfHtmlTextOrigin.Recognized && analysis.Text.Tables.Count > 0)
+        if (_frame.Turn == 0 && _a.Text.Origin == PdfHtmlTextOrigin.Recognized && _a.Text.Tables.Count > 0)
         {
-            d.AddRecognised(grids);
+            AddRecognised(grids);
         }
 
-        if (d._words.Count >= 6 && d._words.Count <= MaxWords)
+        if (_words.Count >= 6 && _words.Count <= MaxWords)
         {
-            d.FindInWords(grids);
+            FindInWords(grids);
         }
 
         MergeBoxedHeaders(grids);
 
-        var tables = new List<PdfHtmlTable>();
         foreach (Grid g in grids)
         {
-            PdfHtmlTable? t = d.Finish(g);
+            PdfHtmlTable? t = Finish(g);
             if (t is not null)
             {
                 tables.Add(t);
@@ -87,9 +138,6 @@ internal sealed partial class TableDetector
                 }
             }
         }
-
-        tables.Sort(static (x, y) => y.Bounds.Top.CompareTo(x.Bounds.Top) is var c and not 0 ? c : x.Bounds.Left.CompareTo(y.Bounds.Left));
-        return new TableScan(tables, d._formBoxes);
     }
 
     /// <summary>
@@ -320,7 +368,7 @@ internal sealed partial class TableDetector
         foreach (PdfHtmlTextBlock block in _a.Text.Blocks)
         {
             bool running = block.Role is PdfTextRole.Header or PdfTextRole.Footer;
-            bool prose = IsProse(block);
+            bool prose = IsProse(block, _frame);
             foreach (PdfHtmlTextLine line in block.Lines)
             {
                 lineId++;
@@ -332,7 +380,12 @@ internal sealed partial class TableDetector
                 bool rtl = line.Direction == PdfTextDirection.RightToLeft;
                 foreach (PdfHtmlTextWord w in line.Words)
                 {
-                    PdfRectangle b = w.Bounds;
+                    if ((w.Turn & 3) != _frame.Turn)
+                    {
+                        continue;
+                    }
+
+                    PdfRectangle b = _frame.Map(w.Bounds);
                     if (!w.IsVisible || w.Text.Length == 0 || !double.IsFinite(b.Left + b.Right + b.Top + b.Bottom) || b.Right < b.Left || b.Top < b.Bottom)
                     {
                         continue;
@@ -343,7 +396,7 @@ internal sealed partial class TableDetector
                         return;
                     }
 
-                    _words.Add(new TableWord(w, seq++, lineId, rtl, false, running) { Prose = prose });
+                    _words.Add(new TableWord(w, b, seq++, lineId, rtl, false, running) { Prose = prose });
                 }
             }
         }
@@ -353,7 +406,7 @@ internal sealed partial class TableDetector
     /// True for a block of running text: at least <see cref="ProseLines"/> lines of at least <see cref="ProseWords"/> words each (the median), most of them as
     /// wide as the widest. A table's cells come out as short lines or few lines.
     /// </summary>
-    private static bool IsProse(PdfHtmlTextBlock block)
+    private static bool IsProse(PdfHtmlTextBlock block, TableFrame frame)
     {
         if (block.Lines.Count < ProseLines)
         {
@@ -366,14 +419,15 @@ internal sealed partial class TableDetector
         foreach (PdfHtmlTextLine line in block.Lines)
         {
             counts.Add(line.Words.Count);
-            widest = Math.Max(widest, line.Bounds.Right - line.Bounds.Left);
+            PdfRectangle lb = frame.Map(line.Bounds);
+            widest = Math.Max(widest, lb.Right - lb.Left);
 
             // A line of text has no gap in it wide enough to separate cells.
             bool whole = true;
             for (int i = 1; i < line.Words.Count && whole; i++)
             {
-                PdfRectangle a = line.Words[i - 1].Bounds;
-                PdfRectangle b = line.Words[i].Bounds;
+                PdfRectangle a = frame.Map(line.Words[i - 1].Bounds);
+                PdfRectangle b = frame.Map(line.Words[i].Bounds);
                 double gap = Math.Max(b.Left - a.Right, a.Left - b.Right);
                 whole = gap <= CellGapEm * Math.Max(line.Words[i - 1].FontSize, line.Words[i].FontSize);
             }
@@ -397,7 +451,8 @@ internal sealed partial class TableDetector
         int full = 0;
         foreach (PdfHtmlTextLine line in block.Lines)
         {
-            if (line.Bounds.Right - line.Bounds.Left >= 0.85 * widest)
+            PdfRectangle fb = frame.Map(line.Bounds);
+            if (fb.Right - fb.Left >= 0.85 * widest)
             {
                 full++;
             }
@@ -422,18 +477,23 @@ internal sealed partial class TableDetector
             return;
         }
 
-        var r = new TableRulings(_pageH);
-        try
+        TableRulings? page = _pageRulings.Value;
+        if (page is null)
         {
-            _a.DisplayList.Replay(r, null);
-        }
-        catch (Exception e) when (e is PdfFormatException or PdfLimitException)
-        {
-            // A page that cannot be interpreted again still has its words; tables are then found from them alone.
-            _a.DiagnosticList.Add(new PdfHtmlDiagnostic(PdfSeverity.Warning, PdfHtmlDiagnosticSource.Converter, _a.PageIndex, "table-rules-unavailable", "the page's drawing could not be read, so tables are found from the text alone"));
+            page = new TableRulings(_a.Height);
+            _pageRulings.Value = page;
+            try
+            {
+                _a.DisplayList.Replay(page, null);
+            }
+            catch (Exception e) when (e is PdfFormatException or PdfLimitException)
+            {
+                // A page that cannot be interpreted again still has its words; tables are then found from them alone.
+                _a.DiagnosticList.Add(new PdfHtmlDiagnostic(PdfSeverity.Warning, PdfHtmlDiagnosticSource.Converter, _a.PageIndex, "table-rules-unavailable", "the page's drawing could not be read, so tables are found from the text alone"));
+            }
         }
 
-        _rulings = r;
+        _rulings = _frame.Turn == 0 ? page : page.Turned(_frame);
     }
 
     /// <summary>
@@ -814,7 +874,7 @@ internal sealed partial class TableDetector
                 double t = g.RowT[c.Row];
                 double b = g.RowB[c.Row + rs - 1];
                 int col = rtl ? g.Cols - c.Col - cs : c.Col;
-                cells.Add(new PdfHtmlTableCell(c.Row, col, rs, cs, new PdfRectangle(Math.Min(l, rr), Math.Min(t, b), Math.Max(l, rr), Math.Max(t, b)), header, text, [.. words.Select(static w => w.Source)]));
+                cells.Add(new PdfHtmlTableCell(c.Row, col, rs, cs, _frame.Unmap(new PdfRectangle(Math.Min(l, rr), Math.Min(t, b), Math.Max(l, rr), Math.Max(t, b))), header, text, [.. words.Select(static w => w.Source)]));
             }
         }
 
@@ -830,7 +890,7 @@ internal sealed partial class TableDetector
         }
 
         (bool top, bool bottom) = PageEdges(g);
-        return new PdfHtmlTable(new PdfRectangle(g.L, g.B, g.R, g.T), g.Rows, g.Cols, cells, headerRows, headerCols, g.Ruled, rtl, cols, top, bottom);
+        return new PdfHtmlTable(_frame.Unmap(new PdfRectangle(g.L, g.B, g.R, g.T)), g.Rows, g.Cols, cells, headerRows, headerCols, g.Ruled, rtl, cols, top, bottom, _frame.Turn);
     }
 
     /// <summary>

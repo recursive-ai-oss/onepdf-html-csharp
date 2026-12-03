@@ -137,19 +137,19 @@ internal static class TableGen
         docs.Add(new GenDoc("n-keyvalue", "Label and value lines",
         [
             new HeadingBlock(1, "Booking"),
-            new KeyValueBlock([["Name:", "Jan Holloway"], ["Vessel:", "Marguerite"], ["Berth:", "North pier, 14"], ["Arrival:", "12 June"], ["Departure:", "19 June"]]),
+            new KeyValueBlock([["Name:", "Jan Holloway"], ["Vessel:", "Marguerite"], ["Berth:", "North pier, 14"], ["Arrival:", "12 June"], ["Departure:", "19 June"]], Joined: true),
             new ParagraphBlock([new Run("Please bring the confirmation with you.")]),
-        ], A4: true, TagCheck: false));
+        ], A4: true));
         docs.Add(new GenDoc("n-keyvalue-plain", "Label and value lines without colons",
         [
             new HeadingBlock(1, "Booking"),
-            new KeyValueBlock([["Name", "Jan Holloway"], ["Vessel", "Marguerite"], ["Berth", "North pier, 14"], ["Arrival", "12 June"]]),
+            new KeyValueBlock([["Name", "Jan Holloway"], ["Vessel", "Marguerite"], ["Berth", "North pier, 14"], ["Arrival", "12 June"]], Joined: true),
             new ParagraphBlock([new Run("Please bring the confirmation with you.")]),
-        ], A4: true, TagCheck: false));
+        ], A4: true));
         docs.Add(new GenDoc("n-toc", "A contents list",
         [
             new HeadingBlock(1, "Contents"),
-            new TocBlock([["Introduction", "3"], ["The harbour", "5"], ["Early records", "9"], ["Later records", "14"], ["Notes on method", "21"], ["Index", "30"]]),
+            new TocBlock([["Introduction", "3"], ["The harbour", "5"], ["Early records", "9"], ["Later records", "14"], ["Notes on method", "21"], ["Index", "30"]], Joined: true),
         ], A4: true, TagCheck: false));
         return docs;
     }

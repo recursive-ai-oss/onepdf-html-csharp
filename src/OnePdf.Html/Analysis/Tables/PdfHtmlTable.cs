@@ -53,8 +53,9 @@ public sealed class PdfHtmlTableCell
 public sealed class PdfHtmlTable
 {
     internal PdfHtmlTable(PdfRectangle bounds, int rowCount, int columnCount, IReadOnlyList<PdfHtmlTableCell> cells, int headerRowCount, int headerColumnCount,
-        bool isRuled, bool isRightToLeft, IReadOnlyList<(double Left, double Right)> columns, bool atPageTop, bool atPageBottom)
+        bool isRuled, bool isRightToLeft, IReadOnlyList<(double Left, double Right)> columns, bool atPageTop, bool atPageBottom, int turn = 0)
     {
+        Turn = turn;
         Bounds = bounds;
         RowCount = rowCount;
         ColumnCount = columnCount;
@@ -70,6 +71,12 @@ public sealed class PdfHtmlTable
 
     /// <summary>The area of the table in upright page space (points, y up).</summary>
     public PdfRectangle Bounds { get; }
+
+    /// <summary>
+    /// The quarter turns of the direction the table's text runs in on the page (see <c>PdfHtmlTextWord.Turn</c>): 0 for an upright table. <see cref="Columns"/>,
+    /// <see cref="AtPageTop"/> and <see cref="AtPageBottom"/> are in the frame turned to read the table; the cell and table bounds are in page space.
+    /// </summary>
+    internal int Turn { get; }
 
     /// <summary>The number of rows, header rows included.</summary>
     public int RowCount { get; }
@@ -119,7 +126,7 @@ public static class PdfHtmlTables
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(next);
         repeatedHeaderRows = 0;
-        if (!previous.AtPageBottom || !next.AtPageTop || previous.ColumnCount != next.ColumnCount || previous.IsRightToLeft != next.IsRightToLeft)
+        if (!previous.AtPageBottom || !next.AtPageTop || previous.ColumnCount != next.ColumnCount || previous.IsRightToLeft != next.IsRightToLeft || previous.Turn != next.Turn)
         {
             return false;
         }
@@ -300,7 +307,7 @@ public static class PdfHtmlTables
             cells.Add(new PdfHtmlTableCell(c.Row + shift, c.Column, Math.Min(c.RowSpan, next.RowCount - c.Row), c.ColumnSpan, c.Bounds, header, c.Text, c.Words));
         }
 
-        return new PdfHtmlTable(previous.Bounds, shift + next.RowCount, previous.ColumnCount, cells, headerRows, previous.HeaderColumnCount, previous.IsRuled, previous.IsRightToLeft, previous.Columns, previous.AtPageTop, next.AtPageBottom);
+        return new PdfHtmlTable(previous.Bounds, shift + next.RowCount, previous.ColumnCount, cells, headerRows, previous.HeaderColumnCount, previous.IsRuled, previous.IsRightToLeft, previous.Columns, previous.AtPageTop, next.AtPageBottom, previous.Turn);
     }
 
     /// <summary>

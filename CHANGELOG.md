@@ -6,11 +6,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Semantic output, untagged pages: lines of text that run sideways on the displayed page (a page turned by `/Rotate`, a table drawn along the long edge of an upright page) were taken for scraps of one line drawn along a curve and hidden as decoration; they are paragraphs now.
 - Fixed-layout output: glyphs with no Unicode value that the page's text layer has no word for (a broken layer under recognised text, form field and annotation appearances, glyphs drawn twice) are drawn from generated content, so they are no longer part of the copied text. A page with a broken text layer now reads as the recognised text alone (content error 165 % to 0.1 % on the broken-layer set).
 - A page whose only pictures are smaller than 64 by 64 samples (colour swatches, bullets) is no longer taken for a scan, so it is not drawn for the ink check or read by the recogniser; a one-page colour-space file converts in 0.08 s instead of 0.55 s.
 
 ### Added
 
+- Semantic output, untagged pages: tables whose text runs sideways on the displayed page (page `/Rotate` of 90, 180 or 270 over upright content, or a table drawn turned on an upright page) are found as the table a reader sees, ruled or not, with the rows, columns, spans and header rows of the upright table. Generated test pages for every turn and look (`testdata/eval/heldout/h-rot*`, `h-side*`) are part of the held-out set.
 - Semantic output, untagged pages: a bullet the page draws as a small filled shape (a browser's list disc) makes a list item; an entry whose first line stands at the margin and whose other lines are indented (a reference list) is one paragraph; the centred lines of a title block or an address are paragraphs of their own; a slide (a landscape page with little text) has one title, the largest text near its top, and its other large text is not a heading; a bold line ending in a colon introduces something and is not a heading; a hyphen at the end of a line stays when the document spells the compound with one (or both halves are words of their own elsewhere) and goes when it only broke a word.
 - Semantic output: a table, paragraph or list that a page break cuts continues past a footnote, a source line or a caption at the foot of the page, and past a "(continued)" label at the top of the next; a caption read after its table is put back in front of it.
 - Semantic output: the ruled boxes of a form are no longer written as a table; each box's label is a paragraph (or numbered list item) of its own, in page order.

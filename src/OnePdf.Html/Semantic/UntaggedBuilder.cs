@@ -517,6 +517,12 @@ internal sealed partial class UntaggedBuilder
             return false;
         }
 
+        // Lines of text that run sideways on the page stand apart sideways and overlap in height as a matter of course: they are lines, not scraps.
+        if (lines.Any(static l => l.Words.Count > 0 && l.Words[0].Turn != 0))
+        {
+            return false;
+        }
+
         for (int i = 0; i + 1 < lines.Count; i++)
         {
             PdfRectangle a = lines[i].Bounds;
