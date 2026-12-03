@@ -22,6 +22,12 @@ internal sealed partial class TableDetector
     /// <summary>The gap, in font sizes, at which two numbers that are not one number are taken for two cells.</summary>
     private const double NumberGapEm = 0.2;
 
+    /// <summary>A block of at least this many lines can be running text.</summary>
+    private const int ProseLines = 4;
+
+    /// <summary>A block whose lines have at least this many words (the median) is running text.</summary>
+    private const int ProseWords = 7;
+
     private const int MaxRecognisedRows = 2000;
 
     private const int MaxRecognisedColumns = 64;
@@ -62,6 +68,8 @@ internal sealed partial class TableDetector
             d.FindInWords(grids);
         }
 
+        MergeBoxedHeaders(grids);
+
         var tables = new List<PdfHtmlTable>();
         foreach (Grid g in grids)
         {
@@ -78,6 +86,67 @@ internal sealed partial class TableDetector
 
         tables.Sort(static (x, y) => y.Bounds.Top.CompareTo(x.Bounds.Top) is var c and not 0 ? c : x.Bounds.Left.CompareTo(y.Bounds.Left));
         return tables;
+    }
+
+    /// <summary>
+    /// A header drawn as a ruled box, with the body under it set without rules, is found as two grids. When the grid of words starts just under the box, in the
+    /// same columns, the two are one table whose first rows are the box's.
+    /// </summary>
+    private static void MergeBoxedHeaders(List<Grid> grids)
+    {
+        for (int i = 0; i < grids.Count; i++)
+        {
+            Grid head = grids[i];
+            if (!head.Ruled || head.Recognised || head.Rows > 4)
+            {
+                continue;
+            }
+
+            Grid? body = null;
+            foreach (Grid g in grids)
+            {
+                if (g.Ruled || g.Recognised || g.Cols != head.Cols || g.T > head.B + 1 || g.T < head.B - 3 * Math.Max(12, (head.T - head.B) / head.Rows))
+                {
+                    continue;
+                }
+
+                // Every column of the body lies under the same column of the box.
+                bool same = true;
+                for (int c = 0; c < head.Cols && same; c++)
+                {
+                    double mid = (g.ColL[c] + g.ColR[c]) / 2;
+                    same = mid >= head.ColL[c] - 2 && mid <= head.ColR[c] + 2;
+                }
+
+                if (same && (body is null || g.T > body.T))
+                {
+                    body = g;
+                }
+            }
+
+            if (body is null)
+            {
+                continue;
+            }
+
+            int shift = head.Rows;
+            foreach (GridCell c in body.Cells)
+            {
+                c.Row += shift;
+                head.Cells.Add(c);
+            }
+
+            head.Rows += body.Rows;
+            head.RowT = [.. head.RowT, .. body.RowT];
+            head.RowB = [.. head.RowB, .. body.RowB];
+            head.B = Math.Min(head.B, body.B);
+            head.L = Math.Min(head.L, body.L);
+            head.R = Math.Max(head.R, body.R);
+            head.HeaderHint = shift;
+            head.Ruled = false;
+            grids.Remove(body);
+            i = -1;
+        }
     }
 
     // ---------------------------------------------------------------- words, rows, segments
@@ -121,14 +190,13 @@ internal sealed partial class TableDetector
             }
         }
 
-        List<TableWord> rest = used.Count == 0 ? _words : [.. _words.Where(w => !used.Contains(w))];
-        List<TableRow> rows2 = used.Count == 0 ? rows : BuildRows(rest);
-        if (used.Count > 0)
+        // Words of running heads and feet, and lines of running text (a paragraph beside a table, an article in columns), are not looked at for tables
+        // that nothing draws: they would be joined to the table next to them, or make one of their own.
+        List<TableWord> rest = [.. _words.Where(w => !used.Contains(w) && !w.Running && !w.Prose)];
+        List<TableRow> rows2 = BuildRows(rest);
+        foreach (TableRow r in rows2)
         {
-            foreach (TableRow r in rows2)
-            {
-                Split(r);
-            }
+            Split(r);
         }
 
         FindUnruled(rows2, grids);
@@ -248,6 +316,7 @@ internal sealed partial class TableDetector
         foreach (PdfHtmlTextBlock block in _a.Text.Blocks)
         {
             bool running = block.Role is PdfTextRole.Header or PdfTextRole.Footer;
+            bool prose = IsProse(block);
             foreach (PdfHtmlTextLine line in block.Lines)
             {
                 lineId++;
@@ -270,10 +339,67 @@ internal sealed partial class TableDetector
                         return;
                     }
 
-                    _words.Add(new TableWord(w, seq++, lineId, rtl, false, running));
+                    _words.Add(new TableWord(w, seq++, lineId, rtl, false, running) { Prose = prose });
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// True for a block of running text: at least <see cref="ProseLines"/> lines of at least <see cref="ProseWords"/> words each (the median), most of them as
+    /// wide as the widest. A table's cells come out as short lines or few lines.
+    /// </summary>
+    private static bool IsProse(PdfHtmlTextBlock block)
+    {
+        if (block.Lines.Count < ProseLines)
+        {
+            return false;
+        }
+
+        var counts = new List<double>(block.Lines.Count);
+        double widest = 0;
+        int solid = 0;
+        foreach (PdfHtmlTextLine line in block.Lines)
+        {
+            counts.Add(line.Words.Count);
+            widest = Math.Max(widest, line.Bounds.Right - line.Bounds.Left);
+
+            // A line of text has no gap in it wide enough to separate cells.
+            bool whole = true;
+            for (int i = 1; i < line.Words.Count && whole; i++)
+            {
+                PdfRectangle a = line.Words[i - 1].Bounds;
+                PdfRectangle b = line.Words[i].Bounds;
+                double gap = Math.Max(b.Left - a.Right, a.Left - b.Right);
+                whole = gap <= CellGapEm * Math.Max(line.Words[i - 1].FontSize, line.Words[i].FontSize);
+            }
+
+            if (whole)
+            {
+                solid++;
+            }
+        }
+
+        if (solid < 0.8 * block.Lines.Count)
+        {
+            return false;
+        }
+
+        if (Median(counts) < ProseWords || widest <= 0)
+        {
+            return false;
+        }
+
+        int full = 0;
+        foreach (PdfHtmlTextLine line in block.Lines)
+        {
+            if (line.Bounds.Right - line.Bounds.Left >= 0.85 * widest)
+            {
+                full++;
+            }
+        }
+
+        return full >= 0.6 * block.Lines.Count;
     }
 
     /// <summary>Marks the words set in a bold face, which text recognised from a picture never is.</summary>
@@ -341,6 +467,9 @@ internal sealed partial class TableDetector
             rows.Add(cur);
         }
 
+        AttachMarks(rows);
+        rows.RemoveAll(static r => r.Words.Count == 0);
+
         foreach (TableRow r in rows)
         {
             r.Words.Sort(static (a, b) => a.L.CompareTo(b.L));
@@ -357,6 +486,67 @@ internal sealed partial class TableDetector
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// A footnote mark or an exponent is set smaller and raised or lowered, so it falls outside the baseline of its word's line and would make a row of its
+    /// own. A short mark of smaller type that touches a word of the row above or below, within a line's height, joins that row.
+    /// </summary>
+    private static void AttachMarks(List<TableRow> rows)
+    {
+        for (int i = 0; i < rows.Count; i++)
+        {
+            TableRow r = rows[i];
+            if (r.Words.Count == 0 || r.Words.Count > 2 || r.Words.Any(static w => w.Text.Length > 3))
+            {
+                continue;
+            }
+
+            foreach (int j in new[] { i - 1, i + 1 })
+            {
+                if (j < 0 || j >= rows.Count || rows[j].Words.Count == 0)
+                {
+                    continue;
+                }
+
+                TableRow host = rows[j];
+                bool all = true;
+                foreach (TableWord w in r.Words)
+                {
+                    bool attached = false;
+                    foreach (TableWord h in host.Words)
+                    {
+                        // Smaller type, the mark's centre within the host word's line, and touching its end (or its start).
+                        double reach = 0.35 * h.Size;
+                        bool touches = (w.L >= h.R - 1 && w.L - h.R <= reach) || (h.L >= w.R - 1 && h.L - w.R <= reach);
+                        if (w.Size <= 0.85 * h.Size && touches && Math.Abs(w.Cy - h.Cy) <= 0.9 * h.Size)
+                        {
+                            attached = true;
+                            break;
+                        }
+                    }
+
+                    if (!attached)
+                    {
+                        all = false;
+                        break;
+                    }
+                }
+
+                if (all)
+                {
+                    foreach (TableWord w in r.Words)
+                    {
+                        host.Words.Add(w);
+                        host.Top = Math.Max(host.Top, w.T);
+                        host.Bottom = Math.Min(host.Bottom, w.B);
+                    }
+
+                    r.Words.Clear();
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>Cuts a row into cell candidates at gaps wider than <see cref="CellGapEm"/> font sizes.</summary>
@@ -450,10 +640,16 @@ internal sealed partial class TableDetector
         }
 
         bool rtl = IsRightToLeft(g);
-        int headerRows = DetectHeaderRows(g, at, texts, ordered);
+        int headerRows = Math.Max(g.HeaderHint, DetectHeaderRows(g, at, texts, ordered));
         int headerCols = DetectHeaderColumns(g, headerRows, ordered);
 
-        if (!Accept(g, at, texts, ordered, headerRows))
+        bool accepted = Accept(g, at, texts, ordered, headerRows) || Environment.GetEnvironmentVariable("TABLE_FORCE") == "1";
+        if (Environment.GetEnvironmentVariable("TABLE_TRACE") == "1")
+        {
+            TraceStats(g, texts, headerRows, accepted);
+        }
+
+        if (!accepted)
         {
             return null;
         }

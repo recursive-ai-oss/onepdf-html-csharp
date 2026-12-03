@@ -232,13 +232,15 @@ internal static class SemanticRun
 
     private static string FilesCsv(List<SemRow> rows)
     {
-        var sb = new StringBuilder("category,file,converter,ok,structure_f1,truth_items,found_items,matched,content_error,order_error,millis,bytes,error\n");
+        var sb = new StringBuilder("category,file,converter,ok,structure_f1,truth_items,found_items,matched,content_error,order_error,millis,bytes,tables_truth,tables_found,tables_matched,cells_truth,cells_found,cells_matched,error\n");
         foreach (SemRow r in rows)
         {
             Tally t = Total([r], null);
             sb.AppendLine(string.Join(',', r.Category, r.File, r.Converter, r.Ok ? "1" : "0", t.F1.ToString("0.0000", CultureInfo.InvariantCulture), t.Truth, t.Found, t.Matched,
                 r.Text.ContentRate.ToString("0.0000", CultureInfo.InvariantCulture), r.Text.OrderRate.ToString("0.0000", CultureInfo.InvariantCulture),
-                r.Millis.ToString("0", CultureInfo.InvariantCulture), r.Bytes, r.Error.Replace(',', ';').Replace('\n', ' ')));
+                r.Millis.ToString("0", CultureInfo.InvariantCulture), r.Bytes,
+                r.Tallies.GetValueOrDefault("Table").Truth, r.Tallies.GetValueOrDefault("Table").Found, r.Tallies.GetValueOrDefault("Table").Matched,
+                r.Tallies.GetValueOrDefault("Cell").Truth, r.Tallies.GetValueOrDefault("Cell").Found, r.Tallies.GetValueOrDefault("Cell").Matched, r.Error.Replace(',', ';').Replace('\n', ' ')));
         }
 
         return sb.ToString();

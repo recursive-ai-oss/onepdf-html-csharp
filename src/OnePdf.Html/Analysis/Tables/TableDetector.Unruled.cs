@@ -13,6 +13,14 @@ internal sealed partial class TableDetector
     {
         int n = rows.Count;
         int i = 0;
+        if (Environment.GetEnvironmentVariable("TABLE_ROWS") == "1")
+        {
+            foreach (TableRow r in rows)
+            {
+                Console.Error.WriteLine($"ROW cy={r.Cy:0.0} size={r.Size:0.0} segs={r.Segs.Count} | {string.Join(" | ", r.Segs.Select(sg => string.Join(" ", sg.Words.Select(w => w.Text)) + $"@{sg.L:0}-{sg.R:0}"))}");
+            }
+        }
+
         while (i < n)
         {
             if (rows[i].Segs.Count < 2)
@@ -30,7 +38,7 @@ internal sealed partial class TableDetector
                 double fs = rows[last].Size;
                 double limit = gaps.Count >= 2 ? Math.Max(4.0 * fs, 3.4 * Median([.. gaps])) : 4.0 * fs;
                 // A cell that wraps puts one or two single-segment rows between two rows of the table; the pitch is then measured from the row just above.
-                double near = j - 1 > last && j - 1 - last <= 2 ? rows[j - 1].Cy - rows[j].Cy : gap;
+                double near = j - 1 > last && j - 1 - last <= MaxWrappedLines && WrapsFrom(rows, last, j - 1) ? rows[j - 1].Cy - rows[j].Cy : gap;
                 if (Math.Min(gap, near) > limit)
                 {
                     break;
@@ -69,6 +77,31 @@ internal sealed partial class TableDetector
 
             i = end + 1;
         }
+    }
+
+    /// <summary>Most single-segment lines one wrapped cell may put between two rows of a table.</summary>
+    private const int MaxWrappedLines = 6;
+
+    /// <summary>True when the rows after <paramref name="last"/> up to <paramref name="to"/> are single lines of one wrapped cell: each set at the type's own leading below the one before.</summary>
+    private static bool WrapsFrom(List<TableRow> rows, int last, int to)
+    {
+        // A line of a wrapped cell is no wider than the cells of the row it belongs to.
+        double widest = rows[last].Segs.Max(static sg => sg.Width);
+        for (int k = last + 1; k <= to; k++)
+        {
+            if (rows[k].Segs.Count != 1 || rows[k].Segs[0].Width > 1.5 * widest || rows[k - 1].Cy - rows[k].Cy > 1.7 * rows[k].Size)
+            {
+                // The first line may sit lower, set against the middle of a tall cell.
+                if (k == last + 1 && rows[k].Segs.Count == 1)
+                {
+                    continue;
+                }
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private Grid? GridFromRun(List<TableRow> all, int firstRow, int lastRow, List<int> multi)
@@ -237,9 +270,13 @@ internal sealed partial class TableDetector
         int maxCols = placed.Max(static p => p.Count);
         var groups = new List<List<int>>();
         var groupCols = new List<HashSet<int>>();
+        int lead = -2;
+        int leadNext = -2;
         for (int k = 0; k < runRows.Count; k++)
         {
             bool join = false;
+            lead = leadNext;
+            leadNext = -2;
             if (k > 0 && groups.Count > 0)
             {
                 double gap = runRows[k - 1].Cy - runRows[k].Cy;
@@ -248,6 +285,23 @@ internal sealed partial class TableDetector
                 bool subset = placed[k].All(p => groupCols[^1].Contains(p.Col));
                 // A wrapped line sits at the type's own leading, closer than the rows do; with little padding the two differ by less than a third.
                 join = !hard && sparse && subset && (gap <= 0.72 * reference || (gap <= 1.45 * runRows[k].Size && gap < 0.93 * reference));
+
+            }
+
+            // The line of a tall cell that is set against the middle of its row sits above the row's baseline: it belongs to the fuller row just below it
+            // when that is much nearer than the row above.
+            if (k > 0 && placed[k].Count == 1 && k + 1 < runRows.Count && placed[k + 1].Count * 2 > maxCols
+                && runRows[k].Cy - runRows[k + 1].Cy < 0.5 * (runRows[k - 1].Cy - runRows[k].Cy) && runRows[k].Cy - runRows[k + 1].Cy < 0.6 * runRows[k].Size
+                && k + 2 < runRows.Count && placed[k + 2].Count == 1 && placed[k + 2][0].Col == placed[k][0].Col && runRows[k + 1].Cy - runRows[k + 2].Cy <= 1.7 * runRows[k].Size)
+            {
+                join = false;
+                leadNext = k;
+            }
+
+            // The fuller row just below such a line takes it in.
+            if (k > 0 && groups.Count > 0 && lead == k - 1 && placed[k].Count * 2 > maxCols)
+            {
+                join = true;
             }
 
             if (join)

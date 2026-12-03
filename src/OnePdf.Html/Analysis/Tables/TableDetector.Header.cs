@@ -2,6 +2,12 @@ namespace OnePdf.Html;
 
 internal sealed partial class TableDetector
 {
+    /// <summary>A ruled grid with this many curves or slanted strokes inside it is art, not a table.</summary>
+    private const int ArtMarks = 10;
+
+    /// <summary>A grid under pictures that cover this share of it is a picture with a frame, not a table.</summary>
+    private const double PictureCover = 0.3;
+
     /// <summary>The most header rows a table may have.</summary>
     private const int MaxHeaderRows = 4;
 
@@ -330,10 +336,17 @@ internal sealed partial class TableDetector
 
         if (g.Ruled || g.Recognised)
         {
+            // A map, a chart or a diagram drawn with lines and boxes makes grids too: many curves or slanted strokes inside it, or a picture under it, say
+            // the lines are not a table's.
+            if (g.Ruled && !g.Recognised && LooksLikeArt(g))
+            {
+                return false;
+            }
+
             // The grid lines of a chart make many cells of which only the axis labels hold text.
             if (g.Ruled && g.Rows * g.Cols >= 30)
             {
-                int ring = 0;
+                int axis = 0;
                 int texted = 0;
                 foreach (GridCell c in g.Cells)
                 {
@@ -342,20 +355,27 @@ internal sealed partial class TableDetector
                         texted++;
                     }
 
+                    // Axis labels sit on the outer ring of the grid.
                     if (c.Words.Count > 0 && texts[c].Trim().Length > 0 && (c.Row == 0 || c.Col == 0 || c.Row + c.RowSpan == g.Rows || c.Col + c.ColSpan == g.Cols))
                     {
-                        ring++;
+                        axis++;
                     }
                 }
 
-                // Axis labels sit on the outer ring of the grid.
-                if (texted < 0.15 * g.Rows * g.Cols || (texted < 0.3 * g.Rows * g.Cols && ring >= 0.6 * texted))
+                int labelled = g.Cells.Count(c => c.Col == 0 && c.Words.Count > 0 && texts[c].Trim().Length > 0);
+                if (texted < 0.15 * g.Rows * g.Cols || (texted < 0.3 * g.Rows * g.Cols && axis >= 0.6 * texted && labelled < 0.5 * g.Rows))
                 {
                     return false;
                 }
             }
 
             return nonEmpty >= 3 && words >= 4;
+        }
+
+        // Words set over a picture (labels on a slide, a map) are not a table.
+        if (PictureShare(g) >= PictureCover)
+        {
+            return false;
         }
 
         // Two rows are enough only for a header and one row of at least three columns, such as the last page of a long table.
@@ -435,7 +455,7 @@ internal sealed partial class TableDetector
             return false;
         }
 
-        // A list: the first column (the last, in right-to-left text) holds markers.
+        // A list: the first column (the last, in right-to-left text) holds markers; or line numbers, one to a line, counting up.
         int markers = 0;
         int first = 0;
         int markerColumn = IsRightToLeft(g) ? g.Cols - 1 : 0;
@@ -456,6 +476,35 @@ internal sealed partial class TableDetector
             return false;
         }
 
+        if (CountsUp(g, markerColumn, texts))
+        {
+            return false;
+        }
+
+        // A few rows with no header, rules or shading (an equation set out in parts, scattered lines of verse, labels of a chart) are a table only when they
+        // are mostly numbers or line up very exactly in four or more columns.
+        if (headerRows == 0 && !support && g.Rows <= 4)
+        {
+            int numeric = 0;
+            int others = 0;
+            foreach (GridCell c in g.Cells)
+            {
+                if (c.Col != markerColumn && c.Words.Count > 0)
+                {
+                    others++;
+                    if (IsNumeric(texts[c]))
+                    {
+                        numeric++;
+                    }
+                }
+            }
+
+            if (numeric < 0.5 * others && !(g.Cols >= 4 && Alignment(g) >= 0.95))
+            {
+                return false;
+            }
+        }
+
         // Two columns say little: a header, or rules or shading, must show that this is a table and not label and value lines or a contents list.
         if (g.Cols == 2 && headerRows == 0 && (!support || g.Rows < 4))
         {
@@ -469,6 +518,116 @@ internal sealed partial class TableDetector
         }
 
         return true;
+    }
+
+    /// <summary>True when many curves or slanted strokes, or a picture covering a good part of the grid, lie inside it.</summary>
+    private bool LooksLikeArt(Grid g)
+    {
+        if (_rulings is null)
+        {
+            return false;
+        }
+
+        int art = 0;
+        foreach (PdfRectangle a in _rulings.Art)
+        {
+            double cx = (a.Left + a.Right) / 2;
+            double cy = (a.Bottom + a.Top) / 2;
+            if (cx >= g.L && cx <= g.R && cy >= g.B && cy <= g.T && ++art >= ArtMarks)
+            {
+                return true;
+            }
+        }
+
+        return PictureShare(g) >= PictureCover;
+    }
+
+    /// <summary>The share of the grid's area that pictures cover (pictures drawn over each other count more than once, up to the whole).</summary>
+    private double PictureShare(Grid g)
+    {
+        if (_rulings is null)
+        {
+            return 0;
+        }
+
+        double area = Math.Max(1, (g.R - g.L) * (g.T - g.B));
+        double sum = 0;
+        foreach (PdfRectangle im in _rulings.Images)
+        {
+            double w = Math.Min(im.Right, g.R) - Math.Max(im.Left, g.L);
+            double h = Math.Min(im.Top, g.T) - Math.Max(im.Bottom, g.B);
+            if (w > 0 && h > 0)
+            {
+                sum += w * h;
+            }
+        }
+
+        return Math.Min(1, sum / area);
+    }
+
+    private void TraceStats(Grid g, Dictionary<GridCell, string> texts, int headerRows, bool accepted)
+    {
+        int art = 0;
+        double imgArea = 0;
+        if (_rulings is not null)
+        {
+            foreach (PdfRectangle a in _rulings.Art)
+            {
+                double cx = (a.Left + a.Right) / 2, cy = (a.Bottom + a.Top) / 2;
+                if (cx >= g.L && cx <= g.R && cy >= g.B && cy <= g.T)
+                {
+                    art++;
+                }
+            }
+
+            foreach (PdfRectangle im in _rulings.Images)
+            {
+                double w = Math.Min(im.Right, g.R) - Math.Max(im.Left, g.L);
+                double h = Math.Min(im.Top, g.T) - Math.Max(im.Bottom, g.B);
+                if (w > 0 && h > 0)
+                {
+                    imgArea += w * h;
+                }
+            }
+        }
+
+        int interior = 0;
+        int firstCol = 0;
+        int nonEmpty = g.Cells.Count(static c => c.Words.Count > 0);
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count == 0)
+            {
+                continue;
+            }
+
+            if (c.Col == 0)
+            {
+                firstCol++;
+            }
+            else if (c.Row + c.RowSpan < g.Rows)
+            {
+                interior++;
+            }
+        }
+
+        double area = Math.Max(1, (g.R - g.L) * (g.T - g.B));
+        int others = 0, num = 0;
+        var wc = new List<double>();
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count > 0 && c.Col > 0)
+            {
+                others++;
+                wc.Add(c.Words.Count);
+                if (IsNumeric(texts[c]))
+                {
+                    num++;
+                }
+            }
+        }
+
+        Console.Error.WriteLine($"TRACE {(accepted ? "ACCEPT" : "refuse")} p{_a.PageIndex + 1} {(g.Ruled ? "R" : "U")} {g.Rows}x{g.Cols} cells={g.Cells.Count} texted={nonEmpty} first={firstCol} interior={interior} art={art} img={imgArea / area:0.00} hdr={headerRows} align={Alignment(g):0.00} num={(others == 0 ? 0 : (double)num / others):0.00} wpc={Median(wc):0.0} support={HasSupport(g)} [{g.L:0},{g.B:0},{g.R:0},{g.T:0}]");
     }
 
     /// <summary>How many columns look like running text: about four or more words per line, lines that mostly fill the column, or lines that go on in lower case.</summary>
@@ -529,6 +688,12 @@ internal sealed partial class TableDetector
             return !char.IsLetterOrDigit(text[0]);
         }
 
+        // A reference number in the margin: [17].
+        if (text.Length >= 3 && text[0] == '[' && text[^1] == ']')
+        {
+            return true;
+        }
+
         char last = text[^1];
         if (last is not ('.' or ')'))
         {
@@ -546,32 +711,149 @@ internal sealed partial class TableDetector
         return true;
     }
 
-    /// <summary>Rules under rows or shaded bands inside the table: something besides the words that shows a table.</summary>
+    /// <summary>
+    /// True when the cells of the column are whole numbers that count up (line numbers down the margin of a legal paper), unless the first row names the column.
+    /// </summary>
+    private static bool CountsUp(Grid g, int column, Dictionary<GridCell, string> texts)
+    {
+        var rows = new SortedDictionary<int, string>();
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Col == column && c.ColSpan == 1 && c.Words.Count > 0 && !rows.ContainsKey(c.Row))
+            {
+                rows[c.Row] = texts[c].Trim();
+            }
+        }
+
+        if (rows.Count < 4)
+        {
+            return false;
+        }
+
+        // The first row may be a title over the numbers: then it is text.
+        int run = 0;
+        int best = 0;
+        long previous = long.MinValue;
+        int numbers = 0;
+        foreach (string t in rows.Values)
+        {
+            if (t.Length is > 0 and <= 4 && long.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long v))
+            {
+                numbers++;
+                run = previous != long.MinValue && v == previous + 1 ? run + 1 : 1;
+                previous = v;
+                best = Math.Max(best, run);
+            }
+        }
+
+        if (numbers < 0.8 * rows.Count || best < 0.6 * rows.Count || best < 4)
+        {
+            return false;
+        }
+
+        // Numbers beside lines of text; numbers beside numbers are a table with an index column.
+        var counts = new List<double>();
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Col != column && c.Words.Count > 0)
+            {
+                counts.Add(c.Words.Count);
+            }
+        }
+
+        return Median(counts) >= 3.5;
+    }
+
+    /// <summary>
+    /// Rules under rows or shaded bands inside the table: something besides the words that shows a table. A rule under a share of the rows, shading on a
+    /// share of them, or rules that frame the body under a header (above the first row's text, under the first row and under the last) count; a lone rule
+    /// above a page's columns of text does not.
+    /// </summary>
     private bool HasSupport(Grid g)
     {
-        if (_rulings is null)
+        if (_rulings is null || g.Rows < 2)
         {
             return false;
         }
 
         double width = g.R - g.L;
+        bool Ruled(double lo, double hi)
+        {
+            foreach (Rule h in _rulings.Horizontal)
+            {
+                if (h.Pos >= lo && h.Pos <= hi && Math.Min(h.To, g.R + 3) - Math.Max(h.From, g.L - 3) >= 0.5 * width)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        int gaps = 0;
+        for (int r = 0; r + 1 < g.Rows; r++)
+        {
+            double a = Math.Min(g.RowB[r], g.RowT[r + 1]);
+            double b = Math.Max(g.RowB[r], g.RowT[r + 1]);
+            if (Ruled(a - 2, b + 2))
+            {
+                gaps++;
+            }
+        }
+
+        if (gaps * 4 >= g.Rows - 1)
+        {
+            return true;
+        }
+
+        // Several rules across the table show rows that someone drew.
+        int across = 0;
         foreach (Rule h in _rulings.Horizontal)
         {
-            if (h.Pos >= g.B - 6 && h.Pos <= g.T + 6 && Math.Min(h.To, g.R + 3) - Math.Max(h.From, g.L - 3) >= 0.5 * width)
+            if (h.Pos >= g.B - 2 && h.Pos <= g.T + 2 && Math.Min(h.To, g.R + 3) - Math.Max(h.From, g.L - 3) >= 0.5 * width)
             {
-                return true;
+                across++;
             }
         }
 
-        foreach (Fill f in _rulings.Fills)
+        if (across >= 3)
         {
-            if (f.Top >= g.B && f.Bottom <= g.T && Math.Min(f.Right, g.R + 3) - Math.Max(f.Left, g.L - 3) >= 0.5 * width && f.Shade < 0.97)
+            return true;
+        }
+
+        // A box around the whole of it, divided by rules between columns: cells that someone drew with their rows left open.
+        double frame = Math.Max(12, 1.5 * (g.T - g.B) / g.Rows);
+        if (Ruled(g.T - 3, g.T + frame) && Ruled(g.B - frame, g.B + 3))
+        {
+            double height = g.T - g.B;
+            foreach (Rule v in _rulings.Vertical)
             {
-                return true;
+                if (v.Pos > g.L + 4 && v.Pos < g.R - 4 && Math.Min(v.To, g.T + frame) - Math.Max(v.From, g.B - frame) >= 0.8 * height)
+                {
+                    return true;
+                }
             }
         }
 
-        return false;
+        // Rules above and below the whole body, with one under the header: the plain look of a printed table.
+        double rowHeight = Math.Max(1, (g.T - g.B) / g.Rows);
+        bool above = Ruled(g.T, g.T + 1.2 * rowHeight);
+        bool below = Ruled(g.B - 1.2 * rowHeight, g.B);
+        if (above && below && gaps >= 1)
+        {
+            return true;
+        }
+
+        int shaded = 0;
+        for (int r = 0; r < g.Rows; r++)
+        {
+            if (RowShade(g, r) < 0.97)
+            {
+                shaded++;
+            }
+        }
+
+        return shaded * 4 >= g.Rows;
     }
 
     /// <summary>The share of cells that sit on their column's most common left edge, right edge or centre, averaged over columns with at least three cells.</summary>
