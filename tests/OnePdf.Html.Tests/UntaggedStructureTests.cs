@@ -15,9 +15,10 @@ public class UntaggedStructureTests
         [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+            string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>"),
             RawPdf.Stream(string.Empty, content),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
         ];
         return RawPdf.Assemble(bodies);
     }
@@ -118,5 +119,39 @@ public class UntaggedStructureTests
         string html = Convert(Page(c.ToString(), 460));
         Assert.Contains("column-averaged value", html, StringComparison.Ordinal);
         Assert.Contains("the retrieval step", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANumberedBodySizedLineInColourWithSomeBoldIsAHeadingOfTheDepthOfItsNumber()
+    {
+        var c = new StringBuilder();
+        string[] body = ["A paragraph of plain black text that fills the line out to the right edge of the column", "so the page has a measure, and it goes on for a few lines so that the typical", "pitch is known and the body size is plain to see."];
+        for (int i = 0; i < body.Length; i++)
+        {
+            c.Append(Text(72, 700 - i * 14, 11, body[i]));
+        }
+
+        c.Append("0.2 0.4 0.8 rg BT /F2 11 Tf 72 640 Td (1.2.1 Why the size matters) Tj ET\n");
+        c.Append("0 g BT /F1 11 Tf 72 620 Td (More plain black text follows the numbered line and goes on.) Tj ET\n");
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.Matches("<h3[^>]*>[^<]*(<[^>]+>)*1\\.2\\.1", html);
+    }
+
+    [Fact]
+    public void ANumberedLineInBlackIsNotAHeadingBySizeOrColour()
+    {
+        var c = new StringBuilder();
+        c.Append(Text(72, 700, 11, "A paragraph of plain black text that fills the line out to the right edge of the column"));
+        c.Append(Text(72, 686, 11, "1.2.1 a numbered line in plain black"));
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.DoesNotMatch("<h[1-6]", html);
+    }
+
+    [Fact]
+    public void LetteredLabelsOnSeparatePagesAreListItems()
+    {
+        static StylePage P(string label, string title) => new([new StyleText(72, 700, 11, "Helvetica", label), new StyleText(100, 700, 11, "Helvetica", title), new StyleText(72, 660, 11, "Helvetica", "A body line that follows the label and says something about it in plain words.")]);
+        string html = Convert(StylePdf.Build([P("a.", "Synoptic history"), P("b.", "Meteorological statistics")]));
+        Assert.Equal(2, Regex.Count(html, "<li[ >]"));
     }
 }
