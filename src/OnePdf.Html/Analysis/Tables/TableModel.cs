@@ -46,6 +46,9 @@ internal sealed class TableWord
     /// <summary>True for text a page repeats in its head or foot (running heads, page numbers).</summary>
     internal bool Running { get; }
 
+    /// <summary>True for a word of a block of running text, which does not take part in tables that nothing draws.</summary>
+    internal bool Prose { get; init; }
+
     internal double Cx => (L + R) / 2;
 
     internal double Cy => (B + T) / 2;
@@ -121,6 +124,9 @@ internal sealed class Grid
 
     /// <summary>True for a table whose structure a text source gave (recognised text); its cells and spans are taken as they are.</summary>
     internal bool Recognised { get; set; }
+
+    /// <summary>Rows at the top that are known to be header rows (a header drawn in a box, joined with a body that is not).</summary>
+    internal int HeaderHint { get; set; }
 
     internal List<GridCell> Cells { get; } = [];
 

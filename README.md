@@ -1,94 +1,163 @@
 # OnePdf.Html
 
-Convert PDF files to HTML in .NET, in two modes: reflowing semantic HTML, or fixed-layout HTML that looks like the page. Pure managed code on [OnePDF](https://github.com/recursive-ai-oss/onepdf-csharp), [OneImage](https://github.com/recursive-ai-oss/oneimage-csharp) and [OneHtml](https://github.com/recursive-ai-oss/onehtml-csharp); `net10.0`, NativeAOT- and trim-compatible, no native code.
+Convert between PDF and HTML in .NET, in both directions.
 
-| Package | What it is |
-|---|---|
-| `RecursiveAI.OnePdf.Html` | The converter. |
-| `RecursiveAI.OnePdf.Html.Ocr` | A text source that recognises text on scanned pages and pages with a broken text layer. |
-| `RecursiveAI.OnePdf.Html.Render` | HTML to PDF, the other direction: a string, file, stream or URL in, a tagged PDF out. Built on [OneRender](https://github.com/recursive-ai-oss/onerender-csharp). |
-| `RecursiveAI.OnePdf.Html.Tool` | The `onepdf-html` command-line tool, both directions (`dotnet tool install -g RecursiveAI.OnePdf.Html.Tool`). |
+- **PDF to HTML, two ways.** *Semantic* output is clean, reflowing HTML in reading order: headings, paragraphs, lists, tables, figures, links and notes, built from the PDF's tags or inferred from its layout. *Fixed-layout* output looks like the page: positioned, selectable text in the PDF's own glyph shapes over vector graphics and images, one box per page.
+- **HTML to PDF.** A string, file, stream or URL in, a tagged PDF out, with page size, margins, headers and footers, links, an outline, and PDF/UA-1 or PDF/A-2a.
+- **Scanned pages.** An optional OCR package recognises text on scans and on pages whose text layer is broken, in both PDF to HTML modes.
 
-## Use
+Pure managed code on [OnePDF](https://github.com/recursive-ai-oss/onepdf-csharp), [OneImage](https://github.com/recursive-ai-oss/oneimage-csharp), [OneHtml](https://github.com/recursive-ai-oss/onehtml-csharp) and [OneRender](https://github.com/recursive-ai-oss/onerender-csharp). `net10.0`, NativeAOT- and trim-compatible, no native libraries, no script and no network use unless you ask for it.
+
+## Install
+
+Command line (a native executable for linux-x64, linux-arm64, osx-arm64 and win-x64, so a short document converts in tens of milliseconds; a framework-dependent build for every other platform):
+
+```
+dotnet tool install -g RecursiveAI.OnePdf.Html.Tool
+```
+
+Libraries:
+
+```
+dotnet add package RecursiveAI.OnePdf.Html          # PDF to HTML
+dotnet add package RecursiveAI.OnePdf.Html.Ocr      # optional: recognise text on scanned pages
+dotnet add package RecursiveAI.OnePdf.Html.Render   # HTML to PDF
+```
+
+| Package | What it is | Pulls in |
+|---|---|---|
+| `RecursiveAI.OnePdf.Html` | The PDF to HTML converter. | OnePdf, OnePdf.Fonts, OneFont, OneImage, OneImage.Pdf, OneHtml |
+| `RecursiveAI.OnePdf.Html.Ocr` | A text source that recognises text on scanned pages and on pages with a broken text layer. | OnePdf.Html, OneOcr (and its models, which carry the model weights) |
+| `RecursiveAI.OnePdf.Html.Render` | HTML to PDF. A separate package, so PDF to HTML users do not get a layout engine and its fonts. | OneRender.Pdf (OneRender, its image back end and OFL fonts), OneHtml |
+| `RecursiveAI.OnePdf.Html.Tool` | The `onepdf-html` command, both directions. | The three packages above |
+
+All four share one version. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists what ships inside them.
+
+## PDF to HTML in a minute
 
 ```csharp
 using OnePdf.Html;
 
-string html = PdfHtml.Convert("report.pdf");                                   // reflowing HTML, as text
-PdfHtml.Convert("report.pdf", "report.html",                                    // fixed-layout pages, one file
+string html = PdfHtml.Convert("report.pdf");                                    // reflowing HTML, as text
+PdfHtml.Convert("report.pdf", "fixed.html",                                     // fixed-layout pages, one file
     new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout });
-PdfHtml.Convert("report.pdf", "pages",                                          // a file per page, images as files
+PdfHtml.Convert("report.pdf", "pages",                                          // a file per page, images and fonts as files
     new PdfHtmlOptions { Layout = PdfHtmlOutputLayout.PagePerFile, Assets = PdfHtmlAssetMode.Files,
-                         PageRanges = PdfHtmlPageRanges.Parse("1-10") });
+                         PageRanges = PdfHtmlPageRanges.Parse("1-2") });
 ```
 
-Per-page control and custom output go through `PdfHtmlConverter`:
+Per-page control and your own output go through `PdfHtmlConverter`:
 
 ```csharp
+using OnePdf.Html;
+
 using PdfHtmlConverter converter = PdfHtmlConverter.Open("report.pdf", new PdfHtmlOptions { Password = "secret" });
-PdfHtmlPage page = converter.ConvertPage(0);             // one page: HTML fragment, assets, diagnostics
-converter.ConvertTo(mySink, cancellationToken);          // any IPdfHtmlSink; pages arrive in order
-foreach (PdfHtmlDiagnostic d in converter.Diagnostics) { /* repairs and dropped content */ }
+PdfHtmlPage page = converter.ConvertPage(0);                  // one page: HTML fragment, assets, diagnostics
+using var sink = new PdfHtmlFileSink("whole.html");
+converter.ConvertTo(sink);                                    // any IPdfHtmlSink; pages arrive in order
+foreach (PdfHtmlDiagnostic d in converter.Diagnostics)
+{
+    Console.WriteLine(d);                                     // repairs and dropped content
+}
 ```
 
-Command line:
+The guide, [docs/pdf-to-html.md](docs/pdf-to-html.md), covers every option, the semantic mapping, fixed-layout output, sinks, text sources and OCR.
 
-```
-onepdf-html report.pdf                       # report.html beside the input
-onepdf-html report.pdf --mode fixed -o out.html
-onepdf-html report.pdf --per-page --assets files --pages 1-5
-```
-
-`dotnet tool install` picks a native executable for linux-x64, linux-arm64, osx-arm64 and win-x64 (no .NET runtime is started, so a short document converts in tens of milliseconds, not a fifth of a second), and a framework-dependent package for every other platform. Output is byte-identical either way.
-
-## HTML to PDF
-
-`RecursiveAI.OnePdf.Html.Render` is a separate package, so PDF to HTML users do not pull in a layout engine and its fonts.
+## HTML to PDF in a minute
 
 ```csharp
 using OnePdf.Html.Render;
 
-byte[] pdf = HtmlToPdf.ConvertFile("report.html");                              // relative CSS, images and fonts load from the file's folder
-HtmlToPdf.ConvertFile("report.html", "report.pdf", new HtmlToPdfOptions
+byte[] pdf = HtmlToPdf.ConvertFile("page.html");                                 // relative CSS, images and fonts load from the file's folder
+HtmlToPdf.ConvertFile("page.html", "letter.pdf", new HtmlToPdfOptions
 {
     PageSize = HtmlPageSize.Letter, Orientation = HtmlPageOrientation.Landscape, Margins = HtmlMargins.FromMillimeters(20),
     Header = new HtmlHeaderFooter { Left = "Quarterly report", Right = "<span class=\"title\"></span>" },
-    Footer = HtmlHeaderFooter.PageXOfY(),                                         // "Page 3 of 12" on every page
-    Profile = HtmlPdfProfile.PdfA2aAndUA1,                                         // PDF/A-2a and PDF/UA-1, checked by veraPDF in the tests
+    Footer = HtmlHeaderFooter.PageXOfY(),                                          // "Page 3 of 12" on every page
+    Profile = HtmlPdfProfile.PdfA2aAndUA1,                                          // PDF/A-2a and PDF/UA-1 in one file
 });
-byte[] fromUrl = HtmlToPdf.ConvertUrl("https://example.org/page.html");           // the page and its resources are fetched
-IReadOnlyList<HtmlToPdfBatchItem> batch = HtmlToPdf.ConvertFiles(files, "out");   // in parallel; each PDF equals the one-by-one result
 ```
 
-`HtmlToPdfConverter` is the low level: it converts any `HtmlSource` (string, bytes, stream, file or URL) into a stream, a file or bytes, and returns the page count and diagnostics. Options cover page size, orientation and margins (which win over the document's `@page` rule once set), running headers and footers (templates with `pageNumber`, `totalPages`, `title` and `date`; HTML templates with images and layout through `HtmlHeaderFooter.Html`), link handling (web and in-document links by default), an outline from the headings (on by default), metadata (from the options, else the HTML's `title` and `meta`), tagging, PDF/UA-1 and PDF/A-2a, and OneRender's fonts and layout hooks.
+`HtmlToPdf.ConvertUrl` fetches a page and its resources, `ConvertFiles` and `ConvertAll` run batches in parallel, and `HtmlToPdfConverter` is the low level. The guide, [docs/html-to-pdf.md](docs/html-to-pdf.md), covers every option.
 
-Safe by construction: no script runs. A document reads files only below its input's folder (`../`, absolute paths and links that point out are refused with a diagnostic) and nothing over the network unless the input is a URL or `HtmlNetworkOptions.Enabled` is set. Network access is `http`/`https` only, with size, count, time and redirect limits, and loopback, link-local and private addresses are refused unless allowed; the address is checked on the connection that is made. The same input and options give the same bytes: no clock is read, so set `CreationDate` if you want a date.
+## Command line
 
 ```
-onepdf-html report.html                          # report.pdf beside the input
+onepdf-html report.pdf                                 # report.html beside the input (reflowing)
+onepdf-html report.pdf --mode fixed -o fixed.html
+onepdf-html report.pdf --per-page --assets files --pages 1-5
+onepdf-html scan.pdf --ocr auto                        # recognise text where a page has none
+
+onepdf-html page.html                                  # page.pdf beside the input
 onepdf-html https://example.org/ -o page.pdf --page-size A4 --landscape --page-numbers --profile ua1
-onepdf-html a.html b.html -o out/                # several files in parallel
+onepdf-html a.html b.html -o out/                      # several files in parallel
 cat page.html | onepdf-html - -o page.pdf
 ```
 
-## The two modes
+The direction follows the input: a PDF becomes HTML; an HTML file, a URL or standard input becomes a PDF. Every option is in [docs/cli.md](docs/cli.md).
 
-- **Semantic**: reflowing, accessible HTML in reading order. A tagged PDF's structure tree gives the structure (headings, lists, tables, figures with alt text, captions, notes); an untagged one gets headings from the outline and the type, de-hyphenated paragraphs, nested lists, footnotes linked both ways, figures, links, form fields and annotations. Tables in untagged files are found from their rules, fills and aligned text (ruled and unruled, with spans and header rows), and a paragraph or table a page break cuts is written once. Headers and footers can be marked, kept or dropped (`HeadersAndFooters`), page boundaries are markers or sections (`PageBoundaries`), form fields are text or controls (`FormFields`), right-to-left blocks carry `dir`, and the document title, language and metadata go in `head`.
-- **Fixed layout**: each page is a box of the page's size with a picture of the page behind it and the page's text over it as transparent, positioned, selectable words, so selecting and copying gives the page's text. Pictures are PNG, inline or as files.
+## The two PDF to HTML modes
+
+| | Semantic (default) | Fixed layout |
+|---|---|---|
+| Use it for | Reading, search, accessibility, content extraction, republishing | Looking like the PDF in a browser |
+| Output | `h1`..`h6`, `p`, `ul`/`ol`, `table`, `figure`, `aside`, links; in reading order | One box per page: SVG vector graphics, images, selectable text in positioned, transformed lines |
+| Structure from | The tag tree of a tagged PDF; otherwise inferred (headings from the outline and type sizes, hanging-indent lists, ruled and unruled tables, footnotes, captions) | Not applicable; the text is the extraction's text, so copying a selection gives the page's text |
+| Fonts | The reader's own, or the PDF's glyph shapes as per-page WOFF2 subsets (`Fonts`, default web fonts) | The PDF's glyph shapes as WOFF2 subsets, or CSS families chosen from the font name |
+| What cannot be expressed | Vector figures become pictures cut from the page | Mesh and function shadings, a few pattern forms and some masks come from a page picture, always reported in a diagnostic |
+
+Tagged and untagged pages, partly tagged pages, headers and footers (marked, kept or dropped), page boundaries (markers or sections), form fields (text or controls), annotations and right-to-left text are described in the guide.
 
 ## Safe by construction
 
-PDF files are untrusted input and HTML is executable in a browser, so the output is built to be inert:
+PDF files are untrusted input, and HTML is executable in a browser, so the output is built to be inert:
 
-- It never contains script, and never refers to a remote resource. Nothing is fetched.
-- All text and attribute values are escaped by one serialiser (OneHtml's).
-- Only `http`, `https`, `mailto` and in-document link targets are kept; `javascript:`, `file:`, `data:` and the rest are dropped with a diagnostic. PDF JavaScript and actions are never converted.
-- Parsing and output are bounded (`PdfHtmlOptions.Limits`, `MaxOutputBytesPerPage`, `MaxAssetsPerPage`, `MaxRasterPixels`).
-- The same input and options give byte-identical output, at any degree of parallelism.
+- It never contains script and never refers to a remote resource. Nothing is fetched.
+- Every piece of text and every attribute value goes through one serialiser (OneHtml's), which escapes it. No markup is built by concatenating document text.
+- Only `http`, `https`, `mailto` and in-document link targets are kept. `javascript:`, `file:`, `data:` and the rest are dropped with a diagnostic, and PDF JavaScript and actions are never converted.
+- Parsing and output are bounded: OnePDF's `PdfLimits` plus `MaxInputBytes`, `MaxOutputBytesPerPage`, `MaxAssetsPerPage` and `MaxRasterPixels`.
+- The same input and options give byte-identical output at any degree of parallelism.
+
+HTML to PDF runs no script either. A document reads files only below its input's folder, and reads the network only when the input is a URL or you turn it on, with `http`/`https` only, size, count, time and redirect limits, and loopback, link-local and private addresses refused unless you allow them.
+
+## Comparison with pdf2htmlEX
+
+[pdf2htmlEX](https://github.com/pdf2htmlEX/pdf2htmlEX) is a native command-line program that makes fixed-layout HTML; OnePdf.Html is a managed library (and tool) with two output modes and the reverse direction. The measured comparison is made with the harness in `tools/OnePdf.Html.Eval`, which runs both converters as external commands on the same pages: Chrome opens each converter's HTML, and the result is compared with the OneImage.Pdf render of the page (visual similarity), with the text OnePDF extracts (text equality), and by output size and conversion time.
+
+<!-- GATE: fill this table from the 1.0 gate run, with the machine, browser and tool versions it names. Put in no number that was not measured by the published method. -->
+
+| Fixed layout, committed test set | OnePdf.Html | pdf2htmlEX |
+|---|---|---|
+| Visual similarity to the page render (mean, per category in the report) | _to be measured at the 1.0 gate_ | _to be measured at the 1.0 gate_ |
+| Text equality with the page's text | _to be measured at the 1.0 gate_ | _to be measured at the 1.0 gate_ |
+| Output size (median per page) | _to be measured at the 1.0 gate_ | _to be measured at the 1.0 gate_ |
+| Conversion time (median per file) | _to be measured at the 1.0 gate_ | _to be measured at the 1.0 gate_ |
+
+Semantic output has no counterpart in pdf2htmlEX, so it is judged on its own: structure accuracy against tagged PDFs (tags hidden for the untagged run) and reading order against OnePDF's extraction.
+
+<!-- GATE: semantic structure F1 per kind and reading-order error, from the 1.0 gate run. -->
 
 ## Limits of this version
 
-See [docs/architecture.md](docs/architecture.md) for what each part does today. In short: the semantic mode writes vector figures without a picture; the fixed-layout mode draws pages from their content as SVG and markup; the OCR package recognises text on scanned pages and pages with a garbled text layer in both modes (Latin, Greek and Cyrillic script).
+- Text on a PDF page is converted as the PDF's text layer says. Without OCR, a scan stays a picture of text.
+- OCR reads Latin, Greek and Cyrillic script.
+- Semantic output writes a web font face per page, not per document, and a figure drawn with paths becomes a picture that includes any text inside its area.
+- Fixed layout does not simulate overprint, does not apply a shading pattern's graphics state, and draws a knockout group that holds transparent content from a page picture. Meshes and function shadings, some patterns and some masks also come from a page picture. Each case is a diagnostic.
+- Table detection in untagged files is heuristic: it refuses charts, prose columns and line-number grids on purpose, and a ruled form can still be taken for a table.
+- HTML to PDF follows what OneRender supports of CSS for print; the document's own `@page` rules apply unless you set the options.
+
+See [docs/diagnostics.md](docs/diagnostics.md) for how each case is reported and [docs/architecture.md](docs/architecture.md) for how the converter is built.
+
+## Documentation
+
+- [PDF to HTML guide](docs/pdf-to-html.md)
+- [HTML to PDF guide](docs/html-to-pdf.md)
+- [Command-line reference](docs/cli.md)
+- [Diagnostics and limits](docs/diagnostics.md)
+- [Architecture](docs/architecture.md) (for maintainers)
+- [Changelog](CHANGELOG.md)
+
+Every code sample in the README and the guides is compiled and run by `tests/OnePdf.Html.Docs.Tests`.
 
 ## Build
 

@@ -671,35 +671,7 @@ internal sealed class TaggedBuilder
     /// <summary>Writes the page picture of a vector figure's area as the figure's image. False when the area is too small or too much of the page, or the page cannot be drawn.</summary>
     private bool CutFigure(SNode fig, PdfRectangle area, string? alt)
     {
-        EmitContext c = _p.Context;
-        PdfHtmlPageAnalysis a = c.Analysis;
-        double w = area.Right - area.Left;
-        double h = area.Top - area.Bottom;
-        if (w < 24 || h < 24 || w * h > a.Width * a.Height * 0.85)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (!_rasterTried)
-            {
-                _rasterTried = true;
-                _rasterDpi = PageRasterizer.FitDpi(c.Options.RasterDpi, a.Width, a.Height, c.Options.MaxRasterPixels);
-                _raster = c.Document.RenderPage(a.PageIndex, _rasterDpi, c.CancellationToken);
-            }
-        }
-        catch (OneImage.ImageException ex)
-        {
-            c.Report(PdfSeverity.Error, "raster-failed", "the page picture could not be drawn: " + ex.Message);
-        }
-
-        if (_raster is null)
-        {
-            return false;
-        }
-
-        SNode? img = SemanticImages.RegionImage(c, _raster, _rasterDpi, area, a.Height, alt);
+        SNode? img = _p.CutRegion(area, alt);
         if (img is null)
         {
             return false;
@@ -708,10 +680,6 @@ internal sealed class TaggedBuilder
         fig.Kids.Add(img);
         return true;
     }
-
-    private bool _rasterTried;
-    private double _rasterDpi;
-    private OneImage.Image? _raster;
 
     // ------------------------------------------------------------------ content
 

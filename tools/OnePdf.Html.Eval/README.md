@@ -85,9 +85,8 @@ Results: `semantic-results.md`, `semantic-files.csv`.
 ### Other converters
 
 - **pdf2htmlEX**: `scripts/install-pdf2htmlex.sh [dir]` downloads the released AppImage (pinned version and SHA-256) and prints its path for `--pdf2htmlex`.
-- **Anything else, with no code**: put its output in a folder as `<folder>/<file name>.html` (assets beside it) and pass `--dropin name=<folder>`; the file names are the PDF's, without extension. Acrobat's export fits here.
+- **Anything else, with no code**: put its output in a folder as `<folder>/<file name>.html` (assets beside it) and pass `--dropin name=<folder>`; the file names are the PDF's, without extension.
 - **Any command**: `--competitor "name=exe|args"`, where the args are split on spaces and `{in}` (the PDF), `{out}` (an empty directory), `{outfile}` (`{out}/<name>.html`) and `{mode}` are replaced.
-- `tools/OnePdf.Html.Eval.Aspose` is such a command for Aspose.PDF's own evaluation build: `--competitor "aspose=<path>|{in} -o {outfile} --mode {mode}"`. Its output carries the vendor's evaluation watermark and page limit, which the numbers must state. It needs `libgdiplus` on Linux.
 
 ### Local-only files
 

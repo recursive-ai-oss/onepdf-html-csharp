@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>$(LibName).Docs.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);xUnit1051;xUnit1031</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- The samples in the README and the guides use the public packages only. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/OnePdf.Html/OnePdf.Html.csproj" />
+    <ProjectReference Include="../../src/OnePdf.Html.Ocr/OnePdf.Html.Ocr.csproj" />
+    <ProjectReference Include="../../src/OnePdf.Html.Render/OnePdf.Html.Render.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -80,6 +80,9 @@ internal sealed class EmitContext
 
     internal CancellationToken CancellationToken { get; }
 
+    /// <summary>The web fonts of the whole document when the converter built them before the pages (see <see cref="PageEmitter.PrepareDocument"/>); null for a page converted on its own.</summary>
+    internal SemanticFaces? DocumentFaces { get; init; }
+
     internal PdfHtmlOptions Options => Document.Options;
 
     internal void Report(PdfSeverity severity, string code, string message) =>
@@ -117,6 +120,15 @@ internal abstract class PageEmitter
 
     /// <summary>The stylesheet text for the document head of this document. Defaults to <see cref="Css"/>.</summary>
     internal virtual string CssFor(DocumentContext document) => Css;
+
+    /// <summary>
+    /// Reads what the whole document shares before any page is written (the web fonts, for instance). Called once by a conversion of the document; the result
+    /// goes to <see cref="CssFor(DocumentContext, SemanticFaces?)"/> and to every page's context. <paramref name="files"/> receives the files it needs the sink to keep.
+    /// </summary>
+    internal virtual SemanticFaces? PrepareDocument(DocumentContext document, IPdfHtmlSink sink, int degree, List<PdfHtmlAsset> files, CancellationToken cancellationToken) => null;
+
+    /// <summary>The stylesheet text for the document head when the document's shared parts are known. Defaults to <see cref="CssFor(DocumentContext)"/>.</summary>
+    internal virtual string CssFor(DocumentContext document, SemanticFaces? faces) => CssFor(document);
 
     /// <summary>
     /// True for an emitter that builds a model of each page first and joins a page to its predecessor before writing it, so what a page break cuts

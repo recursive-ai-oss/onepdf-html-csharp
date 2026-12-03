@@ -9,7 +9,7 @@ internal static class DocumentShellBuilder
     private const string Marker = "@@onepdf-pages@@";
     private const int MaxMeta = 4096;
 
-    internal static PdfHtmlDocumentShell Build(DocumentContext ctx, PageEmitter emitter)
+    internal static PdfHtmlDocumentShell Build(DocumentContext ctx, PageEmitter emitter, SemanticFaces? faces = null)
     {
         PdfDocument doc = ctx.Document;
         var b = new HtmlBuilder();
@@ -35,7 +35,7 @@ internal static class DocumentShellBuilder
         Meta(b, head, "generator", "RecursiveAI.OnePdf.Html");
         Meta(b, head, "dcterms.created", Date(info.CreationDate));
         Meta(b, head, "dcterms.modified", Date(info.ModificationDate));
-        b.AddText(b.Add(head, "style"), emitter.CssFor(ctx));
+        b.AddText(b.Add(head, "style"), emitter.CssFor(ctx, faces));
 
         body.SetAttribute("class", emitter.BodyClass);
         (emitter.WrapInMain ? b.Add(body, "main") : body).AppendChild(b.Document.CreateComment(Marker));
