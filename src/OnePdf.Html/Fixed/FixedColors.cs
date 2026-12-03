@@ -15,67 +15,23 @@ internal static class FixedColors
         switch (s.Kind)
         {
             case PdfColorSpaceKind.DeviceGray:
-            case PdfColorSpaceKind.CalGray:
                 byte g = Byte(c0);
                 return (g, g, g);
             case PdfColorSpaceKind.DeviceRgb:
-            case PdfColorSpaceKind.CalRgb:
                 return (Byte(c0), Byte(c1), Byte(c2));
             case PdfColorSpaceKind.DeviceCmyk:
-                return Cmyk(c0, c1, c2, c3);
+                return ColorManagement.Cmyk(c0, c1, c2, c3);
+            case PdfColorSpaceKind.CalGray:
+                return ColorManagement.CalGray(s, c0);
+            case PdfColorSpaceKind.CalRgb:
+                return ColorManagement.CalRgb(s, c0, c1, c2);
             case PdfColorSpaceKind.Lab:
-                return Lab(s, c0, c1, c2);
+                return ColorManagement.Lab(s, c0, c1, c2);
             case PdfColorSpaceKind.IccBased:
-                return s.ComponentCount switch
-                {
-                    1 => ToRgb(PdfColorSpace.Gray, c0, 0, 0, 0),
-                    4 => Cmyk(c0, c1, c2, c3),
-                    _ => (Byte(c0), Byte(c1), Byte(c2)),
-                };
+                return ColorManagement.Icc(s, c0, c1, c2, c3);
             default:
                 return (0, 0, 0);
         }
-    }
-
-    internal static (byte R, byte G, byte B) Cmyk(double c, double m, double y, double k)
-    {
-        c = Clamp01(c);
-        m = Clamp01(m);
-        y = Clamp01(y);
-        k = Clamp01(k);
-        return (Byte((1 - c) * (1 - k)), Byte((1 - m) * (1 - k)), Byte((1 - y) * (1 - k)));
-    }
-
-    // CIE L*a*b* (ISO 32000-2 8.6.5.4) with a D50 white, converted by the Bradford-adapted sRGB matrix.
-    private static (byte, byte, byte) Lab(PdfColorSpace s, double l, double a, double b)
-    {
-        double wx = 0.9642, wy = 1.0, wz = 0.8249;
-        if (s.WhitePoint is { Count: >= 3 } wp)
-        {
-            wx = wp[0];
-            wy = wp[1];
-            wz = wp[2];
-        }
-
-        double m = (l + 16) / 116;
-        double lx = m + (a / 500);
-        double lz = m - (b / 200);
-        double x = wx * Inv(lx);
-        double y = wy * Inv(m);
-        double z = wz * Inv(lz);
-        // XYZ (D50) to linear sRGB.
-        double r = (3.1338561 * x) - (1.6168667 * y) - (0.4906146 * z);
-        double g = (-0.9787684 * x) + (1.9161415 * y) + (0.0334540 * z);
-        double bl = (0.0719453 * x) - (0.2289914 * y) + (1.4052427 * z);
-        return (Byte(Gamma(r)), Byte(Gamma(g)), Byte(Gamma(bl)));
-    }
-
-    private static double Inv(double t) => t >= 6.0 / 29 ? t * t * t : 108.0 / 841 * (t - (4.0 / 29));
-
-    private static double Gamma(double v)
-    {
-        v = Clamp01(v);
-        return v <= 0.0031308 ? 12.92 * v : (1.055 * Math.Pow(v, 1 / 2.4)) - 0.055;
     }
 
     private static double Clamp01(double v) => double.IsNaN(v) ? 0 : v < 0 ? 0 : v > 1 ? 1 : v;

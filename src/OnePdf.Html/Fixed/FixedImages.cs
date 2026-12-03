@@ -127,11 +127,13 @@ internal static class FixedImages
             return false;
         }
 
+        // A browser draws the JPEG's samples as sRGB: only spaces that are sRGB already can be passed through untouched.
+        // CalGray, CalRGB and ICC profiles that are not sRGB need their conversion and go the decoded way.
         return cs.Kind switch
         {
-            PdfColorSpaceKind.DeviceGray or PdfColorSpaceKind.CalGray => comps == 1,
-            PdfColorSpaceKind.DeviceRgb or PdfColorSpaceKind.CalRgb => comps == 3,
-            PdfColorSpaceKind.IccBased => cs.ComponentCount == comps,
+            PdfColorSpaceKind.DeviceGray => comps == 1,
+            PdfColorSpaceKind.DeviceRgb => comps == 3,
+            PdfColorSpaceKind.IccBased => cs.ComponentCount == comps && ColorManagement.IsDevice(cs),
             _ => false,
         };
     }
@@ -252,6 +254,9 @@ internal static class FixedImages
         return ((w + k - 1) / k, (h + k - 1) / k, k);
     }
 
+    /// <summary>Most pixels of a picture converted to sRGB in one piece (three bytes each); a larger one converts a pixel at a time.</summary>
+    private const long MaxManagedPixels = 1L << 26;
+
     private static Result Render(FixedPageState s, in PdfImage image, double pxPerPt, int bw, int bh, ReadOnlyMemory<byte>? samples, int n, int sw, int sh,
         PdfColorSpace cs, PdfImageAlpha? alpha, (byte R, byte G, byte B)? solid, bool interpolate)
     {
@@ -266,8 +271,16 @@ internal static class FixedImages
         ReadOnlySpan<byte> src = samples is { } sm ? sm.Span : default;
         ReadOnlySpan<byte> al = alpha is null ? default : alpha.Values.Span;
         int aw = alpha?.Width ?? 0, ah = alpha?.Height ?? 0;
-        PdfColorSpaceKind kind = cs.FinalSpace.Kind;
-        bool gray = solid is null && kind is PdfColorSpaceKind.DeviceGray or PdfColorSpaceKind.CalGray && n == 1;
+        bool device = solid is null && ColorManagement.IsDevice(cs);
+        bool gray = device && n == 1;
+        byte[]? managed = null;
+        if (solid is null && !device && n > 0 && (long)sw * sh <= MaxManagedPixels && src.Length >= (long)sw * sh * n)
+        {
+            // Samples of CMYK, ICC, Cal and Lab pictures are converted to sRGB once, in the colour engine's own way.
+            managed = new byte[sw * sh * 3];
+            ColorManagement.ConvertSamples(cs, src, sw * sh, managed);
+        }
+
         bool hasAlpha = alpha is not null;
         var rgba = hasAlpha || solid is not null ? new Rgba32[ow * oh] : null;
         var rgb = !hasAlpha && solid is null && !gray ? new Rgb24[ow * oh] : null;
@@ -295,16 +308,23 @@ internal static class FixedImages
                         {
                             int cx = (int)((long)x * sw / bw), cy = (int)((long)y * sh / bh);
                             int p = ((cy * sw) + cx) * n;
-                            switch (kind)
+                            switch (managed is not null ? 3 : device ? n : 0)
                             {
-                                case PdfColorSpaceKind.DeviceGray when n == 1:
-                                case PdfColorSpaceKind.CalGray when n == 1:
+                                case 3 when managed is not null:
+                                    {
+                                        int q = ((cy * sw) + cx) * 3;
+                                        sr += managed[q];
+                                        sg += managed[q + 1];
+                                        sb += managed[q + 2];
+                                        break;
+                                    }
+
+                                case 1:
                                     sr += src[p];
                                     sg += src[p];
                                     sb += src[p];
                                     break;
-                                case PdfColorSpaceKind.DeviceRgb when n == 3:
-                                case PdfColorSpaceKind.CalRgb when n == 3:
+                                case 3:
                                     sr += src[p];
                                     sg += src[p + 1];
                                     sb += src[p + 2];
