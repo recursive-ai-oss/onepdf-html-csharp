@@ -44,6 +44,7 @@ internal sealed class SemanticEmitter : PageEmitter
         "table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.2em .5em;text-align:left}" +
         ".annotation{border-left:3px solid #ccc;padding-left:.75em;color:#444;font-size:.9em}" +
         "aside[role=doc-footnote]{font-size:.85em;margin:1em 0}.backlink::before{content:\"\\21A9\"}" +
+        ".figure-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}" +
         ".ff-serif{font-family:Georgia,'Times New Roman',serif}.ff-sans{font-family:system-ui,Arial,sans-serif}";
 
     internal override bool JoinsPages => true;

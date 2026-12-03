@@ -42,13 +42,23 @@ internal sealed partial class UntaggedBuilder
         return start == a.NextNumber && a.Get("type") == b.Get("type");
     }
 
+    /// <summary>Whether ordered list <paramref name="b"/> numbers on from list <paramref name="a"/>, wherever it stands.</summary>
+    private static bool ListContinues(SNode a, SNode b)
+    {
+        int start = int.TryParse(b.Get("start"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int v) ? v : 1;
+        return start == a.NextNumber && a.Get("type") == b.Get("type");
+    }
+
     private void MergeLists()
     {
         for (int i = 0; i + 1 < _flow.Count;)
         {
             Flow a = _flow[i];
             Flow b = _flow[i + 1];
-            if (ContinuesList(a.Node, b.Node) && a.Bounds.Bottom - b.Bounds.Top < Body * 2.5)
+            // A list that runs on at the top of the next column (the next list starts higher than this one ends) is the same list.
+            bool nextColumn = a.Node.Tag == b.Node.Tag && a.Node.Tag is "ul" or "ol" && b.Bounds.Top > a.Bounds.Bottom + Body && b.Bounds.Left > a.Bounds.Right - Body
+                && (a.Node.Tag == "ul" || ListContinues(a.Node, b.Node));
+            if (ContinuesList(a.Node, b.Node) && a.Bounds.Bottom - b.Bounds.Top < Body * 2.5 || nextColumn)
             {
                 a.Node.Kids.AddRange(b.Node.Kids);
                 a.Node.NextNumber = b.Node.NextNumber;
@@ -118,8 +128,154 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
+            // A list item the page or column ended in the middle of a sentence goes on in the paragraph that opens the next column in lower case.
+            if (a.Node.Tag is "ul" or "ol" && b.Node.Tag == "p" && b.Node.LowerStart && b.Node.Runs is { Count: > 0 } && LastItemText(a.Node) is { Runs: { Count: > 0 } itemRuns } itemText
+                && !EndsTerminal(RunBuilder.PlainText(itemRuns)))
+            {
+                RunBuilder.Append(itemText.Runs!, b.Node.Runs);
+                a.Bounds = Union(a.Bounds, b.Bounds);
+                _flow.RemoveAt(i + 1);
+                continue;
+            }
+
             i++;
         }
+    }
+
+    /// <summary>The text node of the last item of a list, however deeply the last item's own sublists nest.</summary>
+    private static SNode? LastItemText(SNode list)
+    {
+        SNode node = list;
+        for (int depth = 0; depth < 64; depth++)
+        {
+            if (node.Kids.Count == 0)
+            {
+                return null;
+            }
+
+            SNode li = node.Kids[^1];
+            if (li.Kids.Count > 1 && li.Kids[^1].Tag is "ul" or "ol")
+            {
+                node = li.Kids[^1];
+                continue;
+            }
+
+            return li.Kids.Count > 0 ? li.Kids[0] : null;
+        }
+
+        return null;
+    }
+
+    // ------------------------------------------------------------------ labels set apart from their text
+
+    /// <summary>
+    /// A caption label ("Figure 2.", "Table 1.") or a note letter or number ("a", "1") that the text layer holds as a block of its own, with the text it
+    /// introduces standing right of it on the same baseline, is put back in front of that text, so "Figure 2. Selected wind observations" is one paragraph.
+    /// The merged block takes the place of the text's block in the flow.
+    /// </summary>
+    private static List<(object Item, int Order)> JoinLabels(List<(object Item, int Order)> items)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: 1 } lb || !IsLabel(lb.Lines[0]))
+            {
+                continue;
+            }
+
+            PdfHtmlTextLine label = lb.Lines[0];
+            double height = label.Bounds.Top - label.Bounds.Bottom;
+            int best = -1;
+            double bestGap = double.MaxValue;
+            for (int j = 0; j < items.Count; j++)
+            {
+                if (j == i || items[j].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 } pb || pb.Lines[0] is not { IsVertical: false } first
+                    || first.Direction != label.Direction || first.Words.Count == 0)
+                {
+                    continue;
+                }
+
+                double gap = first.Bounds.Left - label.Bounds.Right;
+                double overlap = Math.Min(first.Bounds.Top, label.Bounds.Top) - Math.Max(first.Bounds.Bottom, label.Bounds.Bottom);
+                double fh = first.Bounds.Top - first.Bounds.Bottom;
+                if (label.Direction == PdfTextDirection.LeftToRight && gap >= -1 && gap <= Math.Max(height, fh) * 3.2 && overlap >= 0.6 * Math.Min(height, fh) && gap < bestGap)
+                {
+                    best = j;
+                    bestGap = gap;
+                }
+            }
+
+            if (best < 0)
+            {
+                continue;
+            }
+
+            var pb2 = (PdfHtmlTextBlock)items[best].Item;
+            PdfHtmlTextLine head = pb2.Lines[0];
+            var words = new List<PdfHtmlTextWord>(label.Words.Count + head.Words.Count);
+            words.AddRange(label.Words);
+            words.AddRange(head.Words);
+            var lines = new List<PdfHtmlTextLine>(pb2.Lines)
+            {
+                [0] = new PdfHtmlTextLine(words, Union(label.Bounds, head.Bounds), head.Direction, false),
+            };
+            var merged = new PdfHtmlTextBlock(lines, Union(lb.Bounds, pb2.Bounds), pb2.Role, false) { Kind = pb2.Kind };
+            items[best] = (merged, items[best].Order);
+            items.RemoveAt(i);
+            i--;
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// A small letter or number raised above the baseline of the line that follows it (the "a" of a table note, a footnote number) that the text layer holds as a
+    /// line of its own, with that line starting right after it, becomes the first word of that line; the run style then writes it as a superscript.
+    /// </summary>
+    private static List<PdfHtmlTextLine> JoinRaisedLabels(List<PdfHtmlTextLine> lines)
+    {
+        for (int i = 0; i + 1 < lines.Count; i++)
+        {
+            PdfHtmlTextLine a = lines[i];
+            PdfHtmlTextLine b = lines[i + 1];
+            if (a.IsVertical || b.IsVertical || a.Direction != PdfTextDirection.LeftToRight || b.Direction != PdfTextDirection.LeftToRight || a.Words.Count != 1 || b.Words.Count == 0)
+            {
+                continue;
+            }
+
+            PdfHtmlTextWord w = a.Words[0];
+            double ah = a.Bounds.Top - a.Bounds.Bottom;
+            double bh = b.Bounds.Top - b.Bounds.Bottom;
+            double gap = b.Bounds.Left - a.Bounds.Right;
+            double overlap = Math.Min(a.Bounds.Top, b.Bounds.Top) - Math.Max(a.Bounds.Bottom, b.Bounds.Bottom);
+            bool mark = w.Text.Length <= 2 && w.Text.All(char.IsLetterOrDigit);
+            bool raised = a.Bounds.Bottom > b.Bounds.Bottom + bh * 0.1 && a.Bounds.Top > b.Bounds.Top - bh * 0.3 && w.FontSize > 0 && b.Words[0].FontSize > 0 && w.FontSize < b.Words[0].FontSize * 0.8;
+            if (mark && raised && gap >= -1 && gap <= bh * 1.2 && overlap >= 0.5 * ah)
+            {
+                var words = new List<PdfHtmlTextWord>(b.Words.Count + 1) { w };
+                words.AddRange(b.Words);
+                lines[i] = new PdfHtmlTextLine(words, Union(a.Bounds, b.Bounds), b.Direction, false);
+                lines.RemoveAt(i + 1);
+            }
+        }
+
+        return lines;
+    }
+
+    private static bool IsLabel(PdfHtmlTextLine line)
+    {
+        string t = line.Text.Trim();
+        if (t.Length == 0 || t.Length > 14 || line.IsVertical)
+        {
+            return false;
+        }
+
+        if (t.Length <= 2 && !t.Any(char.IsWhiteSpace))
+        {
+            // A note letter, digit or mark; the line's neighbour decides whether it is a note or noise.
+            return char.IsLetterOrDigit(t[0]) && (t.Length == 1 || char.IsLetterOrDigit(t[1]) || t[1] is '.' or ')');
+        }
+
+        return !t.Contains(' ', StringComparison.Ordinal) || t.Count(char.IsWhiteSpace) <= 1 ? CaptionLike(t) : false;
     }
 
     // ------------------------------------------------------------------ images, fields, comments
@@ -155,6 +311,20 @@ internal sealed partial class UntaggedBuilder
             int at = InsertIndex(im.Bounds);
             _flow.Insert(at, new Flow(fig, im.Bounds));
             AttachCaption(at);
+        }
+
+        foreach (FigureRegion g in _figures)
+        {
+            int at = InsertIndex(g.Bounds);
+            _flow.Insert(at, new Flow(g.Node!, g.Bounds));
+            AttachCaption(at);
+            if (g.Node!.Kids.Find(static k => k.Tag == "span") is { Runs: { Count: > 0 } labels })
+            {
+                // The picture is one image to assistive technology, named by its caption or else by its labels; the labels stay in the page as text for find and copy.
+                SNode? cap = g.Node.Kids.Find(static k => k.Tag == "figcaption");
+                string name = RunBuilder.PlainText(cap?.Runs ?? labels);
+                g.Node.Set("role", "img").Set("aria-label", name.Length <= 200 ? name : name[..200]);
+            }
         }
 
         if (c.Options.FormFields != PdfHtmlFormFields.None)

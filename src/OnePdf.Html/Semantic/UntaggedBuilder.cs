@@ -52,6 +52,41 @@ internal sealed class SemanticPageContext
 
     internal int NextLine() => ++_lineSeq;
 
+    private bool _rasterTried;
+    private double _rasterDpi;
+    private OneImage.Image? _raster;
+
+    /// <summary>
+    /// Writes the page picture of <paramref name="area"/> (upright page space) as an image node, drawing the page once for all the areas cut from it. Null when
+    /// the area is too small or most of the page, or the page cannot be drawn (reported).
+    /// </summary>
+    internal SNode? CutRegion(PdfRectangle area, string? alt)
+    {
+        PdfHtmlPageAnalysis a = Analysis;
+        double w = area.Right - area.Left;
+        double h = area.Top - area.Bottom;
+        if (w < 24 || h < 24 || w * h > a.Width * a.Height * 0.85)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!_rasterTried)
+            {
+                _rasterTried = true;
+                _rasterDpi = PageRasterizer.FitDpi(Context.Options.RasterDpi, a.Width, a.Height, Context.Options.MaxRasterPixels);
+                _raster = Context.Document.RenderPage(a.PageIndex, _rasterDpi, Context.CancellationToken);
+            }
+        }
+        catch (OneImage.ImageException ex)
+        {
+            Context.Report(PdfSeverity.Error, "raster-failed", "the page picture could not be drawn: " + ex.Message);
+        }
+
+        return _raster is null ? null : SemanticImages.RegionImage(Context, _raster, _rasterDpi, area, a.Height, alt);
+    }
+
     internal string NextNoteId(out string refId)
     {
         int n = ++_noteSeq;
@@ -184,10 +219,15 @@ internal sealed partial class UntaggedBuilder
         SNode? header = null;
         SNode? footer = null;
         PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
+        if (!_textOnly)
+        {
+            CutFigures();
+        }
+
         // A whole page is read in flow order with its detected tables; the part of a tagged page its tree leaves out is just those text blocks.
         IEnumerable<(object Item, int Order)> items = _textOnly
             ? _blocks.Select((bl, i) => ((object)bl, _orders![i]))
-            : PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1));
+            : JoinLabels([.. PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1))]);
         foreach ((object item, int order) in items)
         {
             _currentOrder = order;
@@ -286,9 +326,27 @@ internal sealed partial class UntaggedBuilder
 
     private void AddBlock(PdfHtmlTextBlock block, bool keptFurniture = false)
     {
-        IReadOnlyList<PdfHtmlTextLine> lines = [.. block.Lines.Where(static l => l.Words.Count > 0)];
+        List<PdfHtmlTextLine> lines = JoinRaisedLabels([.. block.Lines.Where(l => l.Words.Count > 0 && !_figureLines.Contains(l))]);
         if (lines.Count == 0)
         {
+            return;
+        }
+
+        if (IsFragmentedArc(lines))
+        {
+            // Text set along a curve or a slant comes out of the text layer as overlapping scraps of a line. Read in order they are noise, so the scraps are
+            // kept as text for find and copy but hidden from assistive technology, and they are not a paragraph.
+            var decor = new SNode("div");
+            decor.Set("class", "decoration").Set("aria-hidden", "true");
+            var p = new SNode("p");
+            FillRuns(p, lines, bold: false);
+            if (p.Runs is { Count: > 0 })
+            {
+                decor.Kids.Add(p);
+                p.Size = lines.Max(static l => l.Bounds.Top - l.Bounds.Bottom);
+                FlowAdd(decor, lines);
+            }
+
             return;
         }
 
@@ -320,6 +378,34 @@ internal sealed partial class UntaggedBuilder
         }
     }
 
+    /// <summary>
+    /// True for a block whose lines each overlap the next one in height, the lines standing apart sideways (at least two lines, each pair overlapping by
+    /// at least 40 % of the smaller height and sharing less than a fifth of the width): pieces of one line of text drawn along a curve.
+    /// </summary>
+    private static bool IsFragmentedArc(List<PdfHtmlTextLine> lines)
+    {
+        if (lines.Count < 2 || lines.Count > 8)
+        {
+            return false;
+        }
+
+        for (int i = 0; i + 1 < lines.Count; i++)
+        {
+            PdfRectangle a = lines[i].Bounds;
+            PdfRectangle b = lines[i + 1].Bounds;
+            double h = Math.Min(a.Top - a.Bottom, b.Top - b.Bottom);
+            double v = Math.Min(a.Top, b.Top) - Math.Max(a.Bottom, b.Bottom);
+            double shared = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+            double w = Math.Min(a.Right - a.Left, b.Right - b.Left);
+            if (lines[i].IsVertical || lines[i + 1].IsVertical || h <= 0 || v < h * 0.4 || shared > w * 0.2)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static bool StyleBreak(LineProfile a, LineProfile b)
     {
         if (a.Chars == 0 || b.Chars == 0)
@@ -336,7 +422,7 @@ internal sealed partial class UntaggedBuilder
         return a.Bold != b.Bold && (a.Bold ? a.Chars <= 160 : b.Chars <= 160);
     }
 
-    private void AddSegment(PdfHtmlTextBlock block, IReadOnlyList<PdfHtmlTextLine> all, LineProfile[] profiles, int from, int to, bool keptFurniture)
+    private void AddSegment(PdfHtmlTextBlock block, List<PdfHtmlTextLine> all, LineProfile[] profiles, int from, int to, bool keptFurniture)
     {
         var lines = new List<PdfHtmlTextLine>(to - from);
         for (int i = from; i < to; i++)
@@ -688,12 +774,20 @@ internal sealed partial class UntaggedBuilder
             maxEnd = Math.Max(maxEnd, End(l));
         }
 
+        // Where a line that fills the column ends: the line ends of a wrapped paragraph reach it, give or take the word that did not fit.
+        double edge = maxEnd;
+        if (lines.Count >= 4)
+        {
+            double[] ends = [.. lines.Select(End).Order()];
+            edge = ends[(int)(0.85 * (ends.Length - 1))];
+        }
+
         Unit? cur = null;
         PdfHtmlTextLine? prev = null;
         foreach (PdfHtmlTextLine line in lines)
         {
             Marker? marker = StartsWithMarker(line, out Marker? mk) ? mk : null;
-            bool isNew = cur is null || marker is not null || ParagraphBreak(prev!, line, cur, typical, size, minStart, maxEnd);
+            bool isNew = cur is null || marker is not null || ParagraphBreak(prev!, line, cur, typical, size, minStart, maxEnd, edge);
             if (isNew)
             {
                 cur = new Unit { Marker = marker };
@@ -707,7 +801,7 @@ internal sealed partial class UntaggedBuilder
         return units;
     }
 
-    private static bool ParagraphBreak(PdfHtmlTextLine p, PdfHtmlTextLine c, Unit unit, double typical, double size, double minStart, double maxEnd)
+    private static bool ParagraphBreak(PdfHtmlTextLine p, PdfHtmlTextLine c, Unit unit, double typical, double size, double minStart, double maxEnd, double edge)
     {
         double dy = p.Bounds.Top - c.Bounds.Top;
         if (p.IsVertical || c.IsVertical)
@@ -729,6 +823,25 @@ internal sealed partial class UntaggedBuilder
             return true;
         }
 
+        // A raised letter or number that opens a line is the label of a note ("a Date/time is ..."): the note is a paragraph of its own.
+        if (RaisedLead(c))
+        {
+            return true;
+        }
+
+        // A line breaks only where the next word did not fit. A line that stops short of the column by more than the next line's first word (and a gap)
+        // was ended on purpose: the lines of a title block, an address or a signature are each their own paragraph.
+        if (unit.Marker is null && p.Words.Count > 0 && c.Words.Count > 0 && p.Direction == c.Direction && p.Direction == PdfTextDirection.LeftToRight)
+        {
+            double next = c.Words[0].Bounds.Right - c.Words[0].Bounds.Left;
+            double gap = edge - End(p);
+            char last = p.Text.TrimEnd() is { Length: > 0 } pt ? pt[^1] : ' ';
+            if (gap > next + size * 1.2 && gap > size * 3 && last is not ('-' or '‐' or '­') && !RunBuilder.IsCjkEdge(p.Text, c.Text))
+            {
+                return true;
+            }
+        }
+
         // A short line that closes a sentence ends its paragraph.
         if (End(p) < maxEnd - size * 2.5 && EndsTerminal(p.Text) && Math.Abs(Start(c) - Start(p)) < size * 0.6)
         {
@@ -737,6 +850,10 @@ internal sealed partial class UntaggedBuilder
 
         return false;
     }
+
+    /// <summary>True when a line opens with a small raised letter or number: the label of a note.</summary>
+    private static bool RaisedLead(PdfHtmlTextLine l) =>
+        l.Words.Count > 1 && l.Words[0].Text.Length <= 2 && l.Words[0].FontSize > 0 && l.Words[0].FontSize < l.Words[1].FontSize * 0.8 && l.Words[0].Text.All(char.IsLetterOrDigit);
 
     private static double TypicalPitch(List<PdfHtmlTextLine> lines, double size)
     {
@@ -797,7 +914,7 @@ internal sealed partial class UntaggedBuilder
         p.FullEnd = End(last) >= p.Right - size * 1.5 && lines.Count >= 1;
         string firstText = lines[0].Text;
         p.OpenStart = Start(lines[0]) - p.Left < size * 0.9;
-        p.LowerStart = firstText.Length > 0 && char.IsLower(FirstChar(firstText));
+        p.LowerStart = firstText.Length > 0 && char.IsLower(FirstChar(firstText)) && !RaisedLead(lines[0]);
         p.StartsUpper = firstText.Length > 0 && (char.IsUpper(FirstChar(firstText)) || char.IsDigit(FirstChar(firstText)));
         return p;
     }
