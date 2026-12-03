@@ -293,12 +293,42 @@ internal sealed partial class TableDetector
         return 1;
     }
 
-    /// <summary>A header column: the first column of the body, in bold where the rest of the body is not.</summary>
-    private static int DetectHeaderColumns(Grid g, int headerRows, Dictionary<GridCell, List<TableWord>> ordered)
+    /// <summary>
+    /// The header columns for the body rows, as grid columns: the first column when it is set in bold where the rest of the body is not, and, when the table has
+    /// no header rows, every further column of single cells that is bold and made of words too (a list of facts laid out as two or three pairs of label and
+    /// value per row).
+    /// </summary>
+    private static List<int> DetectHeaderColumns(Grid g, int headerRows)
+    {
+        var result = new List<int>();
+        if (!IsHeaderColumn(g, headerRows, [0], 0, requireWords: false))
+        {
+            return result;
+        }
+
+        result.Add(0);
+        if (headerRows == 0)
+        {
+            // Another label column sits after at least one value column, so that two bold columns side by side stay one block of text.
+            for (int c = 2; c < g.Cols; c++)
+            {
+                if (IsHeaderColumn(g, headerRows, [.. result, c], c, requireWords: true))
+                {
+                    result.Add(c);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Whether column <paramref name="column"/> holds at least two single cells, in bold, while the cells outside <paramref name="headers"/> are not.</summary>
+    private static bool IsHeaderColumn(Grid g, int headerRows, List<int> headers, int column, bool requireWords)
     {
         var first = new List<TableWord>();
         var rest = new List<TableWord>();
         int cells = 0;
+        int wordCells = 0;
         foreach (GridCell c in g.Cells)
         {
             if (c.Row < headerRows)
@@ -306,22 +336,26 @@ internal sealed partial class TableDetector
                 continue;
             }
 
-            if (c.Col == 0 && c.ColSpan == 1)
+            if (c.Col == column && c.ColSpan == 1)
             {
                 if (c.Words.Count > 0)
                 {
                     cells++;
+                    if (c.Words.Any(static w => w.Source.Text.Any(char.IsLetter)))
+                    {
+                        wordCells++;
+                    }
                 }
 
                 first.AddRange(c.Words);
             }
-            else
+            else if (!headers.Contains(c.Col) || c.ColSpan > 1)
             {
                 rest.AddRange(c.Words);
             }
         }
 
-        return cells >= 2 && first.Count > 0 && BoldShare(first) >= 0.8 && BoldShare(rest) <= 0.3 ? 1 : 0;
+        return cells >= 2 && first.Count > 0 && BoldShare(first) >= 0.8 && BoldShare(rest) <= 0.3 && (!requireWords || wordCells == cells);
     }
 
     // ---------------------------------------------------------------- refusals

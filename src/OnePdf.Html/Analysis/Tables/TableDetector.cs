@@ -724,7 +724,7 @@ internal sealed partial class TableDetector
 
         bool rtl = IsRightToLeft(g);
         int headerRows = Math.Max(g.HeaderHint, DetectHeaderRows(g, at, texts, ordered));
-        int headerCols = DetectHeaderColumns(g, headerRows, ordered);
+        List<int> headerCols = DetectHeaderColumns(g, headerRows);
 
         bool accepted = Accept(g, at, texts, ordered, headerRows);
         if (!accepted)
@@ -822,7 +822,7 @@ internal sealed partial class TableDetector
         }
     }
 
-    private PdfHtmlTable Build(Grid g, int headerRows, int headerCols, bool rtl, Dictionary<GridCell, string> texts, Dictionary<GridCell, List<TableWord>> ordered)
+    private PdfHtmlTable Build(Grid g, int headerRows, List<int> headerCols, bool rtl, Dictionary<GridCell, string> texts, Dictionary<GridCell, List<TableWord>> ordered)
     {
         // Cells are re-read after span inference: spans changed, and empty positions are filled with empty cells.
         var occupied = new bool[g.Rows, g.Cols];
@@ -866,7 +866,7 @@ internal sealed partial class TableDetector
 
                 int rs = Math.Min(c.RowSpan, g.Rows - c.Row);
                 int cs = Math.Min(c.ColSpan, g.Cols - c.Col);
-                bool header = c.Row < headerRows || (headerCols > 0 && c.Col == 0 && c.Row >= headerRows);
+                bool header = c.Row < headerRows || (c.Row >= headerRows && headerCols.Contains(c.Col));
                 List<TableWord> words = ordered.TryGetValue(c, out List<TableWord>? ow) ? ow : [];
                 string text = texts.TryGetValue(c, out string? tx) ? tx : string.Empty;
                 double l = g.ColL[c.Col];
@@ -890,7 +890,7 @@ internal sealed partial class TableDetector
         }
 
         (bool top, bool bottom) = PageEdges(g);
-        return new PdfHtmlTable(_frame.Unmap(new PdfRectangle(g.L, g.B, g.R, g.T)), g.Rows, g.Cols, cells, headerRows, headerCols, g.Ruled, rtl, cols, top, bottom, _frame.Turn);
+        return new PdfHtmlTable(_frame.Unmap(new PdfRectangle(g.L, g.B, g.R, g.T)), g.Rows, g.Cols, cells, headerRows, headerCols.Count > 0 && headerCols[0] == 0 ? 1 : 0, g.Ruled, rtl, cols, top, bottom, _frame.Turn);
     }
 
     /// <summary>

@@ -85,6 +85,9 @@ internal sealed class TextStats
 {
     private const int MaxSamplePages = 40;
 
+    /// <summary>Up to this many sampled pages, a heading size set on one line still counts as a level of its own.</summary>
+    private const int MaxLoneSizePages = 3;
+
     private readonly double[] _tiers;
 
     private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null, TextVocabulary? vocabulary = null, IReadOnlySet<char>? letterLabels = null, double measure = 0)
@@ -342,7 +345,7 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
     /// <summary>The statistics of one page alone, for a document whose sample held no text of its own (a scan whose text is recognised page by page).</summary>
     internal static TextStats OfPage(PdfHtmlPageText page) => From([page]);
 
-    private static TextStats From(IReadOnlyList<PdfHtmlPageText> pages)
+    private static TextStats From(List<PdfHtmlPageText> pages)
     {
         var sizeChars = new Dictionary<double, long>();
         var tierLines = new Dictionary<double, int>();
@@ -436,14 +439,22 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
             }
         }
 
-        // Sizes less than a tenth apart are one tier (a heading style set a little differently from line to line, or a font's rounding); a tier is
-        // known by its smallest size, so every size in it ranks the same.
+        // A tier is a run of sizes within a tenth of its largest size, so a ladder of close sizes (14, 13, 12 pt) is cut where the page cuts it instead of
+        // chaining into one level; it is known by its smallest size, so every size in it ranks the same. In a document of more than a few pages a size set
+        // on a single line is a pull quote or a sidebar title, not a level of the outline, unless it is the largest size (a title that stands alone).
         var tiers = new List<double>();
+        double top = 0;
         foreach (double s in tierLines.Keys.OrderByDescending(static k => k))
         {
-            if (tiers.Count == 0 || tiers[^1] / s > 1.1)
+            if (tierLines[s] < 2 && pages.Count > MaxLoneSizePages && tiers.Count > 0)
+            {
+                continue;
+            }
+
+            if (tiers.Count == 0 || top / s > 1.1)
             {
                 tiers.Add(s);
+                top = s;
             }
             else
             {

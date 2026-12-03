@@ -193,4 +193,21 @@ public class TableTests
         Assert.Equal(1, Count(html, "<th rowspan=\"2\" scope=\"col\"><span[^>]*>Location</span>"));
         Assert.Contains("<thead><tr><th rowspan=\"2\" scope=\"col\">", html, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void LabelColumnsAfterTheFirstAreRowHeadersToo()
+    {
+        // A table of facts laid out as label, value, label, value: the labels of both pairs are set in bold and are row headers.
+        using PdfDocument doc = PdfDocument.Open(File.ReadAllBytes(TestData.Of("eval", "files", "cjk-05-zen20105292.pdf")), new PdfOpenOptions { AllowEditing = true });
+        doc.RemoveTags();
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        string html = PdfHtml.Convert(ms.ToArray(), new PdfHtmlOptions());
+        foreach (string label in new[] { "著者", "バージョン", "所属", "開発フェーズ", "公開日", "ライセンス" })
+        {
+            Assert.Matches("<th[^>]*scope=\"row\"[^>]*>(?:<[^>]+>)*" + label + "<", html);
+        }
+
+        Assert.DoesNotMatch("<td[^>]*>(?:<[^>]+>)*(バージョン|開発フェーズ|公開日|ライセンス)<", html);
+    }
 }
