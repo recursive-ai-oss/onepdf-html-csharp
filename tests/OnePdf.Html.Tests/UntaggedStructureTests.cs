@@ -9,13 +9,13 @@ public class UntaggedStructureTests
 {
     private static string Convert(byte[] pdf) => PdfHtml.Convert(pdf, new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
 
-    private static byte[] Page(string content, double width = 400, double height = 800)
+    private static byte[] Page(string content, double width = 400, double height = 800, int rotate = 0)
     {
         List<string> bodies =
         [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>"),
+            string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Rotate {rotate} /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>"),
             RawPdf.Stream(string.Empty, content),
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
@@ -153,5 +153,103 @@ public class UntaggedStructureTests
         static StylePage P(string label, string title) => new([new StyleText(72, 700, 11, "Helvetica", label), new StyleText(100, 700, 11, "Helvetica", title), new StyleText(72, 660, 11, "Helvetica", "A body line that follows the label and says something about it in plain words.")]);
         string html = Convert(StylePdf.Build([P("a.", "Synoptic history"), P("b.", "Meteorological statistics")]));
         Assert.Equal(2, Regex.Count(html, "<li[ >]"));
+    }
+
+    private static string Bold(double x, double y, double size, string text) =>
+        string.Create(CultureInfo.InvariantCulture, $"BT /F2 {size} Tf {x} {y} Td ({text}) Tj ET\n");
+
+    private static string Body3(double size = 11)
+    {
+        string[] body = ["A paragraph of plain black text that fills the line out to the right edge of the column", "so the page has a measure, and it goes on for a few lines so that the typical", "pitch is known and the body size is plain to see."];
+        var c = new StringBuilder();
+        for (int i = 0; i < body.Length; i++)
+        {
+            c.Append(Text(72, 560 - i * 14, size, body[i]));
+        }
+
+        return c.ToString();
+    }
+
+    [Fact]
+    public void ANumberedSectionRanksBelowTheLargerTitleOfTheDocument()
+    {
+        var c = new StringBuilder(Bold(72, 740, 20, "A study of the thing"));
+        c.Append(Body3());
+        c.Append("0.2 0.4 0.8 rg BT /F2 11 Tf 72 620 Td (1. Background) Tj ET 0 g\n");
+        c.Append(Text(72, 600, 11, "More plain black text follows the numbered line and goes on."));
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.Matches("<h1[^>]*>[^<]*(<[^>]+>)*A study", html);
+        Assert.Matches("<h2[^>]*>[^<]*(<[^>]+>)*1\\. Background", html);
+    }
+
+    [Fact]
+    public void AnAddressSetInBoldAloneOnALineIsNotAHeading()
+    {
+        var c = new StringBuilder(Body3());
+        c.Append(Bold(72, 620, 14, "https://doi.org/10.5281/zenodo.1234567"));
+        c.Append(Text(72, 600, 11, "More plain black text follows and goes on."));
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.DoesNotMatch("<h[1-6]", html);
+    }
+
+    [Fact]
+    public void ABoldFieldValueAfterARegularLabelIsNotAHeading()
+    {
+        var c = new StringBuilder(Body3());
+        c.Append("BT /F1 11 Tf 72 620 Td (Licence: ) Tj /F2 11 Tf (Creative Commons Attribution International) Tj ET\n");
+        c.Append(Text(72, 600, 11, "More plain black text follows and goes on."));
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.DoesNotMatch("<h[1-6]", html);
+    }
+
+    [Fact]
+    public void ASlideTitleInTheTopBandIsAHeadingEvenWhenItIsOnlyALittleLargerThanTheBodyText()
+    {
+        var c = new StringBuilder();
+        c.Append(Bold(40, 500, 21, "Why the results matter"));
+        c.Append(Text(40, 400, 20, "Sharing is now mature"));
+        c.Append(Text(40, 360, 20, "Preprints are climbing fast"));
+        c.Append(Text(40, 320, 20, "Registration lags behind"));
+        c.Append(Text(300, 200, 40, "83%"));
+        string html = Convert(Page(c.ToString(), 720, 540));
+        Assert.Matches("<h2[^>]*>(<[^>]+>)*Why the results matter", html);
+        Assert.Equal(1, Regex.Count(html, "<h[1-6][ >]"));
+    }
+
+    [Fact]
+    public void AWidePageShownTurnedIsNotASlideSoItsTitleKeepsItsSizeLevel()
+    {
+        var c = new StringBuilder(Bold(40, 700, 20, "Visits by town"));
+        c.Append(Text(40, 670, 10, "The table below was compiled from the visit records of the year."));
+        c.Append(Text(40, 656, 10, "It lists each town and the visits made in it during the year."));
+        string html = Convert(Page(c.ToString(), 400, 800, rotate: 90));
+        Assert.Matches("<h1[ >]", html);
+    }
+
+    [Fact]
+    public void AHangingEntryOfTwoLinesIsOneParagraphWhenTheOtherEntriesOfThePageHang()
+    {
+        var c = new StringBuilder();
+        string[][] entries =
+        [
+            ["Alpha, A. B., and C. D. Beta. 1990. A long title that fills the line to the edge of it and", "goes on for a second line, with words to the end of it and", "a third line here."],
+            ["Gamma, E. F. 1991. Another long title that also fills the line out to the edge of it and", "continues on a second line, with words to the end of it and", "a third line."],
+            ["Delta, G. H. 1992. A third entry with a long title that also fills the line out to the edge", "on its second line, with words to the end of it and", "third line again."],
+            ["Epsilon, I. J. 1993. The two line entry with a long title that fills the line out to the edge", "of the column in two lines."],
+        ];
+        double y = 700;
+        foreach (string[] entry in entries)
+        {
+            for (int i = 0; i < entry.Length; i++)
+            {
+                c.Append(Text(i == 0 ? 72 : 100, y, 10, entry[i]));
+                y -= 12;
+            }
+
+            y -= 22;
+        }
+
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.Equal(4, Regex.Count(html, "<p[ >]"));
     }
 }

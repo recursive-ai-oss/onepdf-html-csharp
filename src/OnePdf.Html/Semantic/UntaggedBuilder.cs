@@ -208,6 +208,9 @@ internal sealed partial class UntaggedBuilder
         internal SNode Node { get; } = node;
 
         internal PdfRectangle Bounds { get; set; } = bounds;
+
+        /// <summary>The quarter turns of the text's direction on the page (see <c>PdfHtmlTextWord.Turn</c>): its lines stack across the box's width when this is odd.</summary>
+        internal int Turn { get; set; }
     }
 
     private double Body => _p.Stats.BodySize;
@@ -972,7 +975,9 @@ internal sealed partial class UntaggedBuilder
         return false;
     }
 
-    private bool IsSlidePage() => _p.Analysis.Width >= _p.Analysis.Height * 1.3 && _p.Analysis.Text.Blocks.Sum(static b => b.Lines.Sum(static l => l.Words.Count)) <= 400;
+    // A slide is made wide. A portrait page shown turned (/Rotate) or one whose text is set sideways is a page laid out for reading, not a slide.
+    private bool IsSlidePage() => _p.Analysis.Width >= _p.Analysis.Height * 1.3 && _p.Analysis.Page.Rotate % 360 == 0 && _p.Analysis.Text.Blocks.Sum(static b => b.Lines.Sum(static l => l.Words.Count)) <= 400
+        && !_p.Analysis.Text.Blocks.Any(static b => b.Lines.Any(static l => l.Words.Count > 0 && l.Words[0].Turn != 0));
 
     private double PageMaxSize()
     {
@@ -2020,7 +2025,7 @@ internal sealed partial class UntaggedBuilder
 
     // ------------------------------------------------------------------ flow
 
-    private void FlowAdd(SNode node, IReadOnlyList<PdfHtmlTextLine> lines)
+    private void FlowAdd(SNode node, List<PdfHtmlTextLine> lines)
     {
         double l = double.MaxValue;
         double b = double.MaxValue;
@@ -2035,7 +2040,7 @@ internal sealed partial class UntaggedBuilder
         }
 
         node.Order = _currentOrder;
-        _flow.Add(new Flow(node, new PdfRectangle(l, b, r, t)));
+        _flow.Add(new Flow(node, new PdfRectangle(l, b, r, t)) { Turn = lines.Count > 0 && lines[0].Words.Count > 0 ? lines[0].Words[0].Turn & 3 : 0 });
     }
 
     private void FlowAdd(SNode node, PdfRectangle bounds)
