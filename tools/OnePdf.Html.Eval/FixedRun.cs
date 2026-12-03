@@ -248,24 +248,27 @@ internal static class FixedRun
             else if (ext is ".html" or ".htm" or ".css")
             {
                 string text = File.ReadAllText(f);
-                int at = 0;
-                while ((at = text.IndexOf("data:font/", at, StringComparison.Ordinal)) >= 0 || (at = text.IndexOf("data:application/font", Math.Max(at, 0), StringComparison.Ordinal)) >= 0)
+                foreach (string prefix in new[] { "data:font/", "data:application/font" })
                 {
-                    int start = text.IndexOf("base64,", at, StringComparison.Ordinal);
-                    if (start < 0)
+                    int at = 0;
+                    while ((at = text.IndexOf(prefix, at, StringComparison.Ordinal)) >= 0)
                     {
-                        break;
-                    }
+                        int start = text.IndexOf("base64,", at, StringComparison.Ordinal);
+                        if (start < 0)
+                        {
+                            break;
+                        }
 
-                    start += 7;
-                    int end = start;
-                    while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '+' or '/' or '='))
-                    {
-                        end++;
-                    }
+                        start += 7;
+                        int end = start;
+                        while (end < text.Length && (char.IsAsciiLetterOrDigit(text[end]) || text[end] is '+' or '/' or '='))
+                        {
+                            end++;
+                        }
 
-                    total += (end - start) * 3L / 4;
-                    at = end;
+                        total += (end - start) * 3L / 4;
+                        at = end;
+                    }
                 }
             }
         }
