@@ -165,6 +165,17 @@ public class OcrTests
         Assert.Equal(PdfHtmlTextLayerVerdict.Empty, Assess(pdf).Verdict);
     }
 
+    [Fact]
+    public void TinyImagesAreNotAScan()
+    {
+        // The colour-space page has three 2 by 2 pictures and no text. They cannot hold a page of text, so the page is not drawn for
+        // a check and not given to the recogniser.
+        PdfHtmlTextLayerAssessment a = Assess(File.ReadAllBytes(TestData.Of("generated", "colour-spaces.pdf")));
+        Assert.Equal(PdfHtmlTextLayerVerdict.Empty, a.Verdict);
+        Assert.False(a.NeedsRecognition);
+        Assert.Equal("empty-page", a.Code);
+    }
+
     [Theory]
     [InlineData("scan-article.pdf")]
     [InlineData("scan-tables.pdf")]
