@@ -65,7 +65,7 @@ internal static class SemanticRenderer
         string? href = null;
         foreach (SRun r in runs)
         {
-            if (r.Text.Length == 0 && r.NoteTarget is null)
+            if (r.Text.Length == 0 && r.NoteTarget is null && r.Inline is null)
             {
                 continue;
             }
@@ -137,7 +137,11 @@ internal static class SemanticRenderer
                 node = b.Add(node, "em");
             }
 
-            if (r.Text.Length > 0)
+            if (r.Inline is { } pic)
+            {
+                b.Add(node, "img", ("src", pic.Get("src") ?? string.Empty), ("alt", pic.Get("alt") ?? string.Empty));
+            }
+            else if (r.Text.Length > 0)
             {
                 b.AddText(node, r.Text);
             }

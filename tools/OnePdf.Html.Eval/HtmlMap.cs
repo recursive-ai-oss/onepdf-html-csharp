@@ -38,7 +38,7 @@ internal static class HtmlMap
             }
             else if (k is JsonObject)
             {
-                Node? n = MapElement(k);
+                Node? n = MapElement(k, el["t"]?.GetValue<string>());
                 if (n is not null)
                 {
                     into.Add(n);
@@ -49,7 +49,9 @@ internal static class HtmlMap
 
     private static string? A(JsonNode el, string name) => el["a"]?[name]?.GetValue<string>();
 
-    private static Node? MapElement(JsonNode el)
+    private static readonly HashSet<string> TextHosts = ["p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "span", "a", "em", "strong", "b", "i", "sup", "sub", "code", "dt", "dd", "caption", "figcaption"];
+
+    private static Node? MapElement(JsonNode el, string? parentTag = null)
     {
         string tag = el["t"]!.GetValue<string>();
         string? role = A(el, "role");
@@ -114,6 +116,12 @@ internal static class HtmlMap
 
                 return n;
             case "img":
+                if (parentTag is not null && TextHosts.Contains(parentTag))
+                {
+                    // A picture set in a line of text is part of the line; the tags do not count it as a figure, so neither does the map.
+                    return null;
+                }
+
                 n = new Node("Figure");
                 n.Attrs["alt"] = A(el, "alt") ?? "";
                 return n;

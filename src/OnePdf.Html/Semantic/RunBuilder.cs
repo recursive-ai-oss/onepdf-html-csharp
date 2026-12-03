@@ -92,7 +92,7 @@ internal sealed class RunBuilder
     }
 
     private static bool SameStyle(SRun r, in RunStyle s) =>
-        r.Bold == s.Bold && r.Italic == s.Italic && r.Kind == s.Kind && r.Href == s.Href && r.Lang == s.Lang && r.Family == s.Family;
+        r.Inline is null && r.Bold == s.Bold && r.Italic == s.Italic && r.Kind == s.Kind && r.Href == s.Href && r.Lang == s.Lang && r.Family == s.Family;
 
     private void DropLastChar()
     {

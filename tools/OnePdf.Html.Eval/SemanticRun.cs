@@ -2,7 +2,7 @@ using OnePdf;
 
 namespace OnePdf.Html.Eval;
 
-internal sealed record SemRow(string Category, string File, string Converter, bool Ok, string Error, Dictionary<string, Tally> Tallies, TextMetrics.Score Text, double Millis, long Bytes);
+internal sealed record SemRow(string Category, string File, string Converter, bool Ok, string Error, Dictionary<string, Tally> Tallies, TextMetrics.Score Text, double Millis, long Bytes, Uncovered Uncovered = default);
 
 /// <summary>
 /// The semantic measurement. The truth for each file is a tree (a PDF's own tags, or a document built in code). The file is converted
@@ -68,6 +68,7 @@ internal static class SemanticRun
                 TextMetrics.Score text = TextMetrics.Score.Missing(truthText);
                 string error = r.Error;
                 bool ok = false;
+                Uncovered uncovered = default;
                 if (r.Ok && r.Html is not null)
                 {
                     try
@@ -75,7 +76,7 @@ internal static class SemanticRun
                         Node found = HtmlMap.Map(Dom.Read(chrome, r.Html));
                         Structure.Coalesce(found);
                         List<Item> foundItems = Structure.Items(found);
-                        tallies = StructureScore.Score(truthItems, foundItems, !o.Tagged);
+                        tallies = StructureScore.Score(truthItems, foundItems, !o.Tagged, out uncovered);
                         Dump(o, id, c.Name, truthItems, foundItems);
                         text = TextMetrics.ScorePage(truthText, Structure.Text(found));
                         ok = true;
@@ -91,7 +92,7 @@ internal static class SemanticRun
                     tallies = StructureScore.Score(truthItems, [], !o.Tagged);
                 }
 
-                rows.Add(new SemRow(category, id, c.Name, ok, error, tallies, text, r.Millis, r.Bytes));
+                rows.Add(new SemRow(category, id, c.Name, ok, error, tallies, text, r.Millis, r.Bytes, uncovered));
             }
         }
 
@@ -202,6 +203,25 @@ internal static class SemanticRun
         }
 
         sb.AppendLine();
+        sb.AppendLine("## Found text the truth does not cover: share of found heading/paragraph/list-item/caption/note characters, left out of the structure score (see README)");
+        sb.AppendLine();
+        sb.AppendLine("| category | " + string.Join(" | ", names) + " |");
+        sb.AppendLine("|---|" + string.Concat(names.Select(_ => "---:|")));
+        foreach (string cat in categories.Append("**overall**"))
+        {
+            bool all = cat == "**overall**";
+            sb.Append($"| {cat} |");
+            foreach (string n in names)
+            {
+                SemRow[] sel = [.. rows.Where(r => (all || r.Category == cat) && r.Converter == n)];
+                long chars = sel.Sum(r => r.Uncovered.Chars), total = sel.Sum(r => r.Uncovered.TotalChars);
+                sb.Append($" {(total == 0 ? 0 : 100.0 * chars / total):0.0} % ({sel.Sum(r => r.Uncovered.Items)} items) |");
+            }
+
+            sb.AppendLine();
+        }
+
+        sb.AppendLine();
         sb.AppendLine("## Failures");
         sb.AppendLine();
         foreach (string n in names)
@@ -217,12 +237,13 @@ internal static class SemanticRun
 
     private static string FilesCsv(List<SemRow> rows)
     {
-        var sb = new StringBuilder("category,file,converter,ok,structure_f1,truth_items,found_items,matched,content_error,order_error,millis,bytes,error\n");
+        var sb = new StringBuilder("category,file,converter,ok,structure_f1,truth_items,found_items,matched,content_error,order_error,uncovered_items,uncovered_chars,text_chars,millis,bytes,error\n");
         foreach (SemRow r in rows)
         {
             Tally t = Total([r], null);
             sb.AppendLine(string.Join(',', r.Category, r.File, r.Converter, r.Ok ? "1" : "0", t.F1.ToString("0.0000", CultureInfo.InvariantCulture), t.Truth, t.Found, t.Matched,
                 r.Text.ContentRate.ToString("0.0000", CultureInfo.InvariantCulture), r.Text.OrderRate.ToString("0.0000", CultureInfo.InvariantCulture),
+                r.Uncovered.Items, r.Uncovered.Chars, r.Uncovered.TotalChars,
                 r.Millis.ToString("0", CultureInfo.InvariantCulture), r.Bytes, r.Error.Replace(',', ';').Replace('\n', ' ')));
         }
 

@@ -78,6 +78,8 @@ A figure is scored by presence and position (its place among the figures in docu
 
 Before scoring, both trees are coalesced the same way: sibling captions with nothing between them become one caption (producers tag each line of a caption), and sibling links with nothing between them and the same target, or none, become one link (producers tag each fragment of an address). Running heads and feet marked with `doc-pageheader` / `doc-pagefooter` are artifacts, as the tags' own artifacts are. The items compared are written to `items/<file>.<converter>.truth.txt` and `.found.txt` in the results folder.
 
+A real producer's tags often cover only part of a page (running heads, side text, captions it forgot). The truth is what the tags cover. A found heading, paragraph, list item, caption or note whose text shares fewer than half of its four-character runs with the truth's text is about text the truth says nothing on, so it is neither a hit nor an extra; the same rule applies to every converter and to both input modes. The results report that share (per category, and per file in `semantic-files.csv`: `uncovered_items`, `uncovered_chars`, `text_chars`). Content and order error are not filtered, so text outside the tags still counts there. A small picture inside a line of text (`img` in a paragraph, list item, cell, heading or span) is part of the line and not a figure in either tree.
+
 Results: `semantic-results.md`, `semantic-files.csv`.
 
 ### Other converters

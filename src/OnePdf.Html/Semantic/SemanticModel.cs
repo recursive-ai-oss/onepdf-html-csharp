@@ -40,8 +40,11 @@ internal sealed class SRun
     /// <summary>The id the note marker itself carries, so the note can link back.</summary>
     internal string? NoteSourceId;
 
+    /// <summary>A small picture that sits in the text (a formula part, a symbol); the run holds an <c>img</c> node and no text.</summary>
+    internal SNode? Inline;
+
     internal bool SameStyle(SRun o) =>
-        Bold == o.Bold && Italic == o.Italic && Kind == o.Kind && Href == o.Href && Lang == o.Lang && Family == o.Family
+        Inline is null && o.Inline is null && Bold == o.Bold && Italic == o.Italic && Kind == o.Kind && Href == o.Href && Lang == o.Lang && Family == o.Family
         && NoteTarget is null && o.NoteTarget is null;
 }
 

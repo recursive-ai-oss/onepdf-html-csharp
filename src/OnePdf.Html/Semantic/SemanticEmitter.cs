@@ -86,8 +86,23 @@ internal sealed class SemanticEmitter : PageEmitter
         page.Footer.AddRange(extra.Footer);
         page.Asides.AddRange(extra.Asides);
 
-        // Tagged elements with no text of their own (a figure) take the order of the element before them.
+        // The document element (and any wrapper that writes no element of its own) would hold the whole tagged part as one block: open it, so the
+        // text the tree left out can go between its children.
         var tagged = page.Blocks;
+        for (int i = 0; i < tagged.Count;)
+        {
+            SNode w = tagged[i];
+            if (w.Tag.Length == 0 && w.Runs is not { Count: > 0 } && w.Kids.Count > 0)
+            {
+                tagged.RemoveAt(i);
+                tagged.InsertRange(i, w.Kids);
+                continue;
+            }
+
+            i++;
+        }
+
+        // Tagged elements with no text of their own (a figure) take the order of the element before them.
         var orderOf = new int[tagged.Count];
         int last = 0;
         for (int i = 0; i < tagged.Count; i++)

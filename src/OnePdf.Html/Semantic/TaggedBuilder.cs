@@ -43,6 +43,12 @@ internal sealed class TaggedBuilder
         internal string? Label;
         internal bool ActualDone;
         internal bool DropText;
+
+        /// <summary>For a figure: the area its vector paths cover (output space), or null.</summary>
+        internal PdfRectangle? Vector;
+
+        /// <summary>For a figure: some marked content of it is on the page, whatever it draws.</summary>
+        internal bool HasContent;
     }
 
     private TaggedBuilder(SemanticPageContext context, PageObjects objects, TagIndex tags)
@@ -591,9 +597,30 @@ internal sealed class TaggedBuilder
         }
     }
 
-    private static void FinishFigure(Frame f)
+    private void FinishFigure(Frame f)
     {
         SNode fig = f.Sn!;
+        if (f.Vector is { } where)
+        {
+            // A figure has no text to say where it stands in the reading order: it goes after the last text block that lies above it and shares some of its width.
+            int after = BlockAbove(where);
+            if (after >= 0)
+            {
+                if (fig.Order < 0)
+                {
+                    fig.Order = after + 1;
+                }
+
+                foreach (Frame anc in _frames)
+                {
+                    if (anc.Sn is { } up && (up.Order < 0 || after + 1 < up.Order))
+                    {
+                        up.Order = after + 1;
+                    }
+                }
+            }
+        }
+
         string? alt = !string.IsNullOrWhiteSpace(f.Node.Alt) ? f.Node.Alt : f.Node.ActualText;
         SNode? img = fig.Kids.Find(static k => k.Tag == "img");
         if (img is not null)
@@ -603,6 +630,15 @@ internal sealed class TaggedBuilder
                 img.Set("alt", alt);
             }
         }
+        else if (f.Vector is { } area && CutFigure(fig, area, alt))
+        {
+            // A drawing made of paths: its area is cut from the page picture.
+        }
+        else if (alt is null && f.HasContent)
+        {
+            // Something is drawn that is neither a picture nor paths we can cut out (a shading, say): the figure stays, empty, so the reader still meets it.
+            fig.Set("class", "figure-empty");
+        }
         else if (alt is not null)
         {
             // No picture to show (a drawing made of paths): the figure is still there for a reader, with its description.
@@ -610,9 +646,92 @@ internal sealed class TaggedBuilder
         }
     }
 
+    private int BlockAbove(PdfRectangle area)
+    {
+        IReadOnlyList<PdfHtmlTextBlock> blocks = _p.Analysis.Text.Blocks;
+        double topUp = _p.Analysis.Height - area.Bottom;
+        int best = -1;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            PdfRectangle b = blocks[i].Bounds;
+            if (b.Bottom >= topUp - 1 && b.Right > area.Left && b.Left < area.Right)
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>Writes the page picture of a vector figure's area as the figure's image. False when the area is too small or too much of the page, or the page cannot be drawn.</summary>
+    private bool CutFigure(SNode fig, PdfRectangle area, string? alt)
+    {
+        EmitContext c = _p.Context;
+        PdfHtmlPageAnalysis a = c.Analysis;
+        double w = area.Right - area.Left;
+        double h = area.Top - area.Bottom;
+        if (w < 24 || h < 24 || w * h > a.Width * a.Height * 0.85)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!_rasterTried)
+            {
+                _rasterTried = true;
+                _rasterDpi = PageRasterizer.FitDpi(c.Options.RasterDpi, a.Width, a.Height, c.Options.MaxRasterPixels);
+                _raster = c.Document.RenderPage(a.PageIndex, _rasterDpi, c.CancellationToken);
+            }
+        }
+        catch (OneImage.ImageException ex)
+        {
+            c.Report(PdfSeverity.Error, "raster-failed", "the page picture could not be drawn: " + ex.Message);
+        }
+
+        if (_raster is null)
+        {
+            return false;
+        }
+
+        SNode? img = SemanticImages.RegionImage(c, _raster, _rasterDpi, area, alt);
+        if (img is null)
+        {
+            return false;
+        }
+
+        fig.Kids.Add(img);
+        return true;
+    }
+
+    private bool _rasterTried;
+    private double _rasterDpi;
+    private OneImage.Image? _raster;
+
     // ------------------------------------------------------------------ content
 
+    private readonly List<(SNode Host, SNode Image)> _deferred = [];
+
     private void Content(int mcid)
+    {
+        ContentCore(mcid);
+
+        // A picture in a line comes after the words of the same marked content, which is where it was drawn in the common case of text then picture.
+        foreach ((SNode host, SNode img) in _deferred)
+        {
+            host.Runs ??= [];
+            if (!_builders.ContainsKey(host))
+            {
+                _builders[host] = new RunBuilder(host.Runs);
+            }
+
+            host.Runs.Add(new SRun { Inline = img, SpaceBefore = host.Runs.Count > 0 });
+        }
+
+        _deferred.Clear();
+    }
+
+    private void ContentCore(int mcid)
     {
         if (_frames.Count == 0 || !_done.Add(mcid))
         {
@@ -632,6 +751,21 @@ internal sealed class TaggedBuilder
             }
         }
 
+        {
+            Frame? vf = _frames.FindLast(static f => f.Std == "Figure");
+            if (vf is not null)
+            {
+                vf.HasContent = true;
+            }
+
+            if (vf is not null && _objects.PathBounds.TryGetValue(mcid, out PdfRectangle pb))
+            {
+                vf.Vector = vf.Vector is { } o
+                    ? new PdfRectangle(Math.Min(o.Left, pb.Left), Math.Min(o.Bottom, pb.Bottom), Math.Max(o.Right, pb.Right), Math.Max(o.Top, pb.Top))
+                    : pb;
+            }
+        }
+
         if (_images.TryGetValue(mcid, out List<PageImage>? images))
         {
             foreach (PageImage im in images)
@@ -646,10 +780,15 @@ internal sealed class TaggedBuilder
         }
 
         // Remember where the top-level element's text first stands in the page's reading order, so text the tree leaves out can be put among it.
-        Frame? outer = _frames.Find(static f => f.Sn is not null);
-        if (outer?.Sn is { } top && _lineBlock.TryGetValue(words[0].Line, out int blockIndex) && (top.Order < 0 || blockIndex < top.Order))
+        if (_lineBlock.TryGetValue(words[0].Line, out int blockIndex))
         {
-            top.Order = blockIndex;
+            foreach (Frame anc in _frames)
+            {
+                if (anc.Sn is { } top && (top.Order < 0 || blockIndex < top.Order))
+                {
+                    top.Order = blockIndex;
+                }
+            }
         }
 
         foreach (Frame fr in _frames)
@@ -854,7 +993,34 @@ internal sealed class TaggedBuilder
             }
         }
 
+        if (fig is not null)
+        {
+            PdfRectangle b = im.Bounds;
+            fig.Vector = fig.Vector is { } o
+                ? new PdfRectangle(Math.Min(o.Left, b.Left), Math.Min(o.Bottom, b.Bottom), Math.Max(o.Right, b.Right), Math.Max(o.Top, b.Top))
+                : b;
+        }
+
         string? alt = fig is not null && !string.IsNullOrWhiteSpace(fig.Node.Alt) ? fig.Node.Alt : null;
+        if (fig is null && h < _p.Stats.BodySize * 2.2 && w < _p.Stats.BodySize * 8 && _frames.Count > 0 && ParentBlock() is { } textBlock && (textBlock.IsText || textBlock.Std is "Sect" or "Section" or "Art" or "Part" or "Div" or "Document" or "NonStruct"))
+        {
+            // A small picture inside running text (a symbol, a piece of a formula) is part of the line, not a figure of its own.
+            SNode? small = SemanticImages.Image(_p.Context, im, null);
+            if (small is not null)
+            {
+                SNode host = textBlock.IsText ? textBlock.Sn! : Implicit(textBlock.Sn!, textBlock.Node, "p");
+                if (host.Runs is null)
+                {
+                    host.Runs = [];
+                    _builders[host] = new RunBuilder(host.Runs);
+                }
+
+                _deferred.Add((host, small));
+            }
+
+            return;
+        }
+
         if (fig is null)
         {
             // A picture outside any figure: the tree calls it something else (a span, a paragraph). It is kept, with the text of its element as alternative text if any.
@@ -937,7 +1103,7 @@ internal sealed class TaggedBuilder
         return n.Tag switch
         {
             "td" or "th" or "tr" or "img" or "input" or "a" or "hr" or "br" => false,
-            "figure" => n.Get("aria-label") is null && n.Get("role") is null,
+            "figure" => n.Get("aria-label") is null && n.Get("role") is null && n.Get("class") is null,
             _ => true,
         };
     }

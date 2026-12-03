@@ -55,6 +55,9 @@ internal sealed class PageObjects
 
     internal List<PageImage> Images { get; } = [];
 
+    /// <summary>The area the vector paths of each marked-content id cover (output space), so a figure drawn with paths can be cut from the page picture.</summary>
+    internal Dictionary<int, PdfRectangle> PathBounds { get; } = [];
+
     internal List<PageField> Fields { get; } = [];
 
     internal List<PageNote> Notes { get; } = [];
@@ -77,6 +80,11 @@ internal sealed class PageObjects
     {
         var device = new ImageCollector(a.Height);
         a.DisplayList.Replay(device);
+        foreach (KeyValuePair<int, PdfRectangle> kv in device.Paths)
+        {
+            PathBounds[kv.Key] = kv.Value;
+        }
+
         foreach (PageImage i in device.Images)
         {
             if (Images.Count >= MaxObjects)
@@ -160,6 +168,56 @@ internal sealed class PageObjects
         internal ImageCollector(double height) => _height = height;
 
         internal List<PageImage> Images { get; } = [];
+
+        internal Dictionary<int, PdfRectangle> Paths { get; } = [];
+
+        public override void FillPath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => AddPath(path, state, 0);
+
+        public override void StrokePath(in PdfPath path, in PdfGraphicsState state) => AddPath(path, state, Math.Max(0, state.LineWidth) / 2);
+
+        public override void FillStrokePath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => AddPath(path, state, Math.Max(0, state.LineWidth) / 2);
+
+        private void AddPath(in PdfPath path, in PdfGraphicsState state, double grow)
+        {
+            int mcid = CurrentMcid();
+            if (mcid < 0 || (!Paths.ContainsKey(mcid) && Paths.Count >= MaxObjects))
+            {
+                return;
+            }
+
+            PdfBounds b = state.Ctm.TransformBounds(path.ControlBounds());
+            double x0 = b.Left - grow;
+            double x1 = b.Right + grow;
+            double y0 = _height - b.Top - grow;
+            double y1 = _height - b.Bottom + grow;
+            if (!double.IsFinite(x0 + x1 + y0 + y1))
+            {
+                return;
+            }
+
+            if (Paths.TryGetValue(mcid, out PdfRectangle old))
+            {
+                x0 = Math.Min(x0, old.Left);
+                x1 = Math.Max(x1, old.Right);
+                y0 = Math.Min(y0, old.Bottom);
+                y1 = Math.Max(y1, old.Top);
+            }
+
+            Paths[mcid] = new PdfRectangle(x0, y0, x1, y1);
+        }
+
+        private int CurrentMcid()
+        {
+            for (int i = _mcids.Count - 1; i >= 0; i--)
+            {
+                if (_mcids[i] >= 0)
+                {
+                    return _mcids[i];
+                }
+            }
+
+            return -1;
+        }
 
         public override void BeginMarkedContent(string tag, PdfDictionary? properties)
         {

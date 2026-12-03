@@ -53,7 +53,7 @@ internal static class RawPdf
         return Assemble(bodies);
     }
 
-    private static byte[] Assemble(List<string> bodies)
+    internal static byte[] Assemble(List<string> bodies)
     {
         var sb = new StringBuilder("%PDF-1.7\n");
         var offsets = new List<int>();

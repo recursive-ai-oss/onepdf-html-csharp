@@ -382,6 +382,9 @@ internal static class Structure
     private static int Span(Node cell, string key) => int.TryParse(cell.Attr(key), NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v > 0 ? v : 1;
 }
 
+/// <summary>Found text items the truth does not cover, with their characters and the characters of all found text items.</summary>
+internal readonly record struct Uncovered(int Items, long Chars, long TotalChars);
+
 /// <summary>Counts of truth items, found items and matches for one kind.</summary>
 internal readonly record struct Tally(long Truth, long Found, long Matched)
 {
@@ -403,8 +406,17 @@ internal static class StructureScore
     /// common subsequence), and an item matches when its attributes are equal (nesting depth, heading level, table position and
     /// spans, header or data) and its text is at least 80 % similar by edit distance; a link whose truth has no target matches any target.
     /// </summary>
-    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence = false)
+    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence = false) => Score(truth, found, figuresByPresence, out _);
+
+    /// <summary>
+    /// As <see cref="Score(List{Item}, List{Item}, bool)"/>, and says how many text items (and characters) of the found side were left out because
+    /// the truth does not cover them. A partly tagged page has truth only for what its tags cover; a found heading, paragraph, list item, caption or note
+    /// whose text shares fewer than half of its four-character runs with the truth's text is about text the truth is silent on, so it is neither a hit
+    /// nor an extra. The same rule applies to every converter. Content and order error still see all of the text.
+    /// </summary>
+    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence, out Uncovered uncovered)
     {
+        found = DropUncovered(truth, found, out uncovered);
         var result = new Dictionary<string, Tally>();
         if (figuresByPresence)
         {
@@ -434,6 +446,57 @@ internal static class StructureScore
         }
 
         return result;
+    }
+
+    private static readonly HashSet<string> TextKinds = ["Heading", "Paragraph", "ListItem", "Caption", "Note"];
+
+    private static List<Item> DropUncovered(List<Item> truth, List<Item> found, out Uncovered uncovered)
+    {
+        var grams = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Item t in truth)
+        {
+            string q = Squash(t.Text);
+            for (int i = 0; i + 4 <= q.Length; i++)
+            {
+                grams.Add(q.Substring(i, 4));
+            }
+        }
+
+        var kept = new List<Item>(found.Count);
+        int items = 0;
+        long chars = 0, all = 0;
+        foreach (Item f in found)
+        {
+            string q = Squash(f.Text);
+            if (TextKinds.Contains(f.Kind))
+            {
+                all += q.Length;
+            }
+
+            if (TextKinds.Contains(f.Kind) && q.Length >= 4)
+            {
+                int hit = 0, n = q.Length - 3;
+                for (int i = 0; i < n; i++)
+                {
+                    if (grams.Contains(q.Substring(i, 4)))
+                    {
+                        hit++;
+                    }
+                }
+
+                if (hit * 2 < n)
+                {
+                    items++;
+                    chars += q.Length;
+                    continue;
+                }
+            }
+
+            kept.Add(f);
+        }
+
+        uncovered = new Uncovered(items, chars, all);
+        return kept;
     }
 
     private static long Lcs(Item[] t, Item[] f)
