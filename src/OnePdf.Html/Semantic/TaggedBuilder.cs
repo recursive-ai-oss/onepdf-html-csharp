@@ -695,7 +695,7 @@ internal sealed class TaggedBuilder
             host.Runs ??= [];
             if (!_builders.ContainsKey(host))
             {
-                _builders[host] = new RunBuilder(host.Runs);
+                _builders[host] = new RunBuilder(host.Runs, _p.Stats.Vocabulary);
             }
 
             host.Runs.Add(new SRun { Inline = img, SpaceBefore = host.Runs.Count > 0 });
@@ -778,7 +778,7 @@ internal sealed class TaggedBuilder
         if (target.Runs is null)
         {
             target.Runs = [];
-            _builders[target] = new RunBuilder(target.Runs);
+            _builders[target] = new RunBuilder(target.Runs, _p.Stats.Vocabulary);
         }
 
         RunBuilder rb = _builders[target];
@@ -985,7 +985,7 @@ internal sealed class TaggedBuilder
                 if (host.Runs is null)
                 {
                     host.Runs = [];
-                    _builders[host] = new RunBuilder(host.Runs);
+                    _builders[host] = new RunBuilder(host.Runs, _p.Stats.Vocabulary);
                 }
 
                 _deferred.Add((host, small));

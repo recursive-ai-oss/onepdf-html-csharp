@@ -330,7 +330,7 @@ internal sealed partial class UntaggedBuilder
                 var labels = new SNode("span");
                 labels.Set("class", "figure-text");
                 labels.Runs = [];
-                var rb = new RunBuilder(labels.Runs);
+                var rb = new RunBuilder(labels.Runs, _p.Stats.Vocabulary);
                 var plain = new RunStyle(false, false, RunKind.Normal, null, null, null);
                 foreach (PdfHtmlTextLine line in ordered)
                 {

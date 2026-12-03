@@ -84,6 +84,7 @@ internal static class SemanticRun
                         List<Item> foundItems = Structure.Items(found);
                         tallies = StructureScore.Score(truthItems, foundItems, !o.Tagged, out uncovered);
                         Dump(o, id, c.Name, truthItems, foundItems);
+                        DumpText(o, id, c.Name, truthText, Structure.Text(found));
                         text = TextMetrics.ScorePage(truthText, Structure.Text(found));
                         ok = true;
                     }
@@ -117,6 +118,15 @@ internal static class SemanticRun
         static string Line(Item i) => i.Kind + " [" + i.Attrs + "] " + i.Text;
         File.WriteAllLines(Path.Combine(dir, id + "." + converter + ".truth.txt"), truth.Select(Line));
         File.WriteAllLines(Path.Combine(dir, id + "." + converter + ".found.txt"), found.Select(Line));
+    }
+
+    /// <summary>Writes the two texts the content and order errors compare, so a score can be traced to the words behind it.</summary>
+    private static void DumpText(Options o, string id, string converter, string truth, string found)
+    {
+        string dir = Path.Combine(o.Results, "items");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, id + "." + converter + ".truth.text"), truth);
+        File.WriteAllText(Path.Combine(dir, id + "." + converter + ".found.text"), found);
     }
 
     private static string Untag(string source, string target)

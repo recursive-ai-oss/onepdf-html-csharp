@@ -1,0 +1,122 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace OnePdf.Html.Tests;
+
+/// <summary>Structure read from layout alone: bullets drawn as shapes, hanging entries, centred title lines, the title of a slide.</summary>
+public class UntaggedStructureTests
+{
+    private static string Convert(byte[] pdf) => PdfHtml.Convert(pdf, new PdfHtmlOptions { Fonts = PdfHtmlFontMode.CssFamilies });
+
+    private static byte[] Page(string content, double width = 400, double height = 800)
+    {
+        List<string> bodies =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+            RawPdf.Stream(string.Empty, content),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ];
+        return RawPdf.Assemble(bodies);
+    }
+
+    private static string Text(double x, double y, double size, string text) =>
+        string.Create(CultureInfo.InvariantCulture, $"BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET\n");
+
+    // A filled disc of the given radius, as the four curves a browser draws a list marker with.
+    private static string Disc(double cx, double cy, double r)
+    {
+        const double k = 0.5523;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{cx + r} {cy} m {cx + r} {cy + k * r} {cx + k * r} {cy + r} {cx} {cy + r} c {cx - k * r} {cy + r} {cx - r} {cy + k * r} {cx - r} {cy} c {cx - r} {cy - k * r} {cx - k * r} {cy - r} {cx} {cy - r} c {cx + k * r} {cy - r} {cx + r} {cy - k * r} {cx + r} {cy} c f\n");
+    }
+
+    [Fact]
+    public void ABulletDrawnAsAShapeMakesAListItem()
+    {
+        var c = new StringBuilder();
+        string[] items = ["Front end in plain script", "Storage in the browser", "Server with the standard library"];
+        for (int i = 0; i < items.Length; i++)
+        {
+            double y = 700 - i * 16;
+            c.Append(Disc(78, y + 3.5, 2));
+            c.Append(Text(90, y, 11, items[i]));
+        }
+
+        string html = Convert(Page(c.ToString()));
+        Assert.Matches("<ul[^>]*>", html);
+        Assert.Equal(3, Regex.Count(html, "<li[ >]"));
+        Assert.Matches("<li[^>]*>(<[^>]+>)*Storage in the browser", html);
+    }
+
+    [Fact]
+    public void ADiscThatSitsInsideTheTextIsNotABullet()
+    {
+        var c = new StringBuilder();
+        c.Append(Text(72, 700, 11, "A line of text with a dot far to its right"));
+        c.Append(Disc(300, 703, 2));
+        string html = Convert(Page(c.ToString()));
+        Assert.DoesNotContain("<ul", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEntryWithIndentedLinesAfterItsFirstIsOneParagraph()
+    {
+        var c = new StringBuilder();
+        string[][] entries =
+        [
+            ["Smith, J. and R. Jones. 2001. The migration of small birds across the", "northern plains in spring. Journal of Birds 12:1-9."],
+            ["Lee, K. 1999. Nesting success of ground birds in grazed and ungrazed", "pastures. Journal of Birds 10:44-51."],
+            ["Wong, P. and T. Ng. 2004. Counts of breeding birds along roadside routes in", "the northern states. Journal of Birds 15:100-112."],
+        ];
+        double y = 700;
+        foreach (string[] e in entries)
+        {
+            c.Append(Text(72, y, 11, e[0]));
+            c.Append(Text(90, y - 14, 11, e[1]));
+            y -= 28;
+        }
+
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.Equal(3, Regex.Count(html, "<p[ >]"));
+        Assert.Matches("<p[^>]*>[^<]*Smith[^<]*northern plains in spring\\.", html);
+    }
+
+    [Fact]
+    public void CentredLinesOfDifferentLengthAreSeparateParagraphs()
+    {
+        var c = new StringBuilder();
+        c.Append(Text(150, 700, 11, "Effects of management on birds"));
+        c.Append(Text(190, 686, 11, "Nelson's sparrow"));
+        c.Append(Text(165, 672, 11, "Prairie research centre"));
+        string html = Convert(Page(c.ToString()));
+        Assert.Equal(3, Regex.Count(html, "<p[ >]"));
+    }
+
+    [Fact]
+    public void ASlideHasOneTitleAndItsBodyTextIsNotHeadings()
+    {
+        var c = new StringBuilder();
+        c.Append(Text(40, 480, 28, "Results of the survey"));
+        c.Append(Text(40, 400, 20, "Sharing is now mature"));
+        c.Append(Text(40, 360, 20, "Preprints are climbing fast"));
+        string html = Convert(Page(c.ToString(), 720, 540));
+        Assert.Matches("<h2[^>]*>Results of the survey</h2>", html);
+        Assert.Equal(1, Regex.Count(html, "<h[1-6][ >]"));
+    }
+
+    [Fact]
+    public void ALineEndHyphenStaysInACompoundTheDocumentSpellsWithOneAndGoesFromABrokenWord()
+    {
+        var c = new StringBuilder();
+        c.Append(Text(72, 700, 11, "The column-averaged mixing ratio and the retrieval of it are the aim of the"));
+        c.Append(Text(72, 686, 11, "mission, and the column-"));
+        c.Append(Text(72, 672, 11, "averaged value is read from the re-"));
+        c.Append(Text(72, 658, 11, "trieval step of the processing chain."));
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.Contains("column-averaged value", html, StringComparison.Ordinal);
+        Assert.Contains("the retrieval step", html, StringComparison.Ordinal);
+    }
+}

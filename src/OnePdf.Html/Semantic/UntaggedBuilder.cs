@@ -791,6 +791,12 @@ internal sealed partial class UntaggedBuilder
             return 0;
         }
 
+        // A slide has one title: the largest text on the page. Its other text is large because slides are read from afar, not because it heads anything.
+        if (IsSlidePage())
+        {
+            return size >= Body * 1.12 && size >= PageMaxSize() * 0.85 && lines.Count <= 3 && lines[0].Bounds.Top >= _p.Analysis.Height * 0.6 ? 2 : 0;
+        }
+
         if (size >= Body * 1.12)
         {
             return _p.Stats.LevelOf(size, allBold);
@@ -804,10 +810,32 @@ internal sealed partial class UntaggedBuilder
         return 0;
     }
 
+    private double _pageMax = -1;
+
+    // Landscape pages with little text on them (slides and posters) are laid out to be read from a distance.
+    private bool IsSlidePage() => _p.Analysis.Width >= _p.Analysis.Height * 1.3 && _p.Analysis.Text.Blocks.Sum(static b => b.Lines.Sum(static l => l.Words.Count)) <= 400;
+
+    private double PageMaxSize()
+    {
+        if (_pageMax < 0)
+        {
+            _pageMax = 0;
+            foreach (PdfHtmlTextBlock b in _p.Analysis.Text.Blocks)
+            {
+                foreach (PdfHtmlTextLine l in b.Lines)
+                {
+                    _pageMax = Math.Max(_pageMax, LineProfile.Of(l).Size);
+                }
+            }
+        }
+
+        return _pageMax;
+    }
+
     private static bool EndsSentence(string text)
     {
         char c = text[^1];
-        return c is '.' or '!' or '?' or '\u3002' or ',' or ';';
+        return c is '.' or '!' or '?' or '\u3002' or ',' or ';' or ':' or '\uFF1A';
     }
 
     // ------------------------------------------------------------------ body text: paragraphs and lists
@@ -1000,7 +1028,7 @@ internal sealed partial class UntaggedBuilder
     private void FillItemRuns(SNode text, Unit u, Marker m)
     {
         var runs = new List<SRun>();
-        var rb = new RunBuilder(runs);
+        var rb = new RunBuilder(runs, _p.Stats.Vocabulary);
         bool firstLine = true;
         foreach (PdfHtmlTextLine line in u.Lines)
         {
@@ -1037,7 +1065,7 @@ internal sealed partial class UntaggedBuilder
         ClearUniformStyle(runs);
     }
 
-    private static List<Unit> SplitUnits(List<PdfHtmlTextLine> lines, double size)
+    private List<Unit> SplitUnits(List<PdfHtmlTextLine> lines, double size)
     {
         var units = new List<Unit>();
         double typical = TypicalPitch(lines, size);
@@ -1059,10 +1087,13 @@ internal sealed partial class UntaggedBuilder
 
         Unit? cur = null;
         PdfHtmlTextLine? prev = null;
-        foreach (PdfHtmlTextLine line in lines)
+        bool hangingBlock = IsHangingBlock(lines, size, minStart, edge);
+        bool centredStack = IsCentredStack(lines, size, minStart, maxEnd);
+        for (int li = 0; li < lines.Count; li++)
         {
+            PdfHtmlTextLine line = lines[li];
             Marker? marker = StartsWithMarker(line, out Marker? mk) ? mk : null;
-            bool isNew = cur is null || marker is not null || ParagraphBreak(prev!, line, cur, typical, size, minStart, maxEnd, edge);
+            bool isNew = cur is null || marker is not null || centredStack && prev!.Words.Count > 0 && line.Words.Count > 0 && Math.Abs(prev.Bounds.Top - line.Bounds.Top) < size * 4 || ParagraphBreak(prev!, line, li + 1 < lines.Count ? lines[li + 1] : null, cur, typical, size, minStart, maxEnd, edge, hangingBlock);
             if (isNew)
             {
                 cur = new Unit { Marker = marker };
@@ -1076,7 +1107,67 @@ internal sealed partial class UntaggedBuilder
         return units;
     }
 
-    private static bool ParagraphBreak(PdfHtmlTextLine p, PdfHtmlTextLine c, Unit unit, double typical, double size, double minStart, double maxEnd, double edge)
+    /// <summary>
+    /// True when the block is made of entries whose first line stands at the margin and whose other lines are indented (a reference list): the line before an
+    /// indented line is a full line that goes on. With a first-line indent, the line before is the short last line of the paragraph before.
+    /// </summary>
+    private static bool IsHangingBlock(List<PdfHtmlTextLine> lines, double size, double minStart, double edge)
+    {
+        int pairs = 0;
+        int full = 0;
+        for (int i = 1; i < lines.Count; i++)
+        {
+            PdfHtmlTextLine p = lines[i - 1];
+            PdfHtmlTextLine c = lines[i];
+            if (Start(c) - minStart > size * 0.9 && Start(c) - minStart < size * 6 && Start(p) < Start(c) - size * 0.5 && Start(p) - minStart <= size * 0.5)
+            {
+                pairs++;
+                // The line went on because the next word did not fit.
+                if (c.Words.Count > 0 && End(p) + (c.Words[0].Bounds.Right - c.Words[0].Bounds.Left) + size * 0.3 >= edge)
+                {
+                    full++;
+                }
+            }
+        }
+
+        return pairs >= 2 && full * 10 >= pairs * 7;
+    }
+
+    /// <summary>
+    /// True when three or more lines are centred on one axis and one of them, not the last, stops so short that the next line's first word would have fitted:
+    /// a wrapped paragraph never does, so each line is meant (a title block, an address, a dedication).
+    /// </summary>
+    private static bool IsCentredStack(List<PdfHtmlTextLine> lines, double size, double minStart, double maxEnd)
+    {
+        if (lines.Count < 3 || lines.Any(static l => l.IsVertical || l.Direction != PdfTextDirection.LeftToRight || l.Words.Count == 0))
+        {
+            return false;
+        }
+
+        double axis = (minStart + maxEnd) / 2;
+        bool ragged = false;
+        foreach (PdfHtmlTextLine l in lines)
+        {
+            if (Math.Abs((Start(l) + End(l)) / 2 - axis) > size * 0.6)
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i + 1 < lines.Count; i++)
+        {
+            double next = lines[i + 1].Words[0].Bounds.Right - lines[i + 1].Words[0].Bounds.Left;
+            double slack = maxEnd - minStart - (End(lines[i]) - Start(lines[i]));
+            if (slack > next + size * 1.2 && slack > size * 3)
+            {
+                ragged = true;
+            }
+        }
+
+        return ragged;
+    }
+
+    private static bool ParagraphBreak(PdfHtmlTextLine p, PdfHtmlTextLine c, PdfHtmlTextLine? after, Unit unit, double typical, double size, double minStart, double maxEnd, double edge, bool hangingBlock)
     {
         double dy = p.Bounds.Top - c.Bounds.Top;
         if (p.IsVertical || c.IsVertical)
@@ -1093,7 +1184,18 @@ internal sealed partial class UntaggedBuilder
         double indent = Start(c) - minStart;
         // The lines that wrap under a list marker are indented to the text (a hanging indent); they continue the item, they do not start a paragraph.
         bool hanging = unit.Marker is not null && Start(c) >= Start(unit.Lines[0]) - size * 0.3;
-        if (!hanging && indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
+        // The reverse, an entry whose first line stands out and whose other lines are indented (a reference list, a glossary), is one paragraph: the line
+        // after the indented one is indented as far, where a first-line indent would be followed by a line at the margin.
+        bool outdentedFirst = unit.Lines.Count == 1 && Start(p) < Start(c) - size * 0.5
+            && (hangingBlock || after is not null && Math.Abs(Start(after) - Start(c)) <= size * 0.5);
+        if (!hanging && !outdentedFirst && indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
+        {
+            return true;
+        }
+
+        // Back at the margin after the indented lines of a hanging entry starts the next entry.
+        if (unit.Marker is null && unit.Lines.Count >= 2 && Start(unit.Lines[1]) - Start(unit.Lines[0]) > size * 0.9 && Start(c) <= Start(unit.Lines[0]) + size * 0.5
+            && Start(p) > Start(c) + size * 0.5)
         {
             return true;
         }
@@ -1112,6 +1214,14 @@ internal sealed partial class UntaggedBuilder
             double gap = edge - End(p);
             char last = p.Text.TrimEnd() is { Length: > 0 } pt ? pt[^1] : ' ';
             if (gap > next + size * 1.2 && gap > size * 3 && last is not ('-' or '‐' or '­') && !RunBuilder.IsCjkEdge(p.Text, c.Text))
+            {
+                return true;
+            }
+
+            // Centred lines end short on both sides: what is left of the column's width after the line is the room the next word had.
+            double slack = maxEnd - minStart - (End(p) - Start(p));
+            bool centred = Math.Abs((Start(p) + End(p)) / 2 - (Start(c) + End(c)) / 2) < size * 0.5 && Math.Abs(Start(p) - Start(c)) > size * 1.2;
+            if (centred && slack > next + size * 1.2 && slack > size * 3 && last is not ('-' or '‐' or '­'))
             {
                 return true;
             }
@@ -1222,7 +1332,7 @@ internal sealed partial class UntaggedBuilder
     {
         _ = bold;
         var runs = new List<SRun>();
-        var rb = new RunBuilder(runs);
+        var rb = new RunBuilder(runs, _p.Stats.Vocabulary);
         foreach (PdfHtmlTextLine line in lines)
         {
             int id = _p.NextLine();
@@ -1288,7 +1398,7 @@ internal sealed partial class UntaggedBuilder
 
     private static readonly string Bullets = "\u2022\u00B7\u25AA\u25A0\u25CF\u25CB\u25E6\u2023\u27A2\u27A4\u25BA\u2043\u25AB\u25A1\u2756\u2713\u2714\u29BF\u25C6\u25C7\u2219\uF0B7\uF0A7\uF0D8";
 
-    private static bool StartsWithMarker(PdfHtmlTextLine line, out Marker? marker)
+    private bool StartsWithMarker(PdfHtmlTextLine line, out Marker? marker)
     {
         marker = null;
         if (line.Words.Count == 0 || line.IsVertical)
@@ -1301,6 +1411,13 @@ internal sealed partial class UntaggedBuilder
         if (t.Length == 0)
         {
             return false;
+        }
+
+        // A bullet the page draws as a small filled shape (a browser's list disc) has no glyph to find.
+        if (TryVectorBullet(line, out double bulletLeft))
+        {
+            marker = new Marker(false, '*', 0, 0, bulletLeft, string.Empty);
+            return true;
         }
 
         // A bullet is a lone symbol, or a strong bullet glued to the text.
@@ -1533,7 +1650,7 @@ internal sealed partial class UntaggedBuilder
         {
             // The marker is the label of the note; the text after it is the note.
             var runs = new List<SRun>();
-            var rb = new RunBuilder(runs);
+            var rb = new RunBuilder(runs, _p.Stats.Vocabulary);
             for (int li = 0; li < lines.Count; li++)
             {
                 PdfHtmlTextLine line = lines[li];
