@@ -176,6 +176,23 @@ public class UntaggedInferenceTests
     }
 
     [Fact]
+    public void TitlesWithPageNumbersAreRowsNotColumns()
+    {
+        string[] titles = ["Introduction", "The harbour", "Early records", "Later records"];
+        string[] pages = ["3", "5", "9", "14"];
+        var texts = new List<StyleText>(Body(700));
+        for (int i = 0; i < titles.Length; i++)
+        {
+            texts.Add(new StyleText(72, 600 - i * 14, 11, Sans, titles[i]));
+            texts.Add(new StyleText(i < 3 ? 400 : 394, 600 - i * 14, 11, Sans, pages[i]));
+        }
+
+        string html = Convert(StylePdf.Build([new StylePage([.. texts])]));
+        Assert.Matches("Introduction 3", html);
+        Assert.Matches("Later records 14", html);
+    }
+
+    [Fact]
     public void ALabelAndItsValueInSeparateBlocksAreNotSplitIntoColumns()
     {
         var texts = new List<StyleText>(Body(700));

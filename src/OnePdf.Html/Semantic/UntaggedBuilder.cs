@@ -485,6 +485,12 @@ internal sealed partial class UntaggedBuilder
                 }
             }
 
+            if (j - i >= 3 && k >= 2 && HasNumberColumn(cells, i, j, k))
+            {
+                // Titles with page numbers (a table of contents, a price list) are rows read across, not columns.
+                j = i + 1;
+            }
+
             if (j - i < 3 || k < 2)
             {
                 plain.Add(lines[i]);
@@ -525,6 +531,41 @@ internal sealed partial class UntaggedBuilder
         }
 
         return result;
+    }
+
+    /// <summary>True when one column of the rows from..to is made only of numbers (digits and number punctuation): the rows are label and value, read across.</summary>
+    private static bool HasNumberColumn(List<List<List<PdfHtmlTextWord>>> cells, int from, int to, int k)
+    {
+        for (int c = 0; c < k; c++)
+        {
+            bool numeric = true;
+            for (int r = from; r < to && numeric; r++)
+            {
+                foreach (PdfHtmlTextWord w in cells[r][c])
+                {
+                    foreach (char ch in w.Text)
+                    {
+                        if (!char.IsDigit(ch) && ch is not ('.' or ',' or '-' or '%' or '$' or ' '))
+                        {
+                            numeric = false;
+                            break;
+                        }
+                    }
+
+                    if (!numeric)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (numeric)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool Aligned(List<List<PdfHtmlTextWord>> a, List<List<PdfHtmlTextWord>> b)
