@@ -62,6 +62,16 @@ public sealed class PdfHtmlTable
         Cells = cells;
         HeaderRowCount = headerRowCount;
         HeaderColumnCount = headerColumnCount;
+        var columnsOfLabels = new SortedSet<int>();
+        foreach (PdfHtmlTableCell c in cells)
+        {
+            if (c.IsHeader && c.Row >= headerRowCount)
+            {
+                columnsOfLabels.Add(c.Column);
+            }
+        }
+
+        HeaderColumns = [.. columnsOfLabels];
         IsRuled = isRuled;
         IsRightToLeft = isRightToLeft;
         Columns = columns;
@@ -90,8 +100,14 @@ public sealed class PdfHtmlTable
     /// <summary>How many rows from the top are header rows (0 when none was recognised).</summary>
     public int HeaderRowCount { get; }
 
-    /// <summary>How many columns from the start are header columns for the body rows (0 or 1).</summary>
+    /// <summary>How many columns from the start are header columns for the body rows (0 or 1). <see cref="HeaderColumns"/> lists every header column, leading or not.</summary>
     public int HeaderColumnCount { get; }
+
+    /// <summary>
+    /// The columns, counted as <see cref="PdfHtmlTableCell.Column"/> is, whose cells below the header rows are header cells: the leading column of row labels and,
+    /// in a table of label and value pairs, the further columns of labels. Empty when the body has no header cells.
+    /// </summary>
+    public IReadOnlyList<int> HeaderColumns { get; }
 
     /// <summary>True when the grid comes from ruling lines, false when from the alignment of words.</summary>
     public bool IsRuled { get; }
@@ -303,7 +319,7 @@ public static class PdfHtmlTables
             }
 
             // Rows the later page took for a header, which the earlier page did not repeat, are data; a header column stays one.
-            bool header = c.IsHeader && (c.Row >= next.HeaderRowCount) && next.HeaderColumnCount > 0 && c.Column == (next.IsRightToLeft ? next.ColumnCount - c.ColumnSpan : 0);
+            bool header = c.IsHeader && (c.Row >= next.HeaderRowCount) && next.HeaderColumns.Contains(c.Column);
             cells.Add(new PdfHtmlTableCell(c.Row + shift, c.Column, Math.Min(c.RowSpan, next.RowCount - c.Row), c.ColumnSpan, c.Bounds, header, c.Text, c.Words));
         }
 
