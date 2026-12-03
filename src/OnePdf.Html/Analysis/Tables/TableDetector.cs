@@ -643,12 +643,7 @@ internal sealed partial class TableDetector
         int headerRows = Math.Max(g.HeaderHint, DetectHeaderRows(g, at, texts, ordered));
         int headerCols = DetectHeaderColumns(g, headerRows, ordered);
 
-        bool accepted = Accept(g, at, texts, ordered, headerRows) || Environment.GetEnvironmentVariable("TABLE_FORCE") == "1";
-        if (Environment.GetEnvironmentVariable("TABLE_TRACE") == "1")
-        {
-            TraceStats(g, texts, headerRows, accepted);
-        }
-
+        bool accepted = Accept(g, at, texts, ordered, headerRows);
         if (!accepted)
         {
             return null;

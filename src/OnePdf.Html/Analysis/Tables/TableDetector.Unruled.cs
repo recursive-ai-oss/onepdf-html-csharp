@@ -13,14 +13,6 @@ internal sealed partial class TableDetector
     {
         int n = rows.Count;
         int i = 0;
-        if (Environment.GetEnvironmentVariable("TABLE_ROWS") == "1")
-        {
-            foreach (TableRow r in rows)
-            {
-                Console.Error.WriteLine($"ROW cy={r.Cy:0.0} size={r.Size:0.0} segs={r.Segs.Count} | {string.Join(" | ", r.Segs.Select(sg => string.Join(" ", sg.Words.Select(w => w.Text)) + $"@{sg.L:0}-{sg.R:0}"))}");
-            }
-        }
-
         while (i < n)
         {
             if (rows[i].Segs.Count < 2)
