@@ -129,7 +129,7 @@ internal static class SemanticRun
         File.WriteAllText(Path.Combine(dir, id + "." + converter + ".found.text"), found);
     }
 
-    private static string Untag(string source, string target)
+    internal static string Untag(string source, string target)
     {
         using PdfDocument doc = PdfDocument.Open(source, new PdfOpenOptions { AllowEditing = true });
         doc.RemoveTags();
