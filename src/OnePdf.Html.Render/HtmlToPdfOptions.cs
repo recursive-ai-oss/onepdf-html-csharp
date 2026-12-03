@@ -170,6 +170,19 @@ public sealed class HtmlToPdfOptions
             }
         }
 
+        if (t.Html is { } html)
+        {
+            if (html.Length > HtmlHeaderFooter.MaxHtmlLength)
+            {
+                throw new ArgumentException("A header or footer Html template is limited to " + HtmlHeaderFooter.MaxHtmlLength + " characters.", name);
+            }
+
+            if (t.Left is not null || t.Center is not null || t.Right is not null)
+            {
+                throw new ArgumentException("Html replaces Left, Center and Right; set one or the other.", name);
+            }
+        }
+
         if (t.Style is null || t.Style.Contains('<', StringComparison.Ordinal) || t.Style.Contains('}', StringComparison.Ordinal) || t.Style.Contains('{', StringComparison.Ordinal))
         {
             throw new ArgumentException("The style must be CSS declarations, without '<', '{' or '}'.", name);
