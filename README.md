@@ -39,7 +39,7 @@ onepdf-html report.pdf --mode fixed -o out.html
 onepdf-html report.pdf --per-page --assets files --pages 1-5
 ```
 
-The dotnet tool starts a .NET runtime for every run, and a short document spends most of its time compiling code (about 0.2 s for two fixed-layout pages). For scripts that convert many small files, publish the tool as a native executable, which starts in a few milliseconds and writes the same bytes: `dotnet publish src/OnePdf.Html.Tool -c Release -r linux-x64 -p:PublishAot=true -o out` (about 48 MB, no .NET needed on the target; use the runtime identifier of the machine it runs on).
+`dotnet tool install` picks a native executable for linux-x64, linux-arm64, osx-arm64 and win-x64 (no .NET runtime is started, so a short document converts in tens of milliseconds, not a fifth of a second), and a framework-dependent package for every other platform. Output is byte-identical either way.
 
 ## HTML to PDF
 
