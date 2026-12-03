@@ -28,10 +28,10 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         ".page p.l{margin:0;padding:0}" +
         ".page span.w{position:absolute;white-space:pre;color:transparent;font-family:sans-serif;transform-origin:0 0}" +
         ".page span.w::selection{background:rgba(51,144,255,.35)}" +
-        ".page a.lk{position:absolute;display:block}";
+        ".page a.lk{position:absolute;display:block}" + FixedTextRenderer.Css;
 
     /// <summary>Turns glyph runs into text. Replaced by the text and font code when it is installed.</summary>
-    internal static readonly IFixedTextRenderer TextRenderer = new OutlineTextRenderer();
+    internal static readonly IFixedTextRenderer TextRenderer = new FixedTextRenderer();
 
     internal override MutableNode Emit(EmitContext c)
     {
@@ -43,10 +43,10 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         MutableNode page = b.Element("section", ("id", "page-" + n), ("class", c.Options.LazyPages ? "page lazy" : "page"), ("data-page", n), ("data-page-no", n),
             ("style", c.Options.LazyPages ? size + ";contain-intrinsic-size:" + CssFormat.Px(a.Width * f) + " " + CssFormat.Px(a.Height * f) : size));
 
-        ComposePage(c, page, f);
+        bool composed = ComposePage(c, page, f);
 
         double pageTop = a.Height;
-        if (TextRenderer is OutlineTextRenderer)
+        if (!composed || TextRenderer is OutlineTextRenderer)
         {
             AddWordOverlay(c, page, f);
         }
@@ -55,7 +55,7 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         return page;
     }
 
-    private static void ComposePage(EmitContext c, MutableNode page, double f)
+    private static bool ComposePage(EmitContext c, MutableNode page, double f)
     {
         PdfHtmlPageAnalysis a = c.Analysis;
         PdfDisplayList list;
@@ -67,7 +67,7 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         {
             c.Report(PdfSeverity.Warning, "raster-fallback", "the whole page is a picture: its content could not be interpreted (" + ex.Message + ")");
             AddPicture(c, page, a.PageIndex == 0);
-            return;
+            return false;
         }
 
         var state = new FixedPageState(c, f);
@@ -90,6 +90,8 @@ internal sealed class FixedLayoutEmitter : PageEmitter
         {
             defs.SetInnerHtml((state.Css.Length > 0 ? "<style>" + state.Css + "</style>" : string.Empty) + (state.Defs.Length > 0 ? "<defs>" + state.Defs + "</defs>" : string.Empty));
         }
+
+        return true;
     }
 
     private static void AddWordOverlay(EmitContext c, MutableNode page, double f)

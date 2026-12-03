@@ -25,17 +25,36 @@ internal sealed class FixedTextContext
     internal double PageWidthPt => Analysis.Width;
 
     internal double PageHeightPt => Analysis.Height;
+
+    /// <summary>
+    /// Set by a composer that stacks its layers with z-index: text then lives in one container in reading order and takes its place in the painting order
+    /// from <see cref="Z"/>. False: every visible run is written in place, where it is painted.
+    /// </summary>
+    internal bool SupportsDetach { get; set; }
+
+    /// <summary>The z-index a run painted now takes: odd, between the layers the composer has written so far and the next one.</summary>
+    internal int Z { get; set; }
+
+    /// <summary>True while a clip that is not a plain rectangle, a group, a blend mode or a soft mask encloses the run, so its text has to stay inside that frame.</summary>
+    internal bool InFrame { get; set; }
+
+    /// <summary>The page-pixel bounds of the rectangular clips enclosing the run (their intersection), or null when none does.</summary>
+    internal PdfBounds? ClipBoundsPx { get; set; }
 }
 
 /// <summary>The outcome of one glyph run.</summary>
 /// <param name="Node">
 /// A node to append at this point of the painting order, positioned absolutely in the page box (origin top-left), or null.
 /// </param>
+/// <param name="Detached">
+/// True when the run's text went into the renderer's own container (returned by <c>Finish</c>), so the composer must start a new layer for vector
+/// content it adds after this run: the text's z-index lies between the layers.
+/// </param>
 /// <param name="DrawnVisibly">
 /// True when the run is visible on the page through <paramref name="Node"/> or through a node returned for an earlier run of the
 /// same chain, so the composer draws nothing for it. False when the composer must draw the run's outlines itself.
 /// </param>
-internal readonly record struct FixedTextResult(MutableNode? Node, bool DrawnVisibly);
+internal readonly record struct FixedTextResult(MutableNode? Node, bool DrawnVisibly, bool Detached = false);
 
 /// <summary>
 /// Turns glyph runs into real, selectable text. The composer calls it for every glyph run of the page content in painting order (not for runs
