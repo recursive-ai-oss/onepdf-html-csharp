@@ -162,6 +162,29 @@ public partial class FixedTextTests
     }
 
     [Fact]
+    public void RecognisedTextReplacesTheFilesOwnGlyphsAsSelectableText()
+    {
+        byte[] pdf = MiniPdf.Build([new MiniPage(["original text"])]);
+        string html = PdfHtml.Convert(pdf, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, TextSource = new Recognised("recognised words") });
+        string copied = CopiedText(html);
+        // The page still shows its own glyphs, but they are mapped privately: neither selected nor read, so the text exists once.
+        Assert.Contains("recognised words", copied, StringComparison.Ordinal);
+        Assert.DoesNotContain("original", copied, StringComparison.Ordinal);
+        Assert.Contains("@font-face{font-family:p1f0", html, StringComparison.Ordinal);
+        Assert.Contains("user-select:none", html, StringComparison.Ordinal);
+    }
+
+    private sealed class Recognised(string text) : IPdfHtmlTextSource
+    {
+        public PdfHtmlPageText GetPageText(PdfHtmlTextRequest request, CancellationToken cancellationToken)
+        {
+            var rect = new PdfRectangle(72, 700, 300, 720);
+            var words = text.Split(' ').Select((w, i) => new PdfHtmlTextWord(w, new PdfRectangle(72 + (i * 80), 700, 140 + (i * 80), 720), 14)).ToArray();
+            return new PdfHtmlPageText(PdfHtmlTextOrigin.Recognized, [new PdfHtmlTextBlock([new PdfHtmlTextLine(words, rect)], rect)]);
+        }
+    }
+
+    [Fact]
     public void EveryWebFontWeWriteLoads()
     {
         string dir = ConverterTests.NewTempDir();
