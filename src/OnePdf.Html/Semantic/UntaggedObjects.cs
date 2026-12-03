@@ -100,7 +100,9 @@ internal sealed partial class UntaggedBuilder
             if (f.Node.Tag.Length == 2 && f.Node.Tag[0] == 'h' && f.Node.Runs is { Count: > 0 } r && !_outlineTitles.Contains(DocumentContext.NormalizeKey(RunBuilder.PlainText(r))))
             {
                 int chars = RunBuilder.PlainText(r).Length;
-                double lines = Math.Max(1, (f.Bounds.Top - f.Bounds.Bottom) / (f.Node.Size * 1.1));
+                // Lines of text turned a quarter stack across the box, not down it.
+                double across = (f.Turn & 1) != 0 ? f.Bounds.Right - f.Bounds.Left : f.Bounds.Top - f.Bounds.Bottom;
+                double lines = Math.Max(1, across / (f.Node.Size * 1.1));
                 if (lines > 3.2 || chars > 200 || lines > 2.2 && chars > 120)
                 {
                     f.Node.Tag = "p";

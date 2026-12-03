@@ -158,12 +158,28 @@ internal sealed class TextStats
         return Math.Min(_tiers.Length + 1, 6);
     }
 
+    /// <summary>How many heading sizes are larger than <paramref name="size"/> (by more than the rounding allowance of <see cref="LevelOf"/>).</summary>
+    internal int TiersAbove(double size)
+    {
+        int n = 0;
+        foreach (double t in _tiers)
+        {
+            if (t > size + 0.6)
+            {
+                n++;
+            }
+        }
+
+        return n;
+    }
+
     internal static TextStats Measure(DocumentContext ctx, CancellationToken cancellationToken)
     {
         int count = ctx.Document.Pages.Count;
         int step = Math.Max(1, (count + MaxSamplePages - 1) / MaxSamplePages);
         var pages = new List<PdfHtmlPageText>();
         var boxes = new List<PdfRectangle>();
+        var turned = new List<bool>();
         for (int i = 0; i < count; i += step)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -179,13 +195,17 @@ internal sealed class TextStats
 
             if (PdfHtmlTextSources.IsTextLayerUsable(layer))
             {
-                pages.Add(PdfHtmlPageText.FromTextLayer(layer));
-                boxes.Add(ctx.Document.Pages[i].CropBox);
+pages.Add(PdfHtmlPageText.FromTextLayer(layer));
+                // The text layer is in the displayed page's space: a page turned by /Rotate has its width and height swapped, so its running heads and
+                // feet only fall in the top and bottom bands when measured against the displayed box, not the unrotated crop box.
+                int rot = ((ctx.Document.Pages[i].Rotate % 360) + 360) % 360;
+                turned.Add(rot is 90 or 270);
+                boxes.Add(layer.Width > 0 && layer.Height > 0 ? new PdfRectangle(0, 0, layer.Width, layer.Height) : ctx.Document.Pages[i].CropBox);
             }
         }
 
         TextStats stats = From(pages);
-        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes), stats.Vocabulary, stats.LetterLabels) : stats;
+        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes, turned), stats.Vocabulary, stats.LetterLabels) : stats;
     }
 
     private const double BandShare = 0.12;
@@ -194,14 +214,15 @@ internal sealed class TextStats
     /// What marks a block as running head, foot or page number: which band of the page it sits in and its text with every run of digits masked,
     /// so "Page 3" and "Page 4" are one thing. Null when the block is not in a band, is empty or is long.
     /// </summary>
-    internal static string? FurnitureKey(PdfHtmlTextBlock block, PdfRectangle page)
+    internal static string? FurnitureKey(PdfHtmlTextBlock block, PdfRectangle page, bool turned = false)
     {
         if (block.Lines.Count is 0 or > 3)
         {
             return null;
         }
 
-        double band = page.Height * BandShare;
+        // A page turned a quarter for display keeps the margins of the page as it was made: its band is as deep as the unturned page's, which is the displayed width.
+        double band = (turned ? page.Width : page.Height) * BandShare;
         string where = block.Bounds.Bottom >= page.Top - band ? "T" : block.Bounds.Top <= page.Bottom + band ? "B" : "";
         if (where.Length == 0)
         {
@@ -245,7 +266,7 @@ internal sealed class TextStats
         return sb.Length > 3 ? sb.ToString() : null;
     }
 
-    private static HashSet<string> FindFurniture(List<PdfHtmlPageText> pages, List<PdfRectangle> boxes)
+    private static HashSet<string> FindFurniture(List<PdfHtmlPageText> pages, List<PdfRectangle> boxes, List<bool> turned)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
         if (pages.Count < 2)
@@ -259,7 +280,7 @@ internal sealed class TextStats
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (PdfHtmlTextBlock b in pages[i].Blocks)
             {
-                if (FurnitureKey(b, boxes[i]) is { } key && seen.Add(key))
+                if (FurnitureKey(b, boxes[i], turned[i]) is { } key && seen.Add(key))
                 {
                     counts[key] = counts.GetValueOrDefault(key) + 1;
                 }
