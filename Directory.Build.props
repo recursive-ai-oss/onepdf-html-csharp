@@ -23,12 +23,17 @@
     <_FeedPdf>$(_FamilyRoot)onepdf/csharp/feed</_FeedPdf>
     <_FeedImage>$(_FamilyRoot)oneimage/csharp/feed</_FeedImage>
     <_FeedHtml>$(_FamilyRoot)onehtml/csharp/feed</_FeedHtml>
+    <_FeedRender>$(_FamilyRoot)onerender/csharp/feed</_FeedRender>
     <_FeedOcr>$(_FamilyRoot)oneocr/csharp/feed</_FeedOcr>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedFont)')">$(RestoreAdditionalProjectSources);$(_FeedFont)</RestoreAdditionalProjectSources>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedPdf)')">$(RestoreAdditionalProjectSources);$(_FeedPdf)</RestoreAdditionalProjectSources>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedImage)')">$(RestoreAdditionalProjectSources);$(_FeedImage)</RestoreAdditionalProjectSources>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedHtml)')">$(RestoreAdditionalProjectSources);$(_FeedHtml)</RestoreAdditionalProjectSources>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedRender)')">$(RestoreAdditionalProjectSources);$(_FeedRender)</RestoreAdditionalProjectSources>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedOcr)')">$(RestoreAdditionalProjectSources);$(_FeedOcr)</RestoreAdditionalProjectSources>
+    <!-- A .feed folder at the repository root (never committed) carries those packages to a build machine that has no siblings. -->
+    <_FeedRepo>$(MSBuildThisFileDirectory).feed</_FeedRepo>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedRepo)')">$(RestoreAdditionalProjectSources);$(_FeedRepo)</RestoreAdditionalProjectSources>
   </PropertyGroup>
 
   <PropertyGroup Label="Language and analysis">

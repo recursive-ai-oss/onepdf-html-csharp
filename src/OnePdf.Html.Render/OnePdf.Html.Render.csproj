@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>$(LibName).Render</AssemblyName>
+    <RootNamespace>$(LibName).Render</RootNamespace>
+    <PackageId>$(PackagePrefix)$(LibName).Render</PackageId>
+    <Description>Converts HTML to PDF in .NET: a string, file, stream or URL in, a tagged PDF out, with page size, margins, headers and footers, links, an outline, metadata, PDF/A and PDF/UA. Built on RecursiveAI.OneRender; runs no script and fetches nothing unless told to.</Description>
+    <PackageTags>html;pdf;html-to-pdf;converter;pdfa;pdfua;nativeaot;trimmable</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(LibName).Tests" />
+    <InternalsVisibleTo Include="$(LibName).Render.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RecursiveAI.OneRender.Pdf" />
+    <PackageReference Include="RecursiveAI.OneHtml" />
+  </ItemGroup>
+
+</Project>

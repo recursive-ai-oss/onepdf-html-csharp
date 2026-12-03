@@ -49,7 +49,8 @@ internal sealed class HtmlBuilder
     internal void AddText(MutableNode parent, string text) => parent.AppendChild(_doc.CreateTextNode(text));
 
     /// <summary>The HTML of one node and its descendants.</summary>
-    internal string Serialize(MutableNode node) => _doc.SerializeNode(node);
+    internal string Serialize(MutableNode node) =>
+        node.Kind == RecursiveAI.OneHtml.NodeKind.DocumentFragment ? _doc.SerializeChildren(node) : _doc.SerializeNode(node);
 
     /// <summary>The first descendant element with this local name, in document order, or a null node.</summary>
     internal static MutableNode Find(MutableNode root, string localName)

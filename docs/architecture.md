@@ -27,7 +27,30 @@ PDF -> PdfHtmlConverter -> per page: PageAnalyzer -> PdfHtmlPageAnalysis -> emit
 
 An emitter implements `PageEmitter.Emit(EmitContext)`: it reads the analysis, builds one page element with the `HtmlBuilder`, puts images through `context.Assets` and reports with `context.Report`. Emitters hold no per-page state, because one instance serves every thread. `SemanticEmitter` and `FixedLayoutEmitter` share nothing but the analysis, so they can be worked on independently.
 
-`OnePdf.Html.Ocr` implements `IPdfHtmlTextSource`. `OnePdf.Html.Tool` is the `onepdf-html` command; its `IConversionCommand` list (`Cli.cs`) is where each direction plugs in.
+`OnePdf.Html.Ocr` implements `IPdfHtmlTextSource` (see below). `OnePdf.Html.Tool` is the `onepdf-html` command; its `IConversionCommand` list (`Cli.cs`) is where each direction plugs in.
+
+## OCR (`src/OnePdf.Html.Ocr`)
+
+`OcrTextSource` decides per page whether the PDF's own text is used. The rules are in core (`PdfHtmlTextSources.Assess`, `Text/PdfHtmlTextLayerAssessment.cs`), need no model and look at the page's text first:
+
+- **No text** and a picture with ink on it (page resources hold an image, a 72 dpi drawing of the page has at least 0.2 % ink): a scan.
+- **Garbled**: over 20 % of the characters are replacement, private-use or control characters (or over 20 % of the glyphs have no Unicode value); UTF-8 read as a single-byte encoding; words that are not words: 40 % of the letters in words of 25 letters or more, more than half of the words with digits among capitals while the page has almost no lowercase, a page whose distinct words have letter proportions no language has (vowels outside 24 to 68 %, more than 15 % of words with no vowel; words in capitals only are left out so code tables pass, unless the page has no lowercase at all).
+- **Misplaced**: a layer of invisible text over a picture where fewer than half of up to 200 sampled words lie on ink.
+- Everything else is used as it is. A page with no text and no picture, or with a picture and no ink, is left alone.
+
+A page that needs it is drawn at 300 dpi (lowered to fit `MaxPixels`, 40 million by default) through the request's `RenderPage`, read by OneOcr, and its page model (pixels, y down) is mapped to points, y up: words with boxes, lines with direction, blocks with header/footer role and `Kind` (title, list, text, form field) from the recognizer's regions, and tables with row/column spans as `PdfHtmlPageText.Tables`. Font sizes come from the line's ink height (measured: 0.855 of the em). The engine loads once per source and is shared by all pages; at most `MaxConcurrentPages` (2) pages are recognised at once. The text does not depend on the degree of parallelism. The recognizer reads Latin, Greek and Cyrillic; `Languages` naming only other scripts leaves pages alone with a warning.
+
+## Semantic output (`Semantic/`)
+
+The reflowing mode builds a small model per page (`SPage` of `SNode`s and styled `SRun`s) and renders it afterwards, so what a page break cuts can be joined first.
+
+- **Two phases.** `PageEmitter.Prepare` builds a page's model (pages of a window in parallel), `Join` moves what continues from the next page into the page before (a paragraph, a list, a table, a note; one that ends a page and goes on at the top of the next is written once), `Render` writes the DOM. A page whose content all moved up is empty, and the next page joins the last page that still has content. Output is the same at any degree of parallelism.
+- **Tagged pages** (`TaggedBuilder`): when at least four fifths of a page's visible text belongs to marked content the structure tree gives the page, the tree is the structure: headings, paragraphs, lists (`Lbl` dropped, `LBody` kept), tables (`THead`/`TBody`/`TFoot`, `TH` scope, spans), figures with alt text, captions (next to a figure they go in its `figcaption`), notes (`Note` and `FENote`), formulas, quotes, code, links, `Span` language and `ActualText`; `/RoleMap` is followed and artifacts are dropped. A page the tree misses is built as an untagged page.
+- **Untagged pages** (`UntaggedBuilder`): blocks come from OnePDF's extraction (columns, RTL, vertical text). Headings come from the outline (a line that is exactly an outline title stands alone), then from size and weight against the document's type facts (`TextStats`, a sample of at most 40 pages). Paragraph lines are joined, with line-end hyphens removed when the next line starts in lower case, and without spaces between CJK lines. Bullet and numbered lists nest by marker and indent and keep their start number. Small print at the foot of a page, led by a marker or set apart, becomes a note linked both ways. Pictures become figures (JPEG passed through, otherwise PNG) with a caption attached when one stands next to them. Form fields and annotations are written as text or real controls and as asides.
+- **Headers and footers.** The text layer of one page cannot tell what repeats, so the document sample decides: text in the top or bottom 12 % of a page that repeats, with its digits masked, on at least two sampled pages and 40 % of them. `PdfHtmlOptions.HeadersAndFooters` marks them (`doc-pageheader` / `doc-pagefooter`, the default), keeps them in the flow or drops them.
+- **Page boundaries.** A zero-size `doc-pagebreak` marker with the id `page-N` by default; `PdfHtmlPageBoundaries.Section` wraps each page.
+- **Landmark.** The pages sit in one `main`.
+- **Table hook.** `UntaggedBuilder.AddTableBlock` is the one place where a table detector for untagged pages plugs in: it receives the lines of a block OnePDF flagged as a table and today writes one paragraph per line. Tables the tags describe are already tables. A table that continues on the next page is joined when its tags say so; untagged continued tables belong with the detector.
 
 ## Output safety
 
@@ -42,10 +65,25 @@ No emitter reads the clock, the culture or thread identity. Numbers are formatte
 
 ## Known gaps in this version
 
-- Semantic: tables are written as rows of text, there are no lists, images, figures or footnotes, and lines are joined with a space (no de-hyphenation).
+- Semantic: untagged tables are written as rows of text until the table detector exists; figures made of vector graphics are written as empty figures (with their caption and alt text, but no picture); pictures the tree puts inside text are written as figures, not inline; fonts are only marked as serif, sans or mono (no web fonts yet); a page whose tree covers less than four fifths of its text is built as untagged, so text outside the tree stays.
 - Fixed layout: vector content, text and images are drawn as markup in painting order; no page picture is used unless a diagnostic with code `raster-fallback` says which element and why. Elements that fall back (cropped from one render of the page, PNG, or JPEG for large pieces): mesh shadings (types 4 to 7: browsers have no mesh gradient, and tessellating into triangles leaves seams and per-pixel colour differences), function-based shadings, radial shadings whose inner circle is not extended, tiling patterns whose cells overlap, and image masks painted with a pattern. If a page's display list cannot be built, the whole page is a picture.
 - Fixed layout, not shown: overprint (a browser composites by alpha and blend mode only; reported once per page as `overprint`), knockout groups (drawn as ordinary groups; `knockout-group`), a soft mask's backdrop colour and the pattern `ExtGState`. A soft mask's transfer function is written as an SVG filter on the mask content, so areas the mask does not paint at all keep the transfer of zero only approximately.
 - Fixed layout: only images are shared between pages (written once per document); clip paths, patterns and gradients are repeated on each page. Large opaque non-JPEG images are written as PNG.
 - Fixed-layout text (`Fixed/Text/`): the page's text is written once, as real text. Each line of the extraction is one absolutely positioned, transformed element holding spans of the extracted Unicode; the spans are set in WOFF2 fonts built (OneFont `FontBuilder`) from the glyph shapes the PDF draws, whose character map leads each character to its shape and each ligature or cluster to its glyph (`MapSequence`, GSUB `ccmp`/`rlig`). A character that leads to different shapes in one PDF font (Arabic forms, stylistic variants) gets a font of its own. A glyph the extraction has no text for is mapped to a private-use character in a span that is `aria-hidden` and `user-select:none`. Lines sit in one container that is not a stacking context, in reading order; the composer gives layers even and text odd `z-index` values so painting order comes from stacking. Text that must stay inside a soft mask, group, blend mode or non-rectangular clip is written in that frame instead, at its painting position. Text that is not drawn by the text itself (invisible, stroked, clipping, Type 3, pattern-filled) is transparent text in a font that carries only advances. Words that run against their line's direction (numbers in right-to-left text) are spans that set their own direction, so glyph order and copied text both stay logical. `PdfHtmlOptions.Fonts = CssFamilies` writes no font: words are set in CSS families chosen from the font name and each word is placed where the PDF has it.
 - The page picture is drawn by a bridge that parses the file again for each page.
 - Page pictures are PNG only.
+
+## HTML to PDF (`src/OnePdf.Html.Render`)
+
+```
+HtmlSource -> HtmlToPdfConverter -> read input (ResourceLoader: file root | HttpFetcher) -> facts (title, lang, meta) -> PageCss (@page: size, margins, margin boxes)
+           -> OneRender HtmlPdf (layout for print, pages, tagged PDF, outline, links, PDF/UA or PDF/A) -> stream | file | bytes
+```
+
+The package is a thin layer: OneRender lays the HTML out and writes the PDF; this package decides what the document may load and fills in what a converter API offers.
+
+- **Page options** become one `@page` rule appended before the last `</body>`, so it follows the document's own style sheets and wins over them for the properties the caller set. Properties left null defer to the document's rules, then to A4 with 0.5 inch margins.
+- **Headers and footers** are templates turned into CSS page-margin boxes: text becomes quoted strings (escaped, `<` as `\3C`, so a template cannot close the style element), the classes `pageNumber` and `totalPages` become `counter(page)` and `counter(pages)`, `title` and `url` become text. OneRender's own pagination fills the counters.
+- **Resources.** OneRender never fetches; it asks `ResourceLoader` for each address. A caller hook is asked first. `file:` addresses must lie below the input's folder after `..` is resolved and links are followed. `http`/`https` need the network to be on (or a URL input); `HttpFetcher` follows redirects by hand (each hop checked), caps bytes and time, and checks the address of the connection it makes, which also covers names that change their answer. The host and port of a URL the caller named are trusted; everything else non-public is refused unless allowed. Refusals and limit hits are diagnostics, and the document goes on without the resource.
+- **Outline, link policy, profiles** live in OneRender (`HtmlPdfOptions.Outline`, `PdfOutputOptions.Links`, `PdfOutputOptions.Profile`); this package maps its options to them.
+- **Batches** run one converter per input on `Parallel.For`; the converter holds no state between calls, so each result equals its one-by-one conversion.

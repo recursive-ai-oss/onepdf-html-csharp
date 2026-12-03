@@ -72,7 +72,7 @@ internal static class SemanticRun
                     try
                     {
                         Node found = HtmlMap.Map(Dom.Read(chrome, r.Html));
-                        tallies = StructureScore.Score(truthItems, Structure.Items(found));
+                        tallies = StructureScore.Score(truthItems, Structure.Items(found), !o.Tagged);
                         text = TextMetrics.ScorePage(truthText, Structure.Text(found));
                         ok = true;
                     }
@@ -84,7 +84,7 @@ internal static class SemanticRun
 
                 if (!ok)
                 {
-                    tallies = StructureScore.Score(truthItems, []);
+                    tallies = StructureScore.Score(truthItems, [], !o.Tagged);
                 }
 
                 rows.Add(new SemRow(category, id, c.Name, ok, error, tallies, text, r.Millis, r.Bytes));
@@ -107,7 +107,7 @@ internal static class SemanticRun
     }
 
     private static Tally Total(IEnumerable<SemRow> rows, string? kind) =>
-        rows.Aggregate(default(Tally), (acc, r) => acc + (kind is null ? r.Tallies.Values.Aggregate(default(Tally), (a, b) => a + b) : r.Tallies.GetValueOrDefault(kind)));
+        rows.Aggregate(default(Tally), (acc, r) => acc + (kind is null ? r.Tallies.Where(t => t.Key != StructureScore.AltKind).Aggregate(default(Tally), (a, b) => a + b.Value) : r.Tallies.GetValueOrDefault(kind)));
 
     private static string Report(Options o, string[] categories, List<SemRow> rows, string load0, string chromeVersion)
     {
@@ -122,7 +122,7 @@ internal static class SemanticRun
             sb.AppendLine($"- {c.Name}: {(c.Exe is null ? "drop-in folder " + c.DropIn : c.Exe + " " + c.Args)}");
         }
 
-        sb.AppendLine("- Structure F1 = 2 x matched / (truth items + found items), over headings (with level), paragraphs, lists (ordered, depth), list items (depth), tables (rows, columns), cells (position, spans, header), figures (alt text), captions, links (target) and notes; text must be at least 80 % similar. Reading order: content error and order error as in the extraction scorer, truth text against the HTML's text in document order. A file a converter fails on scores zero.");
+        sb.AppendLine("- Structure F1 = 2 x matched / (truth items + found items), over headings (with level), paragraphs, lists (ordered, depth), list items (depth), tables (rows, columns), cells (position, spans, header), figures (alt text when tagged input is used; by presence and position when tags are removed, with alt agreement in its own row), captions, links (target) and notes; text must be at least 80 % similar. Reading order: content error and order error as in the extraction scorer, truth text against the HTML's text in document order. A file a converter fails on scores zero.");
         sb.AppendLine();
 
         sb.AppendLine("## Structure accuracy: F1 % (higher is better)");
@@ -147,7 +147,7 @@ internal static class SemanticRun
         sb.AppendLine();
         sb.AppendLine("| kind | truth | " + string.Join(" | ", names) + " |");
         sb.AppendLine("|---|---:|" + string.Concat(names.Select(_ => "---:|")));
-        foreach (string kind in StructureScore.Kinds)
+        foreach (string kind in StructureScore.Kinds.Append(StructureScore.AltKind))
         {
             Tally t0 = Total(rows.Where(r => r.Converter == names[0]), kind);
             if (t0.Truth == 0)

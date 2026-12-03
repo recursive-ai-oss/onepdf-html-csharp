@@ -350,6 +350,9 @@ internal readonly record struct Tally(long Truth, long Found, long Matched)
 
 internal static class StructureScore
 {
+    /// <summary>The pseudo-kind that reports alt-text agreement of figures when figures are scored by presence; never part of an overall.</summary>
+    internal const string AltKind = "Figure alt";
+
     internal static readonly string[] Kinds = ["Heading", "Paragraph", "List", "ListItem", "Table", "Cell", "Figure", "Caption", "Link", "Note"];
 
     /// <summary>
@@ -357,9 +360,29 @@ internal static class StructureScore
     /// common subsequence), and an item matches when its attributes are equal (nesting depth, heading level, table position and
     /// spans, header or data) and its text is at least 80 % similar by edit distance; a link whose truth has no target matches any target.
     /// </summary>
-    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found)
+    internal static Dictionary<string, Tally> Score(List<Item> truth, List<Item> found, bool figuresByPresence = false)
     {
         var result = new Dictionary<string, Tally>();
+        if (figuresByPresence)
+        {
+            // A PDF with its tags removed carries no alt text, so a figure counts when one is found at the same place in
+            // document order; whether the alt text agrees is reported apart, over the figures whose truth has alt text.
+            Item[] tf = [.. truth.Where(i => i.Kind == "Figure")];
+            Item[] ff = [.. found.Where(i => i.Kind == "Figure")];
+            int pairs = Math.Min(tf.Length, ff.Length), agree = 0;
+            for (int i = 0; i < pairs; i++)
+            {
+                if (tf[i].Text.Length > 0 && Similar(tf[i].Text, ff[i].Text))
+                {
+                    agree++;
+                }
+            }
+
+            result[AltKind] = new Tally(tf.Count(i => i.Text.Length > 0), ff.Count(i => i.Text.Length > 0), agree);
+            truth = [.. truth.Select(i => i.Kind == "Figure" ? i with { Text = "" } : i)];
+            found = [.. found.Select(i => i.Kind == "Figure" ? i with { Text = "" } : i)];
+        }
+
         foreach (string kind in Kinds)
         {
             Item[] t = [.. truth.Where(i => i.Kind == kind)];

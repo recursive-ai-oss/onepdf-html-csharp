@@ -15,8 +15,8 @@ public class ConverterTests
         string html = PdfHtml.Convert(ThreePages());
         Assert.Contains("<html lang=\"en-GB\">", html, StringComparison.Ordinal);
         Assert.Contains("<title>Three chapters</title>", html, StringComparison.Ordinal);
-        Assert.Matches("<h1>(<a [^>]*>)?Chapter One(</a>)?</h1>", html);
-        Assert.Contains("<h1>Chapter Three</h1>", html, StringComparison.Ordinal);
+        Assert.Matches("<h1[^>]*>(<a [^>]*>)?Chapter One(</a>)?</h1>", html);
+        Assert.Matches("<h1[^>]*>Chapter Three</h1>", html);
         Assert.Contains("href=\"#page-2\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"#page-1\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"page-3\"", html, StringComparison.Ordinal);
@@ -139,7 +139,7 @@ public class ConverterTests
     }
 
     [Fact]
-    public void OcrSourceKeepsAUsableTextLayerAndReportsWhenThereIsNoRecognizer()
+    public void OcrSourceKeepsAUsableTextLayerAndLeavesABlankPageAlone()
     {
         var ocr = new Ocr.OcrTextSource();
         string html = PdfHtml.Convert(MiniPdf.Build([new MiniPage(["has text"])]), new PdfHtmlOptions { TextSource = ocr });
@@ -148,7 +148,7 @@ public class ConverterTests
         byte[] blank = MiniPdf.Build([new MiniPage([])]);
         using PdfHtmlConverter c = PdfHtmlConverter.Open(blank, new PdfHtmlOptions { TextSource = ocr });
         c.ConvertPage(0);
-        Assert.Contains(c.Diagnostics, static d => d.Code == "no-recognizer");
+        Assert.DoesNotContain(c.Diagnostics, static d => d.Code.StartsWith("ocr", StringComparison.Ordinal));
     }
 
     [Fact]

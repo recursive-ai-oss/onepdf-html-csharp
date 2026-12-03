@@ -40,6 +40,102 @@ public sealed class PdfHtmlTextWord
 
     /// <summary>False for text that is painted invisibly.</summary>
     public bool IsVisible { get; }
+
+    /// <summary>True when the font's name says bold (Bold, Black, Heavy, Semibold, Demi). Text recognised from a picture has no font and is not bold.</summary>
+    public bool IsBold { get; init; }
+
+    /// <summary>True when the font's name says italic or oblique.</summary>
+    public bool IsItalic { get; init; }
+
+    /// <summary>The PDF font name the word is set in (possibly with a subset tag), or null when the text did not come from a PDF font.</summary>
+    public string? FontName { get; init; }
+
+    /// <summary>The marked-content identifier of the word's first glyph, which ties it to the structure tree of a tagged file; -1 when it has none.</summary>
+    public int MarkedContentId { get; init; } = -1;
+
+    /// <summary>True when the word continues the previous word with no space between them (a superscript or an emphasised piece that the text layer cut out of a word).</summary>
+    public bool NoSpaceBefore { get; init; }
+}
+
+/// <summary>One cell of a <see cref="PdfHtmlTextTable"/>.</summary>
+public sealed class PdfHtmlTextTableCell
+{
+    /// <summary>Creates a cell.</summary>
+    /// <param name="row">The zero-based row of its first row.</param>
+    /// <param name="column">The zero-based column of its first column.</param>
+    /// <param name="rowSpan">How many rows it covers, at least 1.</param>
+    /// <param name="columnSpan">How many columns it covers, at least 1.</param>
+    /// <param name="bounds">The cell's box in page space.</param>
+    /// <param name="words">The words in the cell, in reading order.</param>
+    public PdfHtmlTextTableCell(int row, int column, int rowSpan, int columnSpan, PdfRectangle bounds, IReadOnlyList<PdfHtmlTextWord> words)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rowSpan, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(columnSpan, 1);
+        ArgumentNullException.ThrowIfNull(words);
+        Row = row;
+        Column = column;
+        RowSpan = rowSpan;
+        ColumnSpan = columnSpan;
+        Bounds = bounds;
+        Words = words;
+    }
+
+    /// <summary>The zero-based row of the cell's first row.</summary>
+    public int Row { get; }
+
+    /// <summary>The zero-based column of the cell's first column.</summary>
+    public int Column { get; }
+
+    /// <summary>How many rows the cell covers.</summary>
+    public int RowSpan { get; }
+
+    /// <summary>How many columns the cell covers.</summary>
+    public int ColumnSpan { get; }
+
+    /// <summary>The cell's box in page space (points, y up).</summary>
+    public PdfRectangle Bounds { get; }
+
+    /// <summary>The words of the cell in reading order; empty for an empty cell.</summary>
+    public IReadOnlyList<PdfHtmlTextWord> Words { get; }
+}
+
+/// <summary>A table whose structure a text source knows: its grid and the words in each cell.</summary>
+public sealed class PdfHtmlTextTable
+{
+    /// <summary>Creates a table.</summary>
+    /// <param name="bounds">The table's box in page space.</param>
+    /// <param name="rows">The number of rows.</param>
+    /// <param name="columns">The number of columns.</param>
+    /// <param name="cells">The cells in row-major order.</param>
+    /// <param name="blockIndex">The index in <see cref="PdfHtmlPageText.Blocks"/> of the block that holds the table's text, or -1.</param>
+    public PdfHtmlTextTable(PdfRectangle bounds, int rows, int columns, IReadOnlyList<PdfHtmlTextTableCell> cells, int blockIndex = -1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+        ArgumentNullException.ThrowIfNull(cells);
+        Bounds = bounds;
+        Rows = rows;
+        Columns = columns;
+        Cells = cells;
+        BlockIndex = blockIndex;
+    }
+
+    /// <summary>The table's box in page space.</summary>
+    public PdfRectangle Bounds { get; }
+
+    /// <summary>The number of rows.</summary>
+    public int Rows { get; }
+
+    /// <summary>The number of columns.</summary>
+    public int Columns { get; }
+
+    /// <summary>The cells in row-major order.</summary>
+    public IReadOnlyList<PdfHtmlTextTableCell> Cells { get; }
+
+    /// <summary>The index in <see cref="PdfHtmlPageText.Blocks"/> of the block holding the table's text, or -1.</summary>
+    public int BlockIndex { get; }
 }
 
 /// <summary>A line of words on one baseline, in logical order.</summary>
@@ -71,6 +167,25 @@ public sealed class PdfHtmlTextLine
     public string Text => string.Join(' ', Words.Select(static w => w.Text));
 }
 
+/// <summary>What a text source knows a block to be beyond its role as header, footer or body. Text from the PDF's own layer is always <see cref="Unknown"/>.</summary>
+public enum PdfHtmlTextBlockKind
+{
+    /// <summary>Not known; the converter decides from the text and its geometry.</summary>
+    Unknown = 0,
+
+    /// <summary>Running text.</summary>
+    Text = 1,
+
+    /// <summary>A title or heading.</summary>
+    Title = 2,
+
+    /// <summary>A list.</summary>
+    List = 3,
+
+    /// <summary>A form field's text.</summary>
+    FormField = 4,
+}
+
 /// <summary>A paragraph-like region: lines in reading order.</summary>
 public sealed class PdfHtmlTextBlock
 {
@@ -95,6 +210,9 @@ public sealed class PdfHtmlTextBlock
 
     /// <summary>True when the block looks like a table.</summary>
     public bool IsTable { get; }
+
+    /// <summary>What the text source knows the block to be; <see cref="PdfHtmlTextBlockKind.Unknown"/> when it does not say.</summary>
+    public PdfHtmlTextBlockKind Kind { get; init; }
 
     /// <summary>The direction most of the block's lines run in.</summary>
     public PdfTextDirection Direction
@@ -135,6 +253,142 @@ public sealed class PdfHtmlPageText
     /// <summary>Diagnostics the text source wants reported with the page.</summary>
     public IReadOnlyList<PdfHtmlDiagnostic> Diagnostics { get; init; } = [];
 
+    /// <summary>
+    /// Tables a text source found whose structure it knows (recognised text: rows, columns and spans). Empty for text from the PDF's own layer, whose tables
+    /// the converter finds from the text's geometry.
+    /// </summary>
+    public IReadOnlyList<PdfHtmlTextTable> Tables { get; init; } = [];
+
+    /// <summary>
+    /// Adds a word of the text layer. A word whose glyphs change size by more than a fifth, or change between regular, bold and italic, is cut into pieces at
+    /// the change (a footnote marker stuck to a word, a bold first syllable); the pieces carry <see cref="PdfHtmlTextWord.NoSpaceBefore"/>. The cut is only
+    /// made when the glyphs' own text adds up to the word's text, so text that extraction rewrote (replacement text, folded forms) stays whole.
+    /// </summary>
+    private static void AddWord(List<PdfHtmlTextWord> words, PdfTextWord w, IReadOnlyList<PdfTextGlyph> glyphs)
+    {
+        int first = -1;
+        if (w.GlyphIndices.Count > 0 && w.GlyphIndices[0] >= 0 && w.GlyphIndices[0] < glyphs.Count)
+        {
+            first = w.GlyphIndices[0];
+        }
+
+        if (first < 0)
+        {
+            words.Add(new PdfHtmlTextWord(w.Text, w.Bounds, 0, w.IsVisible));
+            return;
+        }
+
+        PdfTextGlyph g0 = glyphs[first];
+        if (w.GlyphIndices.Count > 1 && w.GlyphIndices.Count <= 256 && TrySplit(words, w, glyphs, g0))
+        {
+            return;
+        }
+
+        words.Add(new PdfHtmlTextWord(w.Text, w.Bounds, g0.Size, w.IsVisible)
+        {
+            IsBold = FontStyle.IsBold(g0.FontName),
+            IsItalic = FontStyle.IsItalic(g0.FontName),
+            FontName = g0.FontName,
+            MarkedContentId = g0.MarkedContentId,
+        });
+    }
+
+    private static bool TrySplit(List<PdfHtmlTextWord> words, PdfTextWord w, IReadOnlyList<PdfTextGlyph> glyphs, PdfTextGlyph g0)
+    {
+        int n = w.GlyphIndices.Count;
+        bool bold0 = FontStyle.IsBold(g0.FontName);
+        bool italic0 = FontStyle.IsItalic(g0.FontName);
+        bool differs = false;
+        int total = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int gi = w.GlyphIndices[i];
+            if (gi < 0 || gi >= glyphs.Count)
+            {
+                return false;
+            }
+
+            PdfTextGlyph g = glyphs[gi];
+            total += g.Text?.Length ?? 0;
+            if (!differs && (Math.Abs(g.Size - g0.Size) > 0.2 * g0.Size || FontStyle.IsBold(g.FontName) != bold0 || FontStyle.IsItalic(g.FontName) != italic0))
+            {
+                differs = true;
+            }
+        }
+
+        if (!differs || total != w.Text.Length)
+        {
+            return false;
+        }
+
+        // Cut the pieces first, then check that they add up to the word before adding any.
+        var pieces = new List<(int Start, int End)>();
+        int start = 0;
+        for (int i = 1; i <= n; i++)
+        {
+            bool cut = i == n;
+            if (!cut)
+            {
+                PdfTextGlyph a = glyphs[w.GlyphIndices[i - 1]];
+                PdfTextGlyph b = glyphs[w.GlyphIndices[i]];
+                cut = Math.Abs(b.Size - a.Size) > 0.2 * a.Size || FontStyle.IsBold(a.FontName) != FontStyle.IsBold(b.FontName) || FontStyle.IsItalic(a.FontName) != FontStyle.IsItalic(b.FontName);
+            }
+
+            if (cut)
+            {
+                pieces.Add((start, i));
+                start = i;
+            }
+        }
+
+        var sb = new System.Text.StringBuilder(w.Text.Length);
+        var texts = new List<string>(pieces.Count);
+        foreach ((int s, int e) in pieces)
+        {
+            sb.Clear();
+            for (int i = s; i < e; i++)
+            {
+                sb.Append(glyphs[w.GlyphIndices[i]].Text);
+            }
+
+            texts.Add(sb.ToString());
+        }
+
+        if (!string.Concat(texts).Equals(w.Text, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            (int s, int e) = pieces[k];
+            PdfTextGlyph g = glyphs[w.GlyphIndices[s]];
+            double left = double.MaxValue;
+            double bottom = double.MaxValue;
+            double right = double.MinValue;
+            double top = double.MinValue;
+            for (int i = s; i < e; i++)
+            {
+                PdfRectangle r = glyphs[w.GlyphIndices[i]].Bounds;
+                left = Math.Min(left, Math.Min(r.Left, r.Right));
+                right = Math.Max(right, Math.Max(r.Left, r.Right));
+                bottom = Math.Min(bottom, Math.Min(r.Bottom, r.Top));
+                top = Math.Max(top, Math.Max(r.Bottom, r.Top));
+            }
+
+            words.Add(new PdfHtmlTextWord(texts[k], new PdfRectangle(left, bottom, right, top), g.Size, w.IsVisible)
+            {
+                IsBold = FontStyle.IsBold(g.FontName),
+                IsItalic = FontStyle.IsItalic(g.FontName),
+                FontName = g.FontName,
+                MarkedContentId = g.MarkedContentId,
+                NoSpaceBefore = k > 0,
+            });
+        }
+
+        return true;
+    }
+
     internal static PdfHtmlPageText FromTextLayer(PdfPageText text)
     {
         IReadOnlyList<PdfTextGlyph> glyphs = text.Glyphs;
@@ -147,13 +401,7 @@ public sealed class PdfHtmlPageText
                 var words = new List<PdfHtmlTextWord>(l.Words.Count);
                 foreach (PdfTextWord w in l.Words)
                 {
-                    double size = 0;
-                    if (w.GlyphIndices.Count > 0 && w.GlyphIndices[0] >= 0 && w.GlyphIndices[0] < glyphs.Count)
-                    {
-                        size = glyphs[w.GlyphIndices[0]].Size;
-                    }
-
-                    words.Add(new PdfHtmlTextWord(w.Text, w.Bounds, size, w.IsVisible));
+                    AddWord(words, w, glyphs);
                 }
 
                 lines.Add(new PdfHtmlTextLine(words, l.Bounds, l.Direction, l.IsVertical));
@@ -212,41 +460,20 @@ public interface IPdfHtmlTextSource
 }
 
 /// <summary>The text sources the core package ships.</summary>
-public static class PdfHtmlTextSources
+public static partial class PdfHtmlTextSources
 {
     /// <summary>Uses the PDF's text layer as it is, whether or not it is any good.</summary>
     public static IPdfHtmlTextSource TextLayer { get; } = new TextLayerSource();
 
     /// <summary>
-    /// Says whether a page's own text can be trusted: the page has at least one word, and fewer than half of its letters are
-    /// replacement characters (U+FFFD), which is what extraction gives when no font source knew the character.
+    /// Says whether a page's own text can be trusted, by its text alone (no picture is drawn): the page has at least one letter and none of the rules in
+    /// <see cref="Assess"/> that read the text calls it garbled.
     /// </summary>
     public static bool IsTextLayerUsable(PdfPageText textLayer)
     {
         ArgumentNullException.ThrowIfNull(textLayer);
-        long total = 0;
-        long broken = 0;
-        foreach (PdfTextBlock b in textLayer.Blocks)
-        {
-            foreach (PdfTextLine l in b.Lines)
-            {
-                foreach (char c in l.Text)
-                {
-                    if (char.IsWhiteSpace(c))
-                    {
-                        continue;
-                    }
-
-                    total++;
-                    if (c == '\uFFFD')
-                    {
-                        broken++;
-                    }
-                }
-            }
-        }
-
-        return total > 0 && broken * 2 < total;
+        TextStats s = TextStats.Of(textLayer);
+        return s.Letters > 0 && JudgeText(s) is null;
     }
 
     private sealed class TextLayerSource : IPdfHtmlTextSource
