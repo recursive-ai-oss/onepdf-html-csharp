@@ -18,6 +18,12 @@ internal sealed partial class UntaggedBuilder
             return false;
         }
 
+        // A web or e-mail address on a line of its own is a line of its own (a DOI under a title), not the end of the text before it.
+        if (RunBuilder.PlainText(b.Runs).Trim() is { Length: > 0 } bt && !bt.Contains(' ', StringComparison.Ordinal) && IsAddress(bt))
+        {
+            return false;
+        }
+
         return (a.OpenEnd || a.FullEnd) && b.LowerStart || a.OpenEnd && b.OpenStart && !b.StartsUpper;
     }
 
@@ -55,13 +61,17 @@ internal sealed partial class UntaggedBuilder
         {
             Flow a = _flow[i];
             Flow b = _flow[i + 1];
+            PdfRectangle tail = a.Tail ?? a.Bounds;
             // A list that runs on at the top of the next column (the next list starts higher than this one ends) is the same list.
-            bool nextColumn = a.Node.Tag == b.Node.Tag && a.Node.Tag is "ul" or "ol" && b.Bounds.Top > a.Bounds.Bottom + Body && b.Bounds.Left > a.Bounds.Right - Body
+            bool nextColumn = a.Node.Tag == b.Node.Tag && a.Node.Tag is "ul" or "ol" && b.Bounds.Top > tail.Bottom + Body && b.Bounds.Left > tail.Right - Body
                 && (a.Node.Tag == "ul" || ListContinues(a.Node, b.Node));
-            if (ContinuesList(a.Node, b.Node) && a.Bounds.Bottom - b.Bounds.Top < Body * 2.5 || nextColumn)
+            // The lists of the column it went on in go on from its last part, not from its first.
+            bool inTail = a.Tail is not null && a.Node.Tag == "ul" && b.Node.Tag == "ul" && Math.Abs(b.Node.Left - TailLeft(a)) <= 3 && tail.Bottom - b.Bounds.Top < Body * 2.5;
+            if (ContinuesList(a.Node, b.Node) && a.Bounds.Bottom - b.Bounds.Top < Body * 2.5 || nextColumn || inTail)
             {
                 a.Node.Kids.AddRange(b.Node.Kids);
                 a.Node.NextNumber = b.Node.NextNumber;
+                a.Tail = nextColumn || inTail ? b.Bounds : a.Tail;
                 a.Bounds = Union(a.Bounds, b.Bounds);
                 _flow.RemoveAt(i + 1);
                 continue;
@@ -71,6 +81,8 @@ internal sealed partial class UntaggedBuilder
         }
     }
 
+    private static double TailLeft(Flow f) => f.Tail is { } t ? t.Left : f.Node.Left;
+
     /// <summary>
     /// A heading set over several lines arrives as one heading per line when the extraction cut it into blocks: lines of one level that stand
     /// together are one heading. One that grows to several sentences' length is body text set large (a slide's statement), not a heading.
@@ -79,14 +91,24 @@ internal sealed partial class UntaggedBuilder
     {
         for (int i = 0; i + 1 < _flow.Count;)
         {
+            // Three or more centred heading lines that would merge into something too tall to be a heading are a cover's stack of lines (title, subtitle,
+            // author), each its own paragraph, as an address block is.
+            if (CentredHeadingStack(i) is int end and > 0)
+            {
+                for (int k = i; k <= end; k++)
+                {
+                    _flow[k].Node.Tag = "p";
+                }
+
+                i = end + 1;
+                continue;
+            }
+
             Flow a = _flow[i];
             Flow b = _flow[i + 1];
-            if (a.Node.Tag == b.Node.Tag && a.Node.Tag.Length == 2 && a.Node.Tag[0] == 'h' && a.Node.Runs is { Count: > 0 } && b.Node.Runs is { Count: > 0 }
-                && Math.Abs(a.Node.Size - b.Node.Size) < Math.Max(0.8, a.Node.Size * 0.06) && a.Node.Get("dir") == b.Node.Get("dir")
-                && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.7
-                && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 1.5 && !EndsTerminal(RunBuilder.PlainText(a.Node.Runs)))
+            if (HeadingsJoin(a, a.Bounds, RunBuilder.PlainText(a.Node.Runs ?? []), b))
             {
-                RunBuilder.Append(a.Node.Runs, b.Node.Runs);
+                RunBuilder.Append(a.Node.Runs!, b.Node.Runs!);
                 a.Bounds = Union(a.Bounds, b.Bounds);
                 _flow.RemoveAt(i + 1);
                 continue;
@@ -97,18 +119,77 @@ internal sealed partial class UntaggedBuilder
 
         foreach (Flow f in _flow)
         {
-            if (f.Node.Tag.Length == 2 && f.Node.Tag[0] == 'h' && f.Node.Runs is { Count: > 0 } r && !_outlineTitles.Contains(DocumentContext.NormalizeKey(RunBuilder.PlainText(r))))
+            if (f.Node.Tag.Length == 2 && f.Node.Tag[0] == 'h' && f.Node.Runs is { Count: > 0 } r && !_outlineTitles.Contains(DocumentContext.NormalizeKey(RunBuilder.PlainText(r)))
+                && TooTallForHeading(f, f.Bounds, RunBuilder.PlainText(r).Length))
             {
-                int chars = RunBuilder.PlainText(r).Length;
-                // Lines of text turned a quarter stack across the box, not down it.
-                double across = (f.Turn & 1) != 0 ? f.Bounds.Right - f.Bounds.Left : f.Bounds.Top - f.Bounds.Bottom;
-                double lines = Math.Max(1, across / (f.Node.Size * 1.1));
-                if (lines > 3.2 || chars > 200 || lines > 2.2 && chars > 120)
-                {
-                    f.Node.Tag = "p";
-                }
+                f.Node.Tag = "p";
             }
         }
+    }
+
+    /// <summary>True when heading flow <paramref name="b"/> goes on from <paramref name="a"/> (whose text so far ends in <paramref name="aText"/> and which fills <paramref name="aBounds"/>).</summary>
+    private static bool HeadingsJoin(Flow a, PdfRectangle aBounds, string aText, Flow b) =>
+        a.Node.Tag == b.Node.Tag && a.Node.Tag.Length == 2 && a.Node.Tag[0] == 'h' && a.Node.Runs is { Count: > 0 } && b.Node.Runs is { Count: > 0 }
+        && Math.Abs(a.Node.Size - b.Node.Size) < Math.Max(0.8, a.Node.Size * 0.06) && a.Node.Get("dir") == b.Node.Get("dir")
+        && aBounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.7
+        && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 1.5 && !EndsTerminal(aText);
+
+    /// <summary>A heading that is several sentences long, or whose lines would stack taller than a heading is, is body text set large.</summary>
+    private static bool TooTallForHeading(Flow f, PdfRectangle bounds, int chars)
+    {
+        // Lines of text turned a quarter stack across the box, not down it.
+        double across = (f.Turn & 1) != 0 ? bounds.Right - bounds.Left : bounds.Top - bounds.Bottom;
+        double lines = Math.Max(1, across / (f.Node.Size * 1.1));
+        return lines > 3.2 || chars > 200 || lines > 2.2 && chars > 120;
+    }
+
+    /// <summary>
+    /// The index of the last flow of a chain of at least three single heading lines starting at <paramref name="start"/> that would merge into a heading too
+    /// tall to stay one and whose lines sit on one centre line at different left edges; 0 when there is no such chain.
+    /// </summary>
+    private int CentredHeadingStack(int start)
+    {
+        Flow first = _flow[start];
+        if (first.Node.Tag.Length != 2 || first.Node.Tag[0] != 'h' || first.Turn != 0 || first.Node.Runs is not { Count: > 0 })
+        {
+            return 0;
+        }
+
+        PdfRectangle bounds = first.Bounds;
+        int end = start;
+        string text = RunBuilder.PlainText(first.Node.Runs);
+        int chars = text.Length;
+        while (end + 1 < _flow.Count && HeadingsJoin(first, bounds, text, _flow[end + 1]))
+        {
+            Flow n = _flow[end + 1];
+            bounds = Union(bounds, n.Bounds);
+            text = RunBuilder.PlainText(n.Node.Runs!);
+            chars += text.Length;
+            end++;
+        }
+
+        if (end - start < 2 || !TooTallForHeading(first, bounds, chars))
+        {
+            return 0;
+        }
+
+        double size = first.Node.Size;
+        double axis = (bounds.Left + bounds.Right) / 2;
+        double minLeft = double.MaxValue;
+        double maxLeft = double.MinValue;
+        for (int k = start; k <= end; k++)
+        {
+            Flow f = _flow[k];
+            if (Math.Abs((f.Bounds.Left + f.Bounds.Right) / 2 - axis) > size * 0.6 || _outlineTitles.Contains(DocumentContext.NormalizeKey(RunBuilder.PlainText(f.Node.Runs!))))
+            {
+                return 0;
+            }
+
+            minLeft = Math.Min(minLeft, f.Bounds.Left);
+            maxLeft = Math.Max(maxLeft, f.Bounds.Left);
+        }
+
+        return maxLeft - minLeft > size * 1.0 ? end : 0;
     }
 
     private void MergeBlockContinuations()
@@ -246,6 +327,280 @@ internal sealed partial class UntaggedBuilder
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// A running head or foot that the text layer kept in one block with the text under it (or over it) is cut off as a block of its own when the document's
+    /// sample shows it repeating in the band of the page, so it is page furniture and not the first line of a paragraph or a note.
+    /// </summary>
+    private List<(object Item, int Order)> SplitFurnitureLines(List<(object Item, int Order)> items, PdfRectangle page, bool turned)
+    {
+        if (_p.Stats.Furniture.Count == 0)
+        {
+            return items;
+        }
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Item is not PdfHtmlTextBlock { IsTable: false, Role: PdfTextRole.Body, Lines.Count: > 3 } b)
+            {
+                continue;
+            }
+
+            foreach ((PdfHtmlTextBlock mini, bool head) in TextStats.EdgeLines(b))
+            {
+                if (TextStats.FurnitureKey(mini, page, turned) is not { } key || !_p.Stats.Furniture.Contains(key))
+                {
+                    continue;
+                }
+
+                int n = b.Lines.Count;
+                List<PdfHtmlTextLine> rest = head ? [.. b.Lines.Skip(1)] : [.. b.Lines.Take(n - 1)];
+                var restBlock = new PdfHtmlTextBlock(rest, Bounds(rest.Select(static x => x.Bounds)), PdfTextRole.Body, false) { Kind = b.Kind };
+                int order = items[i].Order;
+                items[i] = head ? (mini, order) : (restBlock, order);
+                items.Insert(i + 1, head ? (restBlock, order) : (mini, order));
+                break;
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Lines the text layer cut where the page's columns are cut, although they run across both (a caption under two columns): two blocks of at least two
+    /// lines whose every line has a partner on the same baseline that starts where it ends, within half a text height, are one block of whole lines. The
+    /// right half's first word is set against the left half's last when the two touch (the cut split a word), else after a space.
+    /// </summary>
+    private static List<(object Item, int Order)> JoinCutLines(List<(object Item, int Order)> items)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: >= 2 } a)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < items.Count; j++)
+            {
+                if (j == i || items[j].Item is not PdfHtmlTextBlock { IsTable: false } b || b.Lines.Count != a.Lines.Count || b.Role != a.Role || b.Bounds.Left < a.Bounds.Left)
+                {
+                    continue;
+                }
+
+                var lines = new List<PdfHtmlTextLine>(a.Lines.Count);
+                bool all = true;
+                foreach (PdfHtmlTextLine la in a.Lines)
+                {
+                    PdfHtmlTextLine? partner = null;
+                    bool joint = false;
+                    foreach (PdfHtmlTextLine lb in b.Lines)
+                    {
+                        double h = Math.Max(1, Math.Min(la.Bounds.Top - la.Bounds.Bottom, lb.Bounds.Top - lb.Bounds.Bottom));
+                        double gap = lb.Bounds.Left - la.Bounds.Right;
+                        if (!la.IsVertical && !lb.IsVertical && la.Direction == PdfTextDirection.LeftToRight && lb.Direction == PdfTextDirection.LeftToRight && la.Words.Count > 0 && lb.Words.Count > 0
+                            && Math.Abs(la.Bounds.Bottom - lb.Bounds.Bottom) < h * 0.3 && gap >= -h * 0.3 && gap <= h * 0.5)
+                        {
+                            partner = lb;
+                            joint = gap < h * 0.12;
+                            break;
+                        }
+                    }
+
+                    if (partner is null)
+                    {
+                        all = false;
+                        break;
+                    }
+
+                    PdfHtmlTextWord first = partner.Words[0];
+                    var words = new List<PdfHtmlTextWord>(la.Words.Count + partner.Words.Count);
+                    words.AddRange(la.Words);
+                    words.Add(new PdfHtmlTextWord(first.Text, first.Bounds, first.FontSize, first.IsVisible)
+                    {
+                        IsBold = first.IsBold,
+                        IsItalic = first.IsItalic,
+                        FontName = first.FontName,
+                        MarkedContentId = first.MarkedContentId,
+                        NoSpaceBefore = joint,
+                        Turn = first.Turn,
+                        FillColor = first.FillColor,
+                    });
+                    words.AddRange(partner.Words.Skip(1));
+                    lines.Add(new PdfHtmlTextLine(words, Union(la.Bounds, partner.Bounds), la.Direction, false));
+                }
+
+                if (!all)
+                {
+                    continue;
+                }
+
+                // Text across both columns is read after both, where its second half stood.
+                var merged = new PdfHtmlTextBlock(lines, Union(a.Bounds, b.Bounds), a.Role, false) { Kind = a.Kind };
+                if (j > i)
+                {
+                    items[j] = (merged, items[j].Order);
+                    items.RemoveAt(i);
+                }
+                else
+                {
+                    items[i] = (merged, items[i].Order);
+                    items.RemoveAt(j);
+                }
+
+                i--;
+                break;
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// A column of bullets that the text layer holds as a block of its own (every line one bullet character), with the text blocks standing right of it on the
+    /// same baselines, is put back in front of that text: each bullet opens the line level with it, so the block reads as a list. A block that goes on
+    /// directly under the text, at its left edge and with no bullet of its own, finishes the last item.
+    /// </summary>
+    private static List<(object Item, int Order)> JoinBulletColumns(List<(object Item, int Order)> items)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 } bb || !bb.Lines.All(static l => !l.IsVertical && l.Direction == PdfTextDirection.LeftToRight && l.Words.Count == 1
+                && l.Words[0].Text.Length == 1 && IsBulletChar(l.Words[0].Text[0])))
+            {
+                continue;
+            }
+
+            int best = -1;
+            for (int j = 0; j < items.Count && best < 0; j++)
+            {
+                if (j == i || items[j].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 } tb)
+                {
+                    continue;
+                }
+
+                bool all = true;
+                foreach (PdfHtmlTextLine bl in bb.Lines)
+                {
+                    all &= tb.Lines.Any(tl => Level(bl, tl));
+                }
+
+                if (all)
+                {
+                    best = j;
+                }
+            }
+
+            if (best < 0)
+            {
+                continue;
+            }
+
+            var text = (PdfHtmlTextBlock)items[best].Item;
+            var lines = new List<PdfHtmlTextLine>(text.Lines.Count);
+            var used = new bool[bb.Lines.Count];
+            foreach (PdfHtmlTextLine tl in text.Lines)
+            {
+                int k = -1;
+                for (int b = 0; b < bb.Lines.Count; b++)
+                {
+                    if (!used[b] && Level(bb.Lines[b], tl))
+                    {
+                        k = b;
+                        break;
+                    }
+                }
+
+                if (k < 0)
+                {
+                    lines.Add(tl);
+                    continue;
+                }
+
+                used[k] = true;
+                var words = new List<PdfHtmlTextWord>(tl.Words.Count + 1) { bb.Lines[k].Words[0] };
+                words.AddRange(tl.Words);
+                lines.Add(new PdfHtmlTextLine(words, Union(bb.Lines[k].Bounds, tl.Bounds), tl.Direction, false));
+            }
+
+            PdfRectangle bounds = Union(bb.Bounds, text.Bounds);
+            int drop = i;
+            // The block that goes on right under the last item, at the text's left edge, is the end of that item.
+            if (best + 1 < items.Count && items[best + 1].Item is PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 } next && lines.Count > 0 && next.Lines[0].Words.Count > 0)
+            {
+                PdfHtmlTextLine last = text.Lines[^1];
+                PdfHtmlTextLine nl = next.Lines[0];
+                double size = Math.Max(1, nl.Bounds.Top - nl.Bounds.Bottom);
+                if (!nl.IsVertical && Math.Abs(nl.Bounds.Left - text.Lines[0].Bounds.Left) < size * 0.6 && last.Bounds.Bottom - nl.Bounds.Top is var gap && gap > -size * 0.3 && gap < size * 0.8
+                    && next.Lines.All(l => l.Words.Count > 0 && !IsBulletChar(l.Words[0].Text[0])) && next.Role == text.Role)
+                {
+                    lines.AddRange(next.Lines);
+                    bounds = Union(bounds, next.Bounds);
+                    items.RemoveAt(best + 1);
+                }
+            }
+
+            items[best] = (new PdfHtmlTextBlock(lines, bounds, text.Role, false) { Kind = text.Kind }, items[best].Order);
+            items.RemoveAt(drop);
+            i--;
+        }
+
+        return items;
+
+        // The text line starts right of the bullet, within a few text heights, and the two overlap in height.
+        static bool Level(PdfHtmlTextLine bullet, PdfHtmlTextLine line)
+        {
+            if (line.IsVertical || line.Direction != PdfTextDirection.LeftToRight || line.Words.Count == 0)
+            {
+                return false;
+            }
+
+            double h = Math.Max(bullet.Bounds.Top - bullet.Bounds.Bottom, line.Bounds.Top - line.Bounds.Bottom);
+            double gap = line.Bounds.Left - bullet.Bounds.Right;
+            double overlap = Math.Min(bullet.Bounds.Top, line.Bounds.Top) - Math.Max(bullet.Bounds.Bottom, line.Bounds.Bottom);
+            return gap >= -1 && gap <= h * 3.2 && overlap >= 0.5 * Math.Min(bullet.Bounds.Top - bullet.Bounds.Bottom, line.Bounds.Top - line.Bounds.Bottom);
+        }
+    }
+
+    /// <summary>
+    /// A line that holds a bullet far to the right of its other words (a chart's title and, in the next column of the slide, the first bullet of a list on
+    /// the same baseline) is two lines: the words before the gap and the bullet with what follows it.
+    /// </summary>
+    private static List<PdfHtmlTextLine> SplitAtBullets(List<PdfHtmlTextLine> lines)
+    {
+        List<PdfHtmlTextLine>? result = null;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            PdfHtmlTextLine l = lines[i];
+            int cut = -1;
+            if (!l.IsVertical && l.Direction == PdfTextDirection.LeftToRight)
+            {
+                for (int w = 1; w < l.Words.Count && cut < 0; w++)
+                {
+                    PdfHtmlTextWord word = l.Words[w];
+                    double size = Math.Max(word.FontSize, 1);
+                    if (word.Text.Length > 0 && IsBulletChar(word.Text[0])
+                        && word.Bounds.Left - l.Words[w - 1].Bounds.Right >= size * 2.5)
+                    {
+                        cut = w;
+                    }
+                }
+            }
+
+            if (cut < 0)
+            {
+                result?.Add(l);
+                continue;
+            }
+
+            result ??= [.. lines.Take(i)];
+            var left = new List<PdfHtmlTextWord>(l.Words.Take(cut));
+            var right = new List<PdfHtmlTextWord>(l.Words.Skip(cut));
+            result.Add(new PdfHtmlTextLine(left, Bounds(left), l.Direction, false));
+            result.Add(new PdfHtmlTextLine(right, Bounds(right), l.Direction, false));
+        }
+
+        return result ?? lines;
     }
 
     /// <summary>

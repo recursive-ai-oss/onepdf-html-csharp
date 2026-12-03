@@ -235,7 +235,7 @@ public class UntaggedStructureTests
             ["Alpha, A. B., and C. D. Beta. 1990. A long title that fills the line to the edge of it and", "goes on for a second line, with words to the end of it and", "a third line here."],
             ["Gamma, E. F. 1991. Another long title that also fills the line out to the edge of it and", "continues on a second line, with words to the end of it and", "a third line."],
             ["Delta, G. H. 1992. A third entry with a long title that also fills the line out to the edge", "on its second line, with words to the end of it and", "third line again."],
-            ["Epsilon, I. J. 1993. The two line entry with a long title that fills the line out to the edge", "of the column in two lines."],
+            ["Epsilon, I. J. 1993. The two line entry with a long title that fills the line out to the edge", "Journal of Birds 14:1-9."],
         ];
         double y = 700;
         foreach (string[] entry in entries)
@@ -246,7 +246,7 @@ public class UntaggedStructureTests
                 y -= 12;
             }
 
-            y -= 22;
+            y -= 80;
         }
 
         string html = Convert(Page(c.ToString(), 460));
