@@ -422,6 +422,7 @@ internal sealed partial class FixedComposer
                 return true;
             case PdfShadingPattern sp:
                 {
+                    NotePatternState(sp);
                     PdfMatrix toPx = sp.Matrix.Then(_out);
                     string? id = GradientDef(sp.Shading, toPx, elementT, out clipD, out fail);
                     paint = id is null ? "none" : "url(#" + id + ")";
@@ -440,6 +441,21 @@ internal sealed partial class FixedComposer
                 fail = "unknown pattern type";
                 return false;
         }
+    }
+
+    /// <summary>
+    /// A shading pattern's <c>/ExtGState</c> (ISO 32000-2 8.7.4.3: alpha, blend mode, soft mask the shading is painted with) is not applied, which is
+    /// also what the reference render does. Reported once per page.
+    /// </summary>
+    private void NotePatternState(PdfShadingPattern p)
+    {
+        if (_s.PatternStateNoted || !p.Dictionary.ContainsKey("ExtGState"))
+        {
+            return;
+        }
+
+        _s.PatternStateNoted = true;
+        _s.Emit.Report(PdfSeverity.Info, "pattern-extgstate", "a shading pattern's graphics state (/ExtGState) is not applied, as in the reference render");
     }
 
     private string? TilingDef(PdfTilingPattern p, in PdfColor color, in PdfMatrix elementT, out string? fail)

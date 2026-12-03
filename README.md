@@ -39,6 +39,8 @@ onepdf-html report.pdf --mode fixed -o out.html
 onepdf-html report.pdf --per-page --assets files --pages 1-5
 ```
 
+`dotnet tool install` picks a native executable for linux-x64, linux-arm64, osx-arm64 and win-x64 (no .NET runtime is started, so a short document converts in tens of milliseconds, not a fifth of a second), and a framework-dependent package for every other platform. Output is byte-identical either way.
+
 ## HTML to PDF
 
 `RecursiveAI.OnePdf.Html.Render` is a separate package, so PDF to HTML users do not pull in a layout engine and its fonts.
