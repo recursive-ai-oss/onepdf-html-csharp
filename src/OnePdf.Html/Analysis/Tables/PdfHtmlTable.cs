@@ -143,8 +143,9 @@ public static class PdfHtmlTables
         }
 
         // The header repeats when the first rows of the later table read as the header rows of the earlier one.
-        int h = previous.HeaderRowCount;
-        if (h > 0 && next.RowCount > h)
+        // An earlier part whose header was not recognised takes the header the later part found, when its first rows read the same.
+        int h = previous.HeaderRowCount > 0 ? previous.HeaderRowCount : next.HeaderRowCount;
+        if (h > 0 && next.RowCount > h && previous.RowCount > h)
         {
             string[] a = RowTexts(previous, h);
             string[] b = RowTexts(next, h);
@@ -168,6 +169,63 @@ public static class PdfHtmlTables
     }
 
     /// <summary>
+    /// The row of <paramref name="next"/> that goes on the last row of <paramref name="previous"/>, or -1. A row cut by a page break leaves a first row on the
+    /// next page whose first column is empty and whose other text sits under cells of the last row that already have text. Rows that span rows are left alone.
+    /// </summary>
+    internal static int ContinuationRow(PdfHtmlTable previous, PdfHtmlTable next, int repeatedHeaderRows)
+    {
+        int row = repeatedHeaderRows;
+        int last = previous.RowCount - 1;
+        if (row >= next.RowCount || last < previous.HeaderRowCount)
+        {
+            return -1;
+        }
+
+        int texts = 0;
+        foreach (PdfHtmlTableCell c in next.Cells)
+        {
+            if (c.Row != row)
+            {
+                continue;
+            }
+
+            if (c.RowSpan > 1 || c.ColumnSpan > 1)
+            {
+                return -1;
+            }
+
+            if (c.Text.Length == 0)
+            {
+                continue;
+            }
+
+            if (c.Column == 0 || c.IsHeader && row < next.HeaderRowCount)
+            {
+                return -1;
+            }
+
+            bool under = false;
+            foreach (PdfHtmlTableCell p in previous.Cells)
+            {
+                if (p.Row == last && p.Column == c.Column && p.ColumnSpan == 1 && p.Text.Length > 0)
+                {
+                    under = true;
+                    break;
+                }
+            }
+
+            if (!under)
+            {
+                return -1;
+            }
+
+            texts++;
+        }
+
+        return texts > 0 ? row : -1;
+    }
+
+    /// <summary>
     /// One table from two parts that <see cref="Continues"/> accepted: the rows of <paramref name="next"/> follow those of <paramref name="previous"/>, without
     /// its first <paramref name="repeatedHeaderRows"/> rows. When the header was not repeated, rows of <paramref name="next"/> that were taken for header rows are
     /// body rows. The result may be merged again with the part after it. Bounds, columns and edge flags are those of <paramref name="previous"/>, except
@@ -182,12 +240,57 @@ public static class PdfHtmlTables
         ArgumentNullException.ThrowIfNull(previous);
         ArgumentNullException.ThrowIfNull(next);
         ArgumentOutOfRangeException.ThrowIfNegative(repeatedHeaderRows);
-        int shift = previous.RowCount - repeatedHeaderRows;
+        int cont = ContinuationRow(previous, next, repeatedHeaderRows);
+        int shift = previous.RowCount - repeatedHeaderRows - (cont >= 0 ? 1 : 0);
+        int headerRows = previous.HeaderRowCount > 0 ? previous.HeaderRowCount : repeatedHeaderRows;
         var cells = new List<PdfHtmlTableCell>(previous.Cells.Count + next.Cells.Count);
-        cells.AddRange(previous.Cells);
+        if (cont >= 0)
+        {
+            // The first row of the later part goes on where the last row of the earlier part stopped: its text joins that row's cells.
+            var extra = new Dictionary<int, PdfHtmlTableCell>();
+            foreach (PdfHtmlTableCell c in next.Cells)
+            {
+                if (c.Row == cont && c.Text.Length > 0)
+                {
+                    extra[c.Column] = c;
+                }
+            }
+
+            foreach (PdfHtmlTableCell c in previous.Cells)
+            {
+                if (c.Row == previous.RowCount - 1 && extra.TryGetValue(c.Column, out PdfHtmlTableCell? more))
+                {
+                    var words = new List<PdfHtmlTextWord>(c.Words.Count + more.Words.Count);
+                    words.AddRange(c.Words);
+                    words.AddRange(more.Words);
+                    cells.Add(new PdfHtmlTableCell(c.Row, c.Column, c.RowSpan, c.ColumnSpan, c.Bounds, c.IsHeader, c.Text + " " + more.Text, words));
+                }
+                else
+                {
+                    cells.Add(c);
+                }
+            }
+        }
+        else
+        {
+            cells.AddRange(previous.Cells);
+        }
+
+        if (headerRows > previous.HeaderRowCount)
+        {
+            for (int i = 0; i < cells.Count; i++)
+            {
+                PdfHtmlTableCell c = cells[i];
+                if (c.Row < headerRows && !c.IsHeader)
+                {
+                    cells[i] = new PdfHtmlTableCell(c.Row, c.Column, c.RowSpan, c.ColumnSpan, c.Bounds, true, c.Text, c.Words);
+                }
+            }
+        }
+
         foreach (PdfHtmlTableCell c in next.Cells)
         {
-            if (c.Row < repeatedHeaderRows)
+            if (c.Row < repeatedHeaderRows || c.Row == cont)
             {
                 continue;
             }
@@ -197,7 +300,7 @@ public static class PdfHtmlTables
             cells.Add(new PdfHtmlTableCell(c.Row + shift, c.Column, Math.Min(c.RowSpan, next.RowCount - c.Row), c.ColumnSpan, c.Bounds, header, c.Text, c.Words));
         }
 
-        return new PdfHtmlTable(previous.Bounds, shift + next.RowCount, previous.ColumnCount, cells, previous.HeaderRowCount, previous.HeaderColumnCount, previous.IsRuled, previous.IsRightToLeft, previous.Columns, previous.AtPageTop, next.AtPageBottom);
+        return new PdfHtmlTable(previous.Bounds, shift + next.RowCount, previous.ColumnCount, cells, headerRows, previous.HeaderColumnCount, previous.IsRuled, previous.IsRightToLeft, previous.Columns, previous.AtPageTop, next.AtPageBottom);
     }
 
     /// <summary>

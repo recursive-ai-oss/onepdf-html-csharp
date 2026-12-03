@@ -15,6 +15,7 @@ internal sealed class TableRulings : PdfDevice
 {
     internal const int MaxRules = 20_000;
     internal const int MaxFills = 20_000;
+    internal const int MaxArt = 20_000;
     private const double Axis = 0.6;
     private const double ThinFill = 1.8;
 
@@ -31,7 +32,35 @@ internal sealed class TableRulings : PdfDevice
 
     internal List<Fill> Fills { get; } = [];
 
+    /// <summary>Boxes of drawn shapes that are not rules or rectangles (curves, slanted lines): the marks of a map, a chart or a diagram, which a table does not have.</summary>
+    internal List<PdfRectangle> Art { get; } = [];
+
+    /// <summary>Where images were drawn.</summary>
+    internal List<PdfRectangle> Images { get; } = [];
+
     internal bool Truncated { get; private set; }
+
+    public override void DrawImage(in PdfImage image, in PdfGraphicsState state)
+    {
+        PdfMatrix m = state.Ctm;
+        double x0 = double.MaxValue;
+        double y0 = double.MaxValue;
+        double x1 = double.MinValue;
+        double y1 = double.MinValue;
+        for (int i = 0; i < 4; i++)
+        {
+            (double x, double y) = m.Transform(i & 1, i >> 1);
+            x0 = Math.Min(x0, x);
+            x1 = Math.Max(x1, x);
+            y0 = Math.Min(y0, y);
+            y1 = Math.Max(y1, y);
+        }
+
+        if (double.IsFinite(x0 + x1 + y0 + y1) && Images.Count < MaxArt)
+        {
+            Images.Add(new PdfRectangle(x0, _height - y1, x1, _height - y0));
+        }
+    }
 
     public override void FillPath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => Add(path, state, true, false);
 
@@ -76,6 +105,10 @@ internal sealed class TableRulings : PdfDevice
             {
                 Subpath(poly, closed, fills, fillShade, strokes, lineWidth);
             }
+            else if (poly.Count >= 1 && curved)
+            {
+                AddArt(poly);
+            }
 
             poly.Clear();
             curved = false;
@@ -112,7 +145,10 @@ internal sealed class TableRulings : PdfDevice
                         return;
                     }
 
+                    cx = pts[p + 4];
+                    cy = pts[p + 5];
                     p += 6;
+                    poly.Add(Map(m, cx, cy));
                     curved = true;
                     break;
                 case PdfPathVerb.Close:
@@ -124,6 +160,29 @@ internal sealed class TableRulings : PdfDevice
         }
 
         Flush(false);
+    }
+
+    private void AddArt(List<(double X, double Y)> pts)
+    {
+        if (Art.Count >= MaxArt)
+        {
+            return;
+        }
+
+        double l = double.MaxValue, b = double.MaxValue, r = double.MinValue, t = double.MinValue;
+        foreach ((double x, double y) in pts)
+        {
+            l = Math.Min(l, x);
+            r = Math.Max(r, x);
+            b = Math.Min(b, y);
+            t = Math.Max(t, y);
+        }
+
+        // Control points were not kept for curves, so a curve's box is that of its end points: good enough to say where marks are.
+        if (double.IsFinite(l + r + b + t))
+        {
+            Art.Add(new PdfRectangle(l, b, r, t));
+        }
     }
 
     private (double X, double Y) Map(in PdfMatrix m, double x, double y)
@@ -187,6 +246,11 @@ internal sealed class TableRulings : PdfDevice
         {
             (double x0, double y0) = poly[i];
             (double x1, double y1) = poly[(i + 1) % n];
+            if (Math.Abs(y1 - y0) > Axis && Math.Abs(x1 - x0) > Axis && Math.Abs(x1 - x0) + Math.Abs(y1 - y0) >= 4)
+            {
+                AddArt([(x0, y0), (x1, y1)]);
+            }
+
             if (Math.Abs(y1 - y0) <= Axis && Math.Abs(x1 - x0) >= 3)
             {
                 Horizontal.Add(new Rule((y0 + y1) / 2, Math.Min(x0, x1), Math.Max(x0, x1), width));
