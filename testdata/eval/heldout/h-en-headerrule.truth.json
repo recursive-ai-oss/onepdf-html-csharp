@@ -1,0 +1,343 @@
+{
+  "version": 1,
+  "name": "h-en-headerrule",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quarterly results"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The figures below come from the ledgers of the quarter."
+          }
+        ]
+      },
+      {
+        "role": "Table",
+        "children": [
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Region"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Sales"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Orders"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Returns"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Margin"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Netley"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "618"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "6,576"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "27.4"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "911"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Ashford"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "250"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "5,851"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "10"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "65"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Brenton"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "930"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "6,300"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "25"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "717.0"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Calder"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "855"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "1,510"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "49"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "639"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "Dalton"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "679"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "9,590.2"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "74"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "83"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "All amounts are in thousands."
+          }
+        ]
+      }
+    ]
+  }
+}

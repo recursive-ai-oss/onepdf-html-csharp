@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "name": "hn-ja-toc",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u56DB\u534A\u671F\u306E\u7D50\u679C"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u672D\u5E4C \u5730\u57DF 3"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u4ED9\u53F0 \u58F2\u4E0A 10"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u6771\u4EAC \u6CE8\u6587 17"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u6A2A\u6D5C \u8FD4\u54C1 24"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u540D\u53E4\u5C4B \u5229\u76CA\u7387 31"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u4EAC\u90FD \u5728\u5EAB 38"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u5927\u962A \u76EE\u6A19 45"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u795E\u6238 \u5730\u57DF 52"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u5E83\u5CF6 \u58F2\u4E0A 59"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u4EE5\u4E0B\u306E\u6570\u5B57\u306F\u56DB\u534A\u671F\u306E\u5E33\u7C3F\u304B\u3089\u53D6\u3063\u305F\u3082\u306E\u3067\u3059\u3002"
+          }
+        ]
+      }
+    ]
+  }
+}

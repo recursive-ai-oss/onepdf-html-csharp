@@ -184,11 +184,21 @@ internal sealed partial class UntaggedBuilder
         SNode? header = null;
         SNode? footer = null;
         PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
-        for (int bi = 0; bi < _blocks.Count; bi++)
+        // A whole page is read in flow order with its detected tables; the part of a tagged page its tree leaves out is just those text blocks.
+        IEnumerable<(object Item, int Order)> items = _textOnly
+            ? _blocks.Select((bl, i) => ((object)bl, _orders![i]))
+            : PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1));
+        foreach ((object item, int order) in items)
         {
-            PdfHtmlTextBlock block = _blocks[bi];
-            _currentOrder = _orders?[bi] ?? -1;
+            _currentOrder = order;
             c.CancellationToken.ThrowIfCancellationRequested();
+            if (item is PdfHtmlTable table)
+            {
+                AddTable(table);
+                continue;
+            }
+
+            var block = (PdfHtmlTextBlock)item;
             if (block.Lines.Count == 0)
             {
                 continue;

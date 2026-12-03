@@ -232,6 +232,13 @@ internal static class PageJoiner
         for (int k = pairs.Count - 1; k >= unit; k--)
         {
             (SNode x, SNode y, List<SNode> list) = pairs[k];
+            if (x.Table is not null && y.Table is not null)
+            {
+                UntaggedBuilder.MergeTables(x, y);
+                list.RemoveAt(0);
+                continue;
+            }
+
             if (x.Runs is not null && y.Runs is not null)
             {
                 RunBuilder.Append(x.Runs, y.Runs);
@@ -271,6 +278,11 @@ internal static class PageJoiner
         if (x.Key is not null || y.Key is not null)
         {
             return x.Key is not null && y.Key is not null && x.Key.Equals(y.Key) && x.Tag == y.Tag;
+        }
+
+        if (x.Table is not null && y.Table is not null)
+        {
+            return x.Tag == "table" && y.Tag == "table" && PdfHtmlTables.Continues(x.Table, y.Table, out _);
         }
 
         return UntaggedBuilder.Continues(x, y) || UntaggedBuilder.ContinuesList(x, y);
