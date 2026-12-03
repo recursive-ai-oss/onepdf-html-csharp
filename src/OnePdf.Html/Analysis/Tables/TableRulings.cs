@@ -40,6 +40,51 @@ internal sealed class TableRulings : PdfDevice
 
     internal bool Truncated { get; private set; }
 
+    /// <summary>The same rules, fills, art and pictures as a <see cref="TableFrame"/> sees them: a horizontal rule of the page is a vertical one in a frame turned a quarter.</summary>
+    internal TableRulings Turned(TableFrame frame)
+    {
+        var t = new TableRulings(frame.Height) { Truncated = Truncated };
+        foreach (Rule r in Horizontal)
+        {
+            t.AddTurned(frame.Map(r.From, r.Pos), frame.Map(r.To, r.Pos), r.Width);
+        }
+
+        foreach (Rule r in Vertical)
+        {
+            t.AddTurned(frame.Map(r.Pos, r.From), frame.Map(r.Pos, r.To), r.Width);
+        }
+
+        foreach (Fill f in Fills)
+        {
+            PdfRectangle b = frame.Map(new PdfRectangle(f.Left, f.Bottom, f.Right, f.Top));
+            t.Fills.Add(new Fill(b.Left, b.Bottom, b.Right, b.Top, f.Shade));
+        }
+
+        foreach (PdfRectangle a in Art)
+        {
+            t.Art.Add(frame.Map(a));
+        }
+
+        foreach (PdfRectangle i in Images)
+        {
+            t.Images.Add(frame.Map(i));
+        }
+
+        return t;
+    }
+
+    private void AddTurned((double X, double Y) a, (double X, double Y) b, double width)
+    {
+        if (Math.Abs(b.X - a.X) >= Math.Abs(b.Y - a.Y))
+        {
+            Horizontal.Add(new Rule((a.Y + b.Y) / 2, Math.Min(a.X, b.X), Math.Max(a.X, b.X), width));
+        }
+        else
+        {
+            Vertical.Add(new Rule((a.X + b.X) / 2, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y), width));
+        }
+    }
+
     public override void DrawImage(in PdfImage image, in PdfGraphicsState state)
     {
         PdfMatrix m = state.Ctm;

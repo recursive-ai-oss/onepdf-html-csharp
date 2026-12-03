@@ -10,11 +10,14 @@ internal static class Program
             Renders each page in headless Chrome and compares it with the PDF renderer's picture; also text error, size and time.
   semantic  --set <semantic.csv> --converter <onepdf-html> [--dropin name=folder] [--pdf2htmlex <exe>] [--tagged]
             Scores the HTML's structure and reading order against the truth trees.
+  untag     --set <folder> --out <folder>
+            Copies the PDFs of a folder with their tags removed.
   items     --set <file.pdf|truth.json>
             Prints the structure items of a PDF's tags or of a truth file.
-  gen       --out <dir> [--set heldout|refusals]
+  gen       --out <dir> [--set heldout|refusals|rotated]
             Writes the generated tagged test documents with their truth trees (and checks the tags written against the construction);
-            with --set refusals, the small untagged pages the table refusal and join tests read.
+            with --set refusals, the small untagged pages the table refusal and join tests read; with --set rotated,
+            the generated tables turned (page /Rotate 90, 180, 270) or drawn sideways on an upright page.
 
 common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --only <text|category> --limit <n>
         --converter-args ""{in} -o {outfile} --mode {mode}""  --page-selector ""[data-page-no], .pf""";
@@ -38,6 +41,8 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
                     return Needs(o) ?? SemanticRun.Run(o);
                 case "gen":
                     return Generate(o);
+                case "untag":
+                    return Untag(o);
                 case "items":
                     return Items(o);
                 default:
@@ -63,6 +68,19 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
         return null;
     }
 
+    // Writes copies of the PDFs of a folder with their tags removed, the input the semantic run gives a converter, to look at one case quickly.
+    private static int Untag(Options o)
+    {
+        string target = o.OutDir ?? "untagged";
+        Directory.CreateDirectory(target);
+        foreach (string pdf in Directory.GetFiles(o.Set, "*.pdf"))
+        {
+            SemanticRun.Untag(pdf, Path.Combine(target, Path.GetFileName(pdf)));
+        }
+
+        return 0;
+    }
+
     // Prints the structure items read from a PDF's tags (or from a truth file), to see what a file's truth is made of.
     private static int Items(Options o)
     {
@@ -86,6 +104,12 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
         if (o.Set == "refusals")
         {
             RefusalGen.Write(o.OutDir ?? "refusals");
+            return 0;
+        }
+
+        if (o.Set == "rotated")
+        {
+            RotatedGen.Write(o.OutDir ?? "rotated");
             return 0;
         }
 

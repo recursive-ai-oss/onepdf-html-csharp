@@ -56,6 +56,38 @@ public sealed class PdfHtmlTextWord
     /// <summary>True when the word continues the previous word with no space between them (a superscript or an emphasised piece that the text layer cut out of a word).</summary>
     public bool NoSpaceBefore { get; init; }
 
+    /// <summary>
+    /// The quarter turns of the direction the word's text runs on the displayed page: 0 left to right (upright), 1 downward (the page is read with the
+    /// head tilted to the right), 2 right to left upside down, 3 upward. Words that did not come from glyphs are 0.
+    /// </summary>
+    internal int Turn { get; init; }
+
+    /// <summary>The quarter turn of a glyph's writing direction (see <see cref="Turn"/>); vertical writing counts as upright, it has its own handling.</summary>
+    internal static int TurnOf(PdfTextGlyph g)
+    {
+        if (g.IsVertical)
+        {
+            return 0;
+        }
+
+        // The glyph space x axis is the writing direction; the matrix maps it to page space, y up. Fixed iteration order and plain comparisons keep this exact.
+        double a = g.Matrix.A;
+        double b = g.Matrix.B;
+        if (!double.IsFinite(a + b) || (a == 0 && b == 0))
+        {
+            return 0;
+        }
+
+        double ax = Math.Abs(a);
+        double ay = Math.Abs(b);
+        if (ax >= ay)
+        {
+            return a >= 0 ? 0 : 2;
+        }
+
+        return b < 0 ? 1 : 3;
+    }
+
     /// <summary>The fill colour of the word's first glyph as 0xRRGGBB, or -1 when unknown. Used to tell coloured headings from body text.</summary>
     internal int FillColor { get; init; } = -1;
 }
@@ -293,6 +325,7 @@ public sealed class PdfHtmlPageText
             IsItalic = FontStyle.IsItalic(g0.FontName),
             FontName = g0.FontName,
             MarkedContentId = g0.MarkedContentId,
+            Turn = PdfHtmlTextWord.TurnOf(g0),
             FillColor = g0.FillColor,
         });
     }
@@ -387,6 +420,7 @@ public sealed class PdfHtmlPageText
                 FontName = g.FontName,
                 MarkedContentId = g.MarkedContentId,
                 NoSpaceBefore = k > 0,
+                Turn = PdfHtmlTextWord.TurnOf(g),
                 FillColor = g.FillColor,
             });
         }

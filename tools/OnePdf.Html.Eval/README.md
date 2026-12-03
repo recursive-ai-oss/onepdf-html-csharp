@@ -94,7 +94,7 @@ Results: `semantic-results.md`, `semantic-files.csv`.
 
 ### Other commands
 
-- `gen --out <dir>` writes the generated semantic documents, their truth, and checks the written tags against the construction.
+- `gen --out <dir>` writes the generated semantic documents, their truth, and checks the written tags against the construction. `--set rotated` writes the generated tables turned (page `/Rotate` 90, 180, 270) and drawn sideways on an upright page (`h-rot*`, `h-side*`, kept in `testdata/eval/heldout/`); `untag --set <folder> --out <folder>` copies PDFs with their tags removed, the input the semantic run gives a converter.
 - `items --set <file.pdf|truth.json>` lists the structure items of a file's tags or a truth file.
 
 ## Test data

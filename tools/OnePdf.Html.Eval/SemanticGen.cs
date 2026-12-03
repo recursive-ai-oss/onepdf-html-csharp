@@ -30,11 +30,11 @@ internal sealed record TableStyle(TableLook Look = TableLook.Full, double[]? Wid
 /// <summary>Two blocks side by side; the truth reads the left one first.</summary>
 internal sealed record BesideBlock(Block[] Left, Block[] Right) : Block;
 
-/// <summary>A label and a value on each line, side by side. It is not a table: the truth is one paragraph per line.</summary>
-internal sealed record KeyValueBlock(string[][] Pairs) : Block;
+/// <summary>A label and a value on each line, side by side. It is not a table: the truth is one paragraph per line. With <paramref name="Joined"/> each pair is one text (one tagged paragraph, as the truth has it); otherwise the label and the value are two texts side by side.</summary>
+internal sealed record KeyValueBlock(string[][] Pairs, bool Joined = false) : Block;
 
-/// <summary>Contents lines: a title and a page number at the right edge. Not a table: one paragraph per line.</summary>
-internal sealed record TocBlock(string[][] Entries) : Block;
+/// <summary>Contents lines: a title and a page number at the right edge. Not a table: one paragraph per line. With <paramref name="Joined"/> each entry is one text (one tagged paragraph); otherwise title and page number are two texts side by side.</summary>
+internal sealed record TocBlock(string[][] Entries, bool Joined = false) : Block;
 
 internal sealed record FigureBlock(string Alt, int Seed) : Block;
 
@@ -43,7 +43,7 @@ internal sealed record NoteBlock(string Text) : Block;
 internal sealed record ColumnsBlock(Block[][] Columns) : Block;
 
 /// <summary>A generated document: the blocks it is built from. The same blocks make the PDF and the truth tree, so the truth is exact.</summary>
-internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true, string Lang = "en", bool Rtl = false, string? Family = null, string[]? FontFiles = null);
+internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true, string Lang = "en", bool Rtl = false, string? Family = null, string[]? FontFiles = null, int Turn = 0);
 
 /// <summary>
 /// Builds tagged test documents with known structure: each block list is laid out as a PDF by the layout writer and, from the same
@@ -186,7 +186,14 @@ internal static class SemanticGen
 
                 page.Size(d.A4 ? PageSize.A4 : PageSize.A5);
                 page.Margin(d.A4 ? 48 : 36);
-                page.Content().Column(col =>
+                // A turned document draws its content sideways on an upright page, as a landscape table in a portrait file is drawn.
+                Slot content = page.Content();
+                if (d.Turn != 0)
+                {
+                    content = content.Rotate(d.Turn);
+                }
+
+                content.Column(col =>
                 {
                     col.Spacing(8);
                     foreach (Block b in d.Blocks)
@@ -197,6 +204,9 @@ internal static class SemanticGen
             });
         }).Save(path);
     }
+
+    // A4 width less the margins the generator uses.
+    private const double PageContentWidth = 595.28 - 96;
 
     private static void Emit(Block b, Slot slot)
     {
@@ -236,15 +246,27 @@ internal static class SemanticGen
                 });
                 break;
             case KeyValueBlock kv:
+                // One paragraph per pair, as the truth has it: the label and the value are an inline box and a span of one text, so they
+                // stay a row on the page and become a single tagged paragraph in the file.
                 slot.Column(c =>
                 {
                     c.Spacing(4);
                     foreach (string[] p in kv.Pairs)
                     {
-                        c.Item().Row(r =>
+                        if (!kv.Joined)
                         {
-                            r.ConstantItem(130).Text(p[0]).FontSize(10).Bold();
-                            r.RelativeItem().Text(p[1]).FontSize(10);
+                            c.Item().Row(r =>
+                            {
+                                r.ConstantItem(130).Text(p[0]).FontSize(10).Bold();
+                                r.RelativeItem().Text(p[1]).FontSize(10);
+                            });
+                            continue;
+                        }
+
+                        c.Item().Text(t =>
+                        {
+                            t.Inline(s => s.Text(p[0]).FontSize(10).Bold()).Width(130);
+                            t.Span(p[1]).FontSize(10);
                         });
                     }
                 });
@@ -255,10 +277,20 @@ internal static class SemanticGen
                     c.Spacing(4);
                     foreach (string[] p in toc.Entries)
                     {
-                        c.Item().Row(r =>
+                        if (!toc.Joined)
                         {
-                            r.RelativeItem().Text(p[0]).FontSize(10);
-                            r.ConstantItem(30).Text(p[1]).FontSize(10).AlignRight();
+                            c.Item().Row(r =>
+                            {
+                                r.RelativeItem().Text(p[0]).FontSize(10);
+                                r.ConstantItem(30).Text(p[1]).FontSize(10).AlignRight();
+                            });
+                            continue;
+                        }
+
+                        c.Item().Text(t =>
+                        {
+                            t.Inline(s => s.Text(p[0]).FontSize(10)).Width(PageContentWidth - 30);
+                            t.Inline(s => s.Text(p[1]).FontSize(10).AlignRight()).Width(30);
                         });
                     }
                 });
