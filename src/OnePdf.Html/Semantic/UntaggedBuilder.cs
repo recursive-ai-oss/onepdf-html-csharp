@@ -218,7 +218,8 @@ internal sealed partial class UntaggedBuilder
         PdfHtmlOptions options = c.Options;
         SNode? header = null;
         SNode? footer = null;
-        PdfRectangle page = c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
+        // The displayed page's box, in the space of the text layer (a page turned by /Rotate has its sides swapped).
+        PdfRectangle page = _p.Analysis.Width > 0 && _p.Analysis.Height > 0 ? new PdfRectangle(0, 0, _p.Analysis.Width, _p.Analysis.Height) : c.Document.Document.Pages[_p.Analysis.PageIndex].CropBox;
         if (!_textOnly)
         {
             CutFigures();
@@ -245,7 +246,7 @@ internal sealed partial class UntaggedBuilder
             }
 
             PdfTextRole role = block.Role;
-            if (role == PdfTextRole.Body && TextStats.FurnitureKey(block, page) is { } fk && _p.Stats.Furniture.Contains(fk))
+            if (role == PdfTextRole.Body && TextStats.FurnitureKey(block, page, c.Document.Document.Pages[_p.Analysis.PageIndex].Rotate % 180 != 0) is { } fk && _p.Stats.Furniture.Contains(fk))
             {
                 // The text layer of a single page cannot tell what repeats; the document sample can.
                 role = fk[0] == 'T' ? PdfTextRole.Header : PdfTextRole.Footer;
@@ -733,7 +734,8 @@ internal sealed partial class UntaggedBuilder
             return;
         }
 
-        if (block.IsTable)
+        // A column of bullets next to a column of text reads to the text layer as a two-column table; every row opening with a bullet makes it a list.
+        if (block.IsTable && !(lines.Count >= 2 && lines.All(l => StartsWithMarker(l, out Marker? bm) && bm is { Style: '*' })))
         {
             AddTableBlock(lines);
             return;
@@ -787,7 +789,14 @@ internal sealed partial class UntaggedBuilder
 
         if (lines.Count <= 2 && chars <= 160 && size >= Body * 0.97 && !EndsSentence(whole) && !block.IsTable && NumberedColouredLabel(lines) is int depth)
         {
-            return Math.Clamp(depth, 1, 6);
+            // Section "1." is a top-level heading unless the document has larger headings above it (its title), which then rank before it.
+            return Math.Clamp(depth + _p.Stats.TiersAbove(size), 1, 6);
+        }
+
+        // An address is not a title, however large or bold it is set (the DOI banner of a paper).
+        if (lines.Count == 1 && lines[0].Words.Count == 1 && IsAddress(lines[0].Words[0].Text))
+        {
+            return 0;
         }
 
         bool marked = StartsWithMarker(lines[0], out Marker? lead);
@@ -799,7 +808,15 @@ internal sealed partial class UntaggedBuilder
         // A slide has one title: the largest text on the page. Its other text is large because slides are read from afar, not because it heads anything.
         if (IsSlidePage())
         {
-            return size >= Body * 1.12 && size >= PageMaxSize() * 0.85 && lines.Count <= 3 && lines[0].Bounds.Top >= _p.Analysis.Height * 0.6 ? 2 : 0;
+            // A slide's title sits in the top band of the slide and is set a little larger than, or bolder than, the slide's body text. Slides are read from afar,
+            // so their body text is large and the document's body size is itself large: a title only 4 % above it still heads the slide, and a statistic or a
+            // quotation set larger than the title lower on the slide does not take the title's place.
+            if (lines.Count <= 3 && lines[0].Bounds.Top >= _p.Analysis.Height * 0.86 && (size >= Body * 1.04 || allBold && size >= Body * 0.97))
+            {
+                return 2;
+            }
+
+            return size >= Body * 1.12 && size >= PageMaxSize() * 0.85 && lines.Count <= 3 && lines[0].Bounds.Top >= _p.Analysis.Height * 0.6 && !HasTopBandTitle() ? 2 : 0;
         }
 
         if (size >= Body * 1.12)
@@ -807,12 +824,36 @@ internal sealed partial class UntaggedBuilder
             return _p.Stats.LevelOf(size, allBold);
         }
 
-        if (allBold && size >= Body * 0.97 && lines.Count <= 2 && chars <= 160 && !EndsSentence(whole) && !block.IsTable)
+        if (allBold && size >= Body * 0.97 && lines.Count <= 2 && chars <= 160 && !EndsSentence(whole) && !block.IsTable && !LabelThenBoldValue(lines[0]))
         {
             return _p.Stats.LevelOf(size, true);
         }
 
         return 0;
+    }
+
+    /// <summary>True for a web address, a DOI link or an e-mail address standing alone.</summary>
+    private static bool IsAddress(string t) =>
+        t.Contains("://", StringComparison.Ordinal) || t.StartsWith("www.", StringComparison.OrdinalIgnoreCase) || t.Contains('@') && t.Contains('.');
+
+    /// <summary>
+    /// True when a line opens in regular weight and goes on in bold after a label ("License: <b>CC BY 4.0</b>"): a field and its value, not a heading, even when
+    /// most of its characters are bold. The label is two or more words or ends in a colon.
+    /// </summary>
+    private static bool LabelThenBoldValue(PdfHtmlTextLine line)
+    {
+        int prefix = 0;
+        foreach (PdfHtmlTextWord w in line.Words)
+        {
+            if (w.IsBold)
+            {
+                return prefix >= 1 && (prefix >= 2 || line.Words[prefix - 1].Text.EndsWith(':'));
+            }
+
+            prefix++;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -904,6 +945,27 @@ internal sealed partial class UntaggedBuilder
     private double _pageMax = -1;
 
     // Landscape pages with little text on them (slides and posters) are laid out to be read from a distance.
+    /// <summary>True when a line in the slide's top band is set larger than the body text (or in bold at its size): the slide's title, which the largest text lower down must not replace.</summary>
+    private bool HasTopBandTitle()
+    {
+        foreach (PdfHtmlTextBlock b in _p.Analysis.Text.Blocks)
+        {
+            foreach (PdfHtmlTextLine l in b.Lines)
+            {
+                if (l.Bounds.Top >= _p.Analysis.Height * 0.86 && !b.IsTable && b.Role == PdfTextRole.Body)
+                {
+                    LineProfile lp = LineProfile.Of(l);
+                    if (lp.Chars >= 3 && (lp.Size >= Body * 1.04 || lp.Bold && lp.Size >= Body * 0.97))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     private bool IsSlidePage() => _p.Analysis.Width >= _p.Analysis.Height * 1.3 && _p.Analysis.Text.Blocks.Sum(static b => b.Lines.Sum(static l => l.Words.Count)) <= 400;
 
     private double PageMaxSize()
@@ -1180,13 +1242,13 @@ internal sealed partial class UntaggedBuilder
 
         Unit? cur = null;
         PdfHtmlTextLine? prev = null;
-        bool hangingBlock = IsHangingBlock(lines, size, minStart, edge);
-        bool centredStack = IsCentredStack(lines, size, minStart, maxEnd);
+        bool hangingBlock = IsHangingBlock(lines, size, minStart, edge, out double indent, out int pairs, out int fullPairs) || pairs >= 1 && fullPairs == pairs && PageHangs(minStart, indent, size);
+        bool[] centredStack = CentredStacks(lines, size);
         for (int li = 0; li < lines.Count; li++)
         {
             PdfHtmlTextLine line = lines[li];
             Marker? marker = StartsWithMarker(line, out Marker? mk) ? mk : null;
-            bool isNew = cur is null || marker is not null || centredStack && prev!.Words.Count > 0 && line.Words.Count > 0 && Math.Abs(prev.Bounds.Top - line.Bounds.Top) < size * 4 || ParagraphBreak(prev!, line, li + 1 < lines.Count ? lines[li + 1] : null, cur, typical, size, minStart, maxEnd, edge, hangingBlock);
+            bool isNew = cur is null || marker is not null || li > 0 && centredStack[li] && centredStack[li - 1] && prev!.Words.Count > 0 && line.Words.Count > 0 && Math.Abs(prev.Bounds.Top - line.Bounds.Top) < size * 4 || ParagraphBreak(prev!, line, li + 1 < lines.Count ? lines[li + 1] : null, cur, typical, size, minStart, maxEnd, edge, hangingBlock);
             if (isNew)
             {
                 cur = new Unit { Marker = marker };
@@ -1204,26 +1266,131 @@ internal sealed partial class UntaggedBuilder
     /// True when the block is made of entries whose first line stands at the margin and whose other lines are indented (a reference list): the line before an
     /// indented line is a full line that goes on. With a first-line indent, the line before is the short last line of the paragraph before.
     /// </summary>
-    private static bool IsHangingBlock(List<PdfHtmlTextLine> lines, double size, double minStart, double edge)
+    private static bool IsHangingBlock(List<PdfHtmlTextLine> lines, double size, double minStart, double edge, out double indent, out int pairCount, out int fullPairs)
     {
         int pairs = 0;
         int full = 0;
+        indent = 0;
         for (int i = 1; i < lines.Count; i++)
         {
             PdfHtmlTextLine p = lines[i - 1];
             PdfHtmlTextLine c = lines[i];
             if (Start(c) - minStart > size * 0.9 && Start(c) - minStart < size * 6 && Start(p) < Start(c) - size * 0.5 && Start(p) - minStart <= size * 0.5)
             {
-                pairs++;
                 // The line went on because the next word did not fit.
                 if (c.Words.Count > 0 && End(p) + (c.Words[0].Bounds.Right - c.Words[0].Bounds.Left) + size * 0.3 >= edge)
                 {
                     full++;
+                    pairs++;
+                    indent = Start(c) - minStart;
+                }
+                else
+                {
+                    pairs++;
                 }
             }
         }
 
+        // Pairs whose first line is a full line; a block with fewer than two of them is not enough to tell a reference list from a first-line indent by itself.
+        pairCount = pairs;
+        fullPairs = full;
         return pairs >= 2 && full * 10 >= pairs * 7;
+    }
+
+    private List<(double Margin, double Indent)>? _pageHanging;
+
+    /// <summary>
+    /// True when another block of the page is a hanging-entry block (a reference list) with the same margin and indent: an entry of only two lines, or one split
+    /// from its neighbours by the text layer, has no second pair to prove it, but the page's other entries do.
+    /// </summary>
+    private bool PageHangs(double margin, double indent, double size)
+    {
+        if (_pageHanging is null)
+        {
+            _pageHanging = [];
+            foreach (PdfHtmlTextBlock b in _blocks)
+            {
+                if (b.IsTable || b.Lines.Count < 2)
+                {
+                    continue;
+                }
+
+                List<PdfHtmlTextLine> ls = [.. b.Lines.Where(static l => l.Words.Count > 0 && !l.IsVertical)];
+                if (ls.Count < 2)
+                {
+                    continue;
+                }
+
+                double lo = ls.Min(Start);
+                double bsize = LineProfile.Of(ls[0]).Size;
+                double hi = ls.Max(End);
+                double edge = hi;
+                if (ls.Count >= 4)
+                {
+                    double[] ends = [.. ls.Select(End).Order()];
+                    edge = ends[(int)(0.85 * (ends.Length - 1))];
+                }
+
+                if (IsHangingBlock(ls, bsize, lo, edge, out double ind, out int pc, out int fp) || pc >= 1 && fp == pc)
+                {
+                    _pageHanging.Add((lo, ind));
+                }
+            }
+        }
+
+        // The block itself is one of the entries counted, so three matches (the block and two more) make a list of entries.
+        int matches = 0;
+        foreach ((double m, double i) in _pageHanging)
+        {
+            if (Math.Abs(m - margin) <= size * 0.5 && Math.Abs(i - indent) <= size * 0.5)
+            {
+                matches++;
+            }
+        }
+
+        return matches >= 3;
+    }
+
+    /// <summary>
+    /// Marks the lines that belong to a stack of centred lines (see <see cref="IsCentredStack"/>). A stack is a run of lines whose centres agree, so a title
+    /// block the text layer kept in one block with the paragraph under it is found as well as a block that is only centred lines.
+    /// </summary>
+    private static bool[] CentredStacks(List<PdfHtmlTextLine> lines, double size)
+    {
+        var marks = new bool[lines.Count];
+        if (lines.Count < 3)
+        {
+            return marks;
+        }
+
+        static double Mid(PdfHtmlTextLine l) => (Start(l) + End(l)) / 2;
+        int i = 0;
+        while (i < lines.Count)
+        {
+            int j = i;
+            while (j + 1 < lines.Count && lines[j].Words.Count > 0 && lines[j + 1].Words.Count > 0 && !lines[j].IsVertical && !lines[j + 1].IsVertical && Math.Abs(Mid(lines[j + 1]) - Mid(lines[j])) <= size * 0.6)
+            {
+                j++;
+            }
+
+            if (j - i >= 2)
+            {
+                List<PdfHtmlTextLine> run = lines.GetRange(i, j - i + 1);
+                double lo = run.Min(Start);
+                double hi = run.Max(End);
+                if (IsCentredStack(run, size, lo, hi))
+                {
+                    for (int k = i; k <= j; k++)
+                    {
+                        marks[k] = true;
+                    }
+                }
+            }
+
+            i = j + 1;
+        }
+
+        return marks;
     }
 
     /// <summary>
