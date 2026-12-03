@@ -179,15 +179,33 @@ public sealed class HtmlOutlineOptions
 /// <para>
 /// A template is an HTML fragment of text. Elements with these classes stand for values that change from page to page or document to
 /// document: <c>pageNumber</c> (the page's number), <c>totalPages</c> (the page count) and <c>title</c> (the document title). Everything
-/// else contributes its text; markup, images and styling inside a template are not used, because the text goes into a CSS page-margin box.
-/// Style the whole header or footer with <see cref="Style"/>. Example: <c>Page &lt;span class="pageNumber"&gt;&lt;/span&gt; of &lt;span class="totalPages"&gt;&lt;/span&gt;</c>.
+/// else contributes its text, and <c>date</c> is <see cref="Date"/> (nothing when the caller gives none; the clock is never read). Style the
+/// whole header or footer with <see cref="Style"/>. Example: <c>Page &lt;span class="pageNumber"&gt;&lt;/span&gt; of &lt;span class="totalPages"&gt;&lt;/span&gt;</c>.
 /// </para>
-/// <para>The text is drawn in the page margin, so the margin must be tall enough for it (see <see cref="HtmlToPdfOptions.Margins"/>).</para>
+/// <para>
+/// A template that holds more than text, such as an image, a table, or an element with its own <c>class</c> or <c>style</c>, is carried by a
+/// CSS running element (<c>position: running()</c> and <c>element()</c>) and drawn as HTML in its margin box. Its images go through the same
+/// resource rules as the document's, so a remote image needs <see cref="HtmlToPdfOptions.Network"/> to be on. <see cref="Html"/> is one
+/// such template across the whole margin.
+/// </para>
+/// <para>The header or footer is drawn in the page margin, so the margin must be tall enough for it (see <see cref="HtmlToPdfOptions.Margins"/>).</para>
 /// </remarks>
 public sealed class HtmlHeaderFooter
 {
     /// <summary>The most characters one template may have.</summary>
     public const int MaxTemplateLength = 2048;
+
+    /// <summary>The most characters <see cref="Html"/> may have.</summary>
+    public const int MaxHtmlLength = 65536;
+
+    /// <summary>
+    /// One HTML template as wide as the page area, for a logo with a title beside it or a two-column footer. It replaces <see cref="Left"/>,
+    /// <see cref="Center"/> and <see cref="Right"/>, which must then be null. Default null.
+    /// </summary>
+    public string? Html { get; init; }
+
+    /// <summary>The text the <c>date</c> placeholder shows, or null for none. The converter never reads the clock, so the same input gives the same file.</summary>
+    public string? Date { get; init; }
 
     /// <summary>The template at the left of the margin, or null.</summary>
     public string? Left { get; init; }
@@ -211,7 +229,7 @@ public sealed class HtmlHeaderFooter
     /// <param name="center">The template for the middle position.</param>
     public static HtmlHeaderFooter Centered(string center) => new() { Center = center };
 
-    internal bool IsEmpty => string.IsNullOrWhiteSpace(Left) && string.IsNullOrWhiteSpace(Center) && string.IsNullOrWhiteSpace(Right);
+    internal bool IsEmpty => string.IsNullOrWhiteSpace(Html) && string.IsNullOrWhiteSpace(Left) && string.IsNullOrWhiteSpace(Center) && string.IsNullOrWhiteSpace(Right);
 }
 
 /// <summary>Whether and how a conversion may fetch resources over the network.</summary>
