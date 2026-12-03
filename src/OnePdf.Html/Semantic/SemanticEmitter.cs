@@ -31,6 +31,11 @@ internal sealed class SemanticEmitter : PageEmitter
         });
     }
 
+    internal override SemanticFaces? PrepareDocument(DocumentContext document, IPdfHtmlSink sink, int degree, List<PdfHtmlAsset> files, CancellationToken cancellationToken) =>
+        document.Options.Fonts == PdfHtmlFontMode.WebFonts ? SemanticFaces.ForDocument(document, sink, degree, files, cancellationToken) : null;
+
+    internal override string CssFor(DocumentContext document, SemanticFaces? faces) => CssFor(document) + (faces?.Css ?? string.Empty);
+
     private static string CssWith(string family) =>
         "body{font-family:" + family + ";line-height:1.5;max-width:50rem;margin:0 auto;padding:1rem}" +
         "img{max-width:100%;height:auto}figure{margin:1em 0}figcaption,caption{font-size:.9em;color:#444}" +
@@ -56,13 +61,14 @@ internal sealed class SemanticEmitter : PageEmitter
         var pc = new SemanticPageContext(c, stats);
         if (c.Options.Fonts == PdfHtmlFontMode.WebFonts)
         {
-            pc.Faces = SemanticFaces.Build(c);
+            // A document converted as a whole has its fonts in the document style; a page converted on its own carries its own.
+            pc.Faces = c.DocumentFaces ?? SemanticFaces.Build(c);
         }
 
         PageObjects objects = PageObjects.For(doc, a);
         TagIndex? tags = doc.Facts.Tags;
         SPage page = tags is not null && TaggedBuilder.Coverage(a, tags) > 0 ? Mix(pc, objects, tags) : new UntaggedBuilder(pc, objects).Build();
-        page.FontCss = pc.Faces?.Css ?? string.Empty;
+        page.FontCss = c.DocumentFaces is null ? pc.Faces?.Css ?? string.Empty : string.Empty;
         return page;
     }
 
