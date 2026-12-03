@@ -31,6 +31,11 @@ internal sealed class SemanticEmitter : PageEmitter
         });
     }
 
+    internal override SemanticFaces? PrepareDocument(DocumentContext document, IPdfHtmlSink sink, int degree, List<PdfHtmlAsset> files, CancellationToken cancellationToken) =>
+        document.Options.Fonts == PdfHtmlFontMode.WebFonts ? SemanticFaces.ForDocument(document, sink, degree, files, cancellationToken) : null;
+
+    internal override string CssFor(DocumentContext document, SemanticFaces? faces) => CssFor(document) + (faces?.Css ?? string.Empty);
+
     private static string CssWith(string family) =>
         "body{font-family:" + family + ";line-height:1.5;max-width:50rem;margin:0 auto;padding:1rem}" +
         "img{max-width:100%;height:auto}figure{margin:1em 0}figcaption,caption{font-size:.9em;color:#444}" +
@@ -39,6 +44,7 @@ internal sealed class SemanticEmitter : PageEmitter
         "table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:.2em .5em;text-align:left}" +
         ".annotation{border-left:3px solid #ccc;padding-left:.75em;color:#444;font-size:.9em}" +
         "aside[role=doc-footnote]{font-size:.85em;margin:1em 0}.backlink::before{content:\"\\21A9\"}" +
+        ".figure-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}" +
         ".ff-serif{font-family:Georgia,'Times New Roman',serif}.ff-sans{font-family:system-ui,Arial,sans-serif}";
 
     internal override bool JoinsPages => true;
@@ -56,13 +62,14 @@ internal sealed class SemanticEmitter : PageEmitter
         var pc = new SemanticPageContext(c, stats);
         if (c.Options.Fonts == PdfHtmlFontMode.WebFonts)
         {
-            pc.Faces = SemanticFaces.Build(c);
+            // A document converted as a whole has its fonts in the document style; a page converted on its own carries its own.
+            pc.Faces = c.DocumentFaces ?? SemanticFaces.Build(c);
         }
 
         PageObjects objects = PageObjects.For(doc, a);
         TagIndex? tags = doc.Facts.Tags;
         SPage page = tags is not null && TaggedBuilder.Coverage(a, tags) > 0 ? Mix(pc, objects, tags) : new UntaggedBuilder(pc, objects).Build();
-        page.FontCss = pc.Faces?.Css ?? string.Empty;
+        page.FontCss = c.DocumentFaces is null ? pc.Faces?.Css ?? string.Empty : string.Empty;
         return page;
     }
 
@@ -96,39 +103,71 @@ internal sealed class SemanticEmitter : PageEmitter
             tagged = tagged[0].Kids;
         }
 
-        // Tagged elements with no text of their own (a figure) take the order of the element before them.
-        var orderOf = new int[tagged.Count];
-        int last = 0;
-        for (int i = 0; i < tagged.Count; i++)
-        {
-            if (tagged[i].Order >= 0)
-            {
-                last = tagged[i].Order;
-            }
-
-            orderOf[i] = last;
-        }
-
-        var merged = new List<SNode>(tagged.Count + extra.Blocks.Count);
-        int next = 0;
         foreach (SNode n in extra.Blocks)
         {
-            while (next < tagged.Count && orderOf[next] <= n.Order)
+            Place(tagged, n);
+        }
+
+        return page;
+    }
+
+    /// <summary>
+    /// Puts an inferred block among tagged siblings by its place in the page's reading order: after the last element that starts no later, and inside that
+    /// element when it is a container (a section, a division, a list) whose text runs past the block, so a sentence the tree left out of a section stays in it.
+    /// Elements with no text of their own (a figure) take the order of the element before them.
+    /// </summary>
+    private static void Place(List<SNode> list, SNode n)
+    {
+        for (int depth = 0; depth < 64; depth++)
+        {
+            int at = 0;
+            int last = 0;
+            int hold = -1;
+            for (int i = 0; i < list.Count; i++)
             {
-                merged.Add(tagged[next++]);
+                if (list[i].Order >= 0)
+                {
+                    last = list[i].Order;
+                }
+
+                if (last <= n.Order)
+                {
+                    at = i + 1;
+                    hold = i;
+                }
             }
 
-            merged.Add(n);
+            if (hold >= 0 && list[hold] is { Kids.Count: > 0 } c && c.Runs is not { Count: > 0 } && c.Tag is not ("figure" or "table" or "ul" or "ol")
+                && (list.Count == 1 || MaxOrder(c) >= n.Order))
+            {
+                list = c.Kids;
+                continue;
+            }
+
+            list.Insert(at, n);
+            return;
         }
 
-        while (next < tagged.Count)
+        list.Add(n);
+    }
+
+    /// <summary>The highest reading-order index among a node and its descendants, or -1.</summary>
+    private static int MaxOrder(SNode root)
+    {
+        int max = -1;
+        var stack = new Stack<SNode>();
+        stack.Push(root);
+        while (stack.Count > 0)
         {
-            merged.Add(tagged[next++]);
+            SNode x = stack.Pop();
+            max = Math.Max(max, x.Order);
+            foreach (SNode k in x.Kids)
+            {
+                stack.Push(k);
+            }
         }
 
-        tagged.Clear();
-        tagged.AddRange(merged);
-        return page;
+        return max;
     }
 
     internal override bool IsEmpty(object model) => model is SPage { Blocks.Count: 0 };

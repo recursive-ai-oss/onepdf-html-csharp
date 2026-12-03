@@ -153,7 +153,7 @@ public sealed class PdfHtmlOptions
     /// </summary>
     public bool LazyPages { get; init; }
 
-    /// <summary>How fonts are written in fixed-layout pages: web fonts built from the PDF's glyphs (default) or CSS font families chosen by name.</summary>
+    /// <summary>How the PDF's fonts reach the output, in both modes: web fonts built from the PDF's glyphs (default) or CSS font families chosen by name.</summary>
     public PdfHtmlFontMode Fonts { get; init; } = PdfHtmlFontMode.WebFonts;
 
     /// <summary>The resolution of the page picture in fixed-layout mode, in dots per inch of page. Between 36 and 600. Default 144.</summary>
@@ -174,7 +174,7 @@ public sealed class PdfHtmlOptions
     /// <summary>When true (the default) the reflowing output writes the text of notes, comments and other annotations as <c>aside</c> elements next to the text they sit on.</summary>
     public bool Annotations { get; init; } = true;
 
-    /// <summary>How fonts reach the reflowing output. Default <see cref="PdfHtmlFontMapping.Generic"/>.</summary>
+    /// <summary>Whether the reflowing output marks runs whose font differs from the document main family with a generic CSS family. Fixed-layout output does not use it: each of its spans is set in a family chosen from its own font (see <see cref="Fonts"/>). Default <see cref="PdfHtmlFontMapping.Generic"/>.</summary>
     public PdfHtmlFontMapping FontMapping { get; init; } = PdfHtmlFontMapping.Generic;
 
     /// <summary>
