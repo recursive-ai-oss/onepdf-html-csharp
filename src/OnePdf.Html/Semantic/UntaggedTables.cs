@@ -158,6 +158,47 @@ internal sealed partial class UntaggedBuilder
 
         SNode? yHead = y.Kids.Find(static k => k.Tag == "thead");
         SNode? yBody = y.Kids.Find(static k => k.Tag == "tbody");
+        int cont = PdfHtmlTables.ContinuationRow(a, b, repeated);
+        SNode? lastRow = cont >= 0 ? xBody.Kids.Count > 0 ? xBody.Kids[^1] : x.Kids.Find(static k => k.Tag == "thead")?.Kids[^1] : null;
+        if (cont >= 0 && lastRow is not null)
+        {
+            // A row cut by the page break: the text of its second part goes into the cells of the first part.
+            List<SNode> yRows = [.. yHead?.Kids ?? [], .. yBody?.Kids ?? []];
+            SNode contRow = yRows[cont];
+            List<PdfHtmlTableCell> aCells = [.. a.Cells.Where(c => c.Row == a.RowCount - 1).OrderBy(static c => c.Column)];
+            List<PdfHtmlTableCell> bCells = [.. b.Cells.Where(c => c.Row == cont).OrderBy(static c => c.Column)];
+            for (int i = 0; i < bCells.Count && i < contRow.Kids.Count; i++)
+            {
+                if (bCells[i].Text.Length == 0)
+                {
+                    continue;
+                }
+
+                int target = aCells.FindIndex(c => c.Column == bCells[i].Column);
+                if (target < 0 || target >= lastRow.Kids.Count)
+                {
+                    continue;
+                }
+
+                SNode into = lastRow.Kids[target];
+                List<SRun> runs = into.Runs ??= [];
+                bool first = true;
+                foreach (SRun r in contRow.Kids[i].Runs ?? [])
+                {
+                    if (first)
+                    {
+                        r.SpaceBefore = true;
+                        first = false;
+                    }
+
+                    runs.Add(r);
+                }
+            }
+
+            yHead?.Kids.Remove(contRow);
+            yBody?.Kids.Remove(contRow);
+        }
+
         if (yHead is not null)
         {
             for (int i = repeated; i < yHead.Kids.Count; i++)
@@ -179,6 +220,27 @@ internal sealed partial class UntaggedBuilder
         if (yBody is not null)
         {
             xBody.Kids.AddRange(yBody.Kids);
+        }
+
+        if (a.HeaderRowCount == 0 && repeated > 0 && xBody.Kids.Count >= repeated)
+        {
+            // The earlier part's header was not recognised; the repeat on the later page shows its first rows are header rows.
+            var thead = new SNode("thead");
+            for (int i = 0; i < repeated; i++)
+            {
+                SNode row = xBody.Kids[0];
+                xBody.Kids.RemoveAt(0);
+                foreach (SNode cell in row.Kids)
+                {
+                    cell.Tag = "th";
+                    string span = cell.Attrs?.Find(static p => p.Name == "colspan").Value ?? string.Empty;
+                    cell.Set("scope", span.Length > 0 ? "colgroup" : "col");
+                }
+
+                thead.Kids.Add(row);
+            }
+
+            x.Kids.Insert(0, thead);
         }
 
         x.Table = PdfHtmlTables.Merge(a, b, repeated);

@@ -367,13 +367,31 @@ internal sealed partial class FixedComposer : PdfDevice
     private bool _overprintNoted;
     private bool _knockoutNoted;
 
+    /// <summary>One entry per open transparency group: what a knockout group needs to be drawn from the page picture.</summary>
+    private readonly Stack<KnockoutGroup?> _groups = new();
+
+    private sealed class KnockoutGroup
+    {
+        internal PdfBounds Px;
+
+        /// <summary>Set when something inside is painted with alpha, a blend mode or a soft mask: only then does knocking out change the result.</summary>
+        internal bool Needs;
+    }
+
+    private KnockoutGroup? InnermostKnockout => _groups.Count > 0 ? _groups.Peek() : null;
+
     private void ApplyOpState(in PdfGraphicsState st)
     {
         if (!_overprintNoted && (st.FillOverprint || st.StrokeOverprint))
         {
-            // A browser composites by alpha and blend mode only; overprint (ISO 32000-2 8.6.7) needs separations.
+            // Overprint (ISO 32000-2 8.6.7) needs separations. The reference render does not simulate it either, so content knocks out what is below.
             _overprintNoted = true;
-            _s.Emit.Report(PdfSeverity.Info, "overprint", "overprint is not shown: content is painted as if it knocked out what is below");
+            _s.Emit.Report(PdfSeverity.Info, "overprint", "overprint is not simulated: content is painted as if it knocked out what is below, as the reference render does");
+        }
+
+        if (InnermostKnockout is { } ko && (st.FillAlpha < 0.9995 || st.StrokeAlpha < 0.9995 || st.SoftMaskId != 0 || BlendCss(st.BlendMode) is not null))
+        {
+            ko.Needs = true;
         }
 
         string? mask = null;
@@ -547,13 +565,15 @@ internal sealed partial class FixedComposer : PdfDevice
     public override void BeginGroup(in PdfGroupInfo group, in PdfGraphicsState state)
     {
         ClosePending();
-        if (group.Knockout && !_knockoutNoted)
+        KnockoutGroup? enclosing = InnermostKnockout;
+        KnockoutGroup? ko = null;
+        if (group.Knockout)
         {
-            // CSS and SVG groups are never knockout (ISO 32000-2 11.4.6); the elements are composited one over the other.
-            _knockoutNoted = true;
-            _s.Emit.Report(PdfSeverity.Info, "knockout-group", "a knockout transparency group is drawn as an ordinary group");
+            PdfMatrix gm = state.Ctm.Then(_out);
+            ko = new KnockoutGroup { Px = gm.IsFinite ? gm.TransformBounds(group.Bounds) : new PdfBounds(0, 0, _s.WidthPx, _s.HeightPx) };
         }
 
+        _groups.Push(ko);
         string? blend = BlendCss(state.BlendMode);
         string? mask = null;
         if (state.SoftMaskId != 0)
@@ -568,6 +588,12 @@ internal sealed partial class FixedComposer : PdfDevice
             return;
         }
 
+        if (enclosing is not null)
+        {
+            // This group is one element of the knockout group around it, and it is not opaque.
+            enclosing.Needs = true;
+        }
+
         Push(new Frame { Opacity = alpha, Blend = blend, MaskId = mask, Isolate = true });
     }
 
@@ -575,6 +601,42 @@ internal sealed partial class FixedComposer : PdfDevice
     {
         ClosePending();
         Pop();
+        if (_groups.Count == 0 || _groups.Pop() is not { } ko || !ko.Needs)
+        {
+            return;
+        }
+
+        // CSS and SVG groups are never knockout (ISO 32000-2 11.4.6.2): the elements would be composited one over the other. The group is
+        // drawn from the page picture instead, which the reference render made with the knockout rule, after its frame so that the group's
+        // own alpha, blend mode and mask (already in the picture) are not applied twice.
+        if (CanUsePagePicture())
+        {
+            RasterFallback(ko.Px, "knockout group");
+        }
+        else if (!_knockoutNoted)
+        {
+            _knockoutNoted = true;
+            _s.Emit.Report(PdfSeverity.Info, "knockout-group", "a knockout transparency group is drawn as an ordinary group: its place in the page can't be cut from the page picture");
+        }
+    }
+
+    /// <summary>Whether a piece of the page picture can stand in for what is being written: not inside a pattern cell, a soft mask, or a frame whose alpha, blend or mask would apply again.</summary>
+    private bool CanUsePagePicture()
+    {
+        if (_isCell || _maskStack.Count > 0)
+        {
+            return false;
+        }
+
+        foreach (Frame f in _cv.Frames)
+        {
+            if (!f.Noop && (f.Opacity < 0.9995 || f.Blend is not null || f.MaskId is not null))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public override void BeginSoftMask(in PdfSoftMaskInfo mask, in PdfGraphicsState state)
@@ -582,10 +644,40 @@ internal sealed partial class FixedComposer : PdfDevice
         ClosePending();
         _canvases.Push(_cv);
         _cv = new Canvas(null, forceSvg: true);
-        _maskStack.Push((mask.Id, mask.Luminosity, mask.TransferTable));
+        _maskStack.Push((mask.Id, mask.Luminosity, mask.TransferTable, BackdropColor(mask)));
     }
 
-    private readonly Stack<(int Id, bool Luminosity, byte[]? Transfer)> _maskStack = new();
+    private readonly Stack<(int Id, bool Luminosity, byte[]? Transfer, string? Backdrop)> _maskStack = new();
+
+    /// <summary>
+    /// The backdrop colour (<c>/BC</c>) of a luminosity mask as a hex colour, or null when it is absent or black. The group's colour space isn't
+    /// part of the mask information, so it is read from the number of components: one is gray, three RGB, four CMYK (ISO 32000-2 11.6.5.2).
+    /// </summary>
+    private static string? BackdropColor(in PdfSoftMaskInfo mask)
+    {
+        if (!mask.Luminosity || mask.Backdrop is not { } bc)
+        {
+            return null;
+        }
+
+        (byte R, byte G, byte B) rgb;
+        switch (bc.Count)
+        {
+            case 1:
+                rgb = FixedColors.ToRgb(PdfColorSpace.Gray, bc.GetDouble(0, 0), 0, 0, 0);
+                break;
+            case 3:
+                rgb = FixedColors.ToRgb(PdfColorSpace.Rgb, bc.GetDouble(0, 0), bc.GetDouble(1, 0), bc.GetDouble(2, 0), 0);
+                break;
+            case 4:
+                rgb = FixedColors.ToRgb(PdfColorSpace.Cmyk, bc.GetDouble(0, 0), bc.GetDouble(1, 0), bc.GetDouble(2, 0), bc.GetDouble(3, 0));
+                break;
+            default:
+                return null;
+        }
+
+        return rgb is (0, 0, 0) ? null : FixedColors.HexColor(rgb);
+    }
 
     public override void EndSoftMask()
     {
@@ -600,10 +692,22 @@ internal sealed partial class FixedComposer : PdfDevice
             Pop();
         }
 
-        (int id, bool luminosity, byte[]? transfer) = _maskStack.Pop();
+        (int id, bool luminosity, byte[]? transfer, string? backdrop) = _maskStack.Pop();
         string content = _cv.Seg.ToString();
         _cv = _canvases.Pop();
         string name = _s.NewId('m');
+        if (luminosity && (backdrop is not null || transfer is { Length: 256 }))
+        {
+            // Where the mask group paints nothing its value is the backdrop's luminosity, black by default (11.6.5.2). SVG leaves that area
+            // out of the mask, so it is painted explicitly: the transfer function then also applies there, and /BC takes effect.
+            var rect = new StringBuilder("<rect x=\"0\" y=\"0\" width=\"");
+            FixedColors.AppendNum(rect, _s.WidthPx);
+            rect.Append("\" height=\"");
+            FixedColors.AppendNum(rect, _s.HeightPx);
+            rect.Append("\" fill=\"").Append(backdrop ?? "#000").Append("\"/>");
+            content = rect.Append(content).ToString();
+        }
+
         if (transfer is { Length: 256 })
         {
             content = WrapTransfer(content, transfer, luminosity);

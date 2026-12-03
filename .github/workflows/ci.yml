@@ -49,6 +49,20 @@ jobs:
       - name: Run OCR AOT smoke app
         shell: bash
         run: '"$RUNNER_TEMP/smoke-ocr/OnePdf.Html.Ocr.AotSmoke"'
+      - name: Pack the command-line tool for this platform (native)
+        run: |
+          dotnet pack src/OnePdf.Html.Tool -c Release -o "$RUNNER_TEMP/tool-packages"
+          dotnet pack src/OnePdf.Html.Tool -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/tool-packages"
+        shell: bash
+      - name: Install the tool from the local folder and convert a page
+        shell: bash
+        run: |
+          version=$(dotnet msbuild src/OnePdf.Html.Tool -getProperty:PackageVersion | tr -d '[:space:]')
+          dotnet tool install RecursiveAI.OnePdf.Html.Tool --version "$version" --tool-path "$RUNNER_TEMP/tool" --add-source "$RUNNER_TEMP/tool-packages"
+          # The platform package is a native executable: no managed entry assembly beside it.
+          if find "$RUNNER_TEMP/tool/.store" -name onepdf-html.dll | grep -q .; then echo "::error::the installed tool is not native"; exit 1; fi
+          "$RUNNER_TEMP/tool/onepdf-html" testdata/eval/files/chrome-single-column-en.pdf --mode fixed -o "$RUNNER_TEMP/tool-out.html"
+          test -s "$RUNNER_TEMP/tool-out.html"
 
   pack:
     # Builds every package in the solution as an artifact only; nothing is pushed anywhere.
