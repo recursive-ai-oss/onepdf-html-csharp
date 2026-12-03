@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed-layout output: glyphs with no Unicode value that the page's text layer has no word for (a broken layer under recognised text, form field and annotation appearances, glyphs drawn twice) are drawn from generated content, so they are no longer part of the copied text. A page with a broken text layer now reads as the recognised text alone (content error 165 % to 0.1 % on the broken-layer set).
+- A page whose only pictures are smaller than 64 by 64 samples (colour swatches, bullets) is no longer taken for a scan, so it is not drawn for the ink check or read by the recogniser; a one-page colour-space file converts in 0.08 s instead of 0.55 s.
+
 ### Added
 
 - Semantic output: a table, paragraph or list that a page break cuts continues past a footnote, a source line or a caption at the foot of the page, and past a "(continued)" label at the top of the next; a caption read after its table is put back in front of it.

@@ -19,7 +19,7 @@ internal sealed class FixedTextPage
     // The longest run of characters one glyph may stand for; longer texts (an ActualText over a paragraph) are not ligatures any more.
     internal const int MaxSequence = 64;
 
-    private readonly record struct SpanStyle(string Family, double Size, string? Color, double V, int Anchor = 0);
+    private readonly record struct SpanStyle(string Family, double Size, string? Color, double V, int Anchor = 0, bool NotText = false);
 
     private enum Kind
     {
@@ -37,6 +37,9 @@ internal sealed class FixedTextPage
         internal bool Synthetic;
         internal bool Ghost;
         internal int Target = -1;
+
+        /// <summary>A glyph the page's text layer has no word for (an annotation appearance, a glyph drawn twice, the glyphs of a page whose text was recognised).</summary>
+        internal bool Orphan;
 
         /// <summary>Not zero for a glyph of a word whose direction is the opposite of its line's: the word's number.</summary>
         internal int UnitId;
@@ -669,7 +672,9 @@ internal sealed class FixedTextPage
                 }
 
                 piece ??= new Piece { Vertical = r.IsVertical, Target = r.Shell };
-                piece.Ents.Add(MakeEnt(g, null));
+                Ent orphan = MakeEnt(g, null);
+                orphan.Orphan = true;
+                piece.Ents.Add(orphan);
             }
 
             if (piece is not null)
@@ -1086,6 +1091,7 @@ internal sealed class FixedTextPage
             string? color;
             Variant? variant = null;
             int anchor = 0;
+            bool notText = false;
             if (_css && !e.Ghost)
             {
                 if (e.Text is null)
@@ -1118,6 +1124,7 @@ internal sealed class FixedTextPage
                 {
                     variant = ForPrivate(e.Font, shape);
                     text = char.ConvertFromUtf32(shape.Character);
+                    notText = e.Orphan;
                 }
                 else if (cps.Length == 1)
                 {
@@ -1144,7 +1151,7 @@ internal sealed class FixedTextPage
             lastVariant = variant;
             lastGhost = e.Ghost;
             lastAnchor = anchor;
-            int key = chain.StyleKey(new SpanStyle(fam, lastSize, color, lastV, anchor));
+            int key = chain.StyleKey(new SpanStyle(fam, lastSize, color, lastV, anchor, notText));
             chain.Entries.Add(new PackEntry { Pos = u, HasPos = true, Adv = adv / 1000.0 * size, Size = size, Key = key, Text = text, UnitId = e.UnitId });
             if (e.UnitId != 0)
             {
@@ -1279,7 +1286,9 @@ internal sealed class FixedTextPage
             span.SetAttribute("class", st.Family);
         }
 
-        if (_privateFamilies.Contains(st.Family))
+        bool glyphsOnly = _privateFamilies.Contains(st.Family);
+        bool notText = st.NotText;
+        if (glyphsOnly)
         {
             span.SetAttribute("aria-hidden", "true");
         }
@@ -1290,7 +1299,18 @@ internal sealed class FixedTextPage
             span.SetAttribute("style", css);
         }
 
-        b.AddText(span, s.Text.ToString());
+        // The characters that only stand for glyphs the PDF gave no Unicode value, where the page's text layer has no word for the glyph
+        // (recognised text stands in for the layer, an annotation's appearance, a glyph drawn twice), are drawn from generated content:
+        // they are in the picture but are not text, so a reader neither selects nor copies them. A glyph of the layer keeps its
+        // character as the placeholder of an unmapped glyph, as the layer's own text has one.
+        if (notText)
+        {
+            span.SetAttribute("data-g", s.Text.ToString());
+        }
+        else
+        {
+            b.AddText(span, s.Text.ToString());
+        }
     }
 
     private static string SpanCss(SpanStyle st, SpanStyle chain, PackedSpan s, bool rtl)
