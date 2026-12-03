@@ -32,4 +32,19 @@ public class PageRasterTests
         string html = PdfHtml.Convert(TestData.Of("govdocs", "462808.pdf"), new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, MaxDegreeOfParallelism = 1 });
         Assert.Contains("<section", html, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(0xFFFE, true)]
+    [InlineData(0xFFFF, true)]
+    [InlineData(0x1FFFE, true)]
+    [InlineData(0x10FFFF, true)]
+    [InlineData(0xFDD0, true)]
+    [InlineData(0x110000, true)]
+    [InlineData(0x41, false)]
+    [InlineData(0x1F600, false)]
+    public void CodePointsNoFontCanMapAreMappedPrivately(int cp, bool expected)
+    {
+        // A noncharacter as a glyph's text used to fail the font build, and with it the whole file.
+        Assert.Equal(expected, FixedTextPage.Unsafe(cp));
+    }
 }
