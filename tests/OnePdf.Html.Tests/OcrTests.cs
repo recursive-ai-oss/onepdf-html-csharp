@@ -247,7 +247,7 @@ public class OcrTests
         diagnostics = r.Diagnostics;
         string html = Encoding.UTF8.GetString(ms.ToArray());
         html = System.Text.RegularExpressions.Regex.Replace(html, @"<(style|script|svg|head)\b.*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
-        html = System.Text.RegularExpressions.Regex.Replace(html, @"</(p|h[1-6]|li|td|th|tr|div|section)>|<br\s*/?>", "\n");
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"</(p|h[1-6]|li|td|th|tr|div|section)>|<(li|ul|ol)\b[^>]*>|<br\s*/?>", "\n");
         return System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, "<[^>]*>", string.Empty));
     }
 
@@ -266,7 +266,11 @@ public class OcrTests
     {
         string truthName = file.StartsWith("broken-", StringComparison.Ordinal) ? "scan-" + file[(file.LastIndexOf('-') + 1)..].Replace(".pdf", ".truth.txt", StringComparison.Ordinal) : file.Replace(".pdf", ".truth.txt", StringComparison.Ordinal);
         string text = HtmlText(File.ReadAllBytes(ScanPath(file)), mode, Shared.Value, out IReadOnlyList<PdfHtmlDiagnostic> diagnostics);
-        Assert.True(ContentError(Truth(truthName), text) < 0.05, $"{file} {mode}: {text}");
+        // Semantic output writes list markers as list structure, not as text: leave bullets and numbers out of the truth there.
+        string truth = mode == PdfHtmlMode.Semantic
+            ? string.Join(' ', Truth(truthName).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w != "\u2022" && !System.Text.RegularExpressions.Regex.IsMatch(w, @"^\d+\.$")))
+            : Truth(truthName);
+        Assert.True(ContentError(truth, text) < 0.05, $"{file} {mode}: {text}");
         Assert.Contains(diagnostics, d => d.Code == "ocr-page");
     }
 

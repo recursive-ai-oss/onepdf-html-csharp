@@ -43,6 +43,7 @@ internal static class Program
                 "score" => Score.Run(opt),
                 "detect" => Detect.Run(opt),
                 "sizes" => Sizes.Run(opt),
+                "dump" => Dump.Run(opt),
                 _ => Fail(),
             };
         }

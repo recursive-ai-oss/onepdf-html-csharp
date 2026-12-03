@@ -304,3 +304,26 @@ internal static class Sizes
         return 0;
     }
 }
+
+
+internal static class Dump
+{
+    /// <summary>Prints the recognised blocks of page 1: kind, role, then each line with its box and the size given to its first word.</summary>
+    internal static int Run(Dictionary<string, string> opt)
+    {
+        using var source = new OcrTextSource(new OcrTextSourceOptions { Mode = OcrMode.Always });
+        using PdfHtmlConverter conv = PdfHtmlConverter.Open(opt["--file"], new PdfHtmlOptions { TextSource = source });
+        PdfHtmlPageAnalysis a = conv.Analyze(0);
+        int i = 0;
+        foreach (PdfHtmlTextBlock b in a.Text.Blocks)
+        {
+            Console.WriteLine($"block {i++} {b.Kind} {b.Role} table={b.IsTable}");
+            foreach (PdfHtmlTextLine l in b.Lines)
+            {
+                Console.WriteLine($"  [{l.Bounds.Left:0.#},{l.Bounds.Bottom:0.#},{l.Bounds.Right:0.#},{l.Bounds.Top:0.#}] size {l.Words[0].FontSize:0.#}: {l.Text}");
+            }
+        }
+
+        return 0;
+    }
+}

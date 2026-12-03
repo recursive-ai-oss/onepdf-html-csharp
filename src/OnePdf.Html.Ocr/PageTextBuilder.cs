@@ -75,6 +75,8 @@ internal static class PageTextBuilder
             }
         }
 
+        double body = BodySize(page, sx, sy);
+
         // One pass over the words in the page's own order, which is what table cells index into.
         var byIndex = new List<PdfHtmlTextWord?>(page.Words.Count);
         var blocks = new List<PdfHtmlTextBlock>(blockCount);
@@ -94,6 +96,14 @@ internal static class PageTextBuilder
             }
 
             double size = lineHeights.Count == 0 ? 0 : Median(lineHeights) / InkHeightPerEm;
+
+            // Ink heights wobble from line to line (a line with no tall letters is shorter), so text close to the page's usual size gets exactly that size:
+            // the semantic builder tells body text from headings and small print by size.
+            if (body > 0 && size > body * 0.75 && size < body * 1.25)
+            {
+                size = body;
+            }
+
             var lines = new List<PdfHtmlTextLine>(block.Lines.Count);
             foreach (OcrLine line in block.Lines)
             {
@@ -125,6 +135,8 @@ internal static class PageTextBuilder
             }
         }
 
+        MergeNeighbouringLists(blocks, newIndex);
+
         var tables = new List<PdfHtmlTextTable>(page.Tables.Count);
         foreach (OcrTable t in page.Tables)
         {
@@ -154,6 +166,59 @@ internal static class PageTextBuilder
         }
 
         return new PdfHtmlPageText(PdfHtmlTextOrigin.Recognized, blocks) { Tables = tables };
+    }
+
+    /// <summary>
+    /// The recognizer may cut one list into several blocks (here at a change of numbering). Lists that follow each other at ordinary line spacing are one
+    /// list again, so the semantic builder nests and numbers them as one.
+    /// </summary>
+    private static void MergeNeighbouringLists(List<PdfHtmlTextBlock> blocks, int[] newIndex)
+    {
+        for (int i = 0; i + 1 < blocks.Count;)
+        {
+            PdfHtmlTextBlock a = blocks[i];
+            PdfHtmlTextBlock b = blocks[i + 1];
+            double size = a.Lines[^1].Words[0].FontSize;
+            bool join = a.Kind == PdfHtmlTextBlockKind.List && b.Kind == PdfHtmlTextBlockKind.List && a.Role == b.Role && !a.IsTable && !b.IsTable
+                && a.Bounds.Bottom - b.Bounds.Top < size * 1.2 && a.Bounds.Bottom > b.Bounds.Top - size * 0.2;
+            if (!join)
+            {
+                i++;
+                continue;
+            }
+
+            var lines = new List<PdfHtmlTextLine>(a.Lines);
+            lines.AddRange(b.Lines);
+            var bounds = new PdfRectangle(Math.Min(a.Bounds.Left, b.Bounds.Left), Math.Min(a.Bounds.Bottom, b.Bounds.Bottom), Math.Max(a.Bounds.Right, b.Bounds.Right), Math.Max(a.Bounds.Top, b.Bounds.Top));
+            blocks[i] = new PdfHtmlTextBlock(lines, bounds, a.Role, false) { Kind = a.Kind };
+            blocks.RemoveAt(i + 1);
+            for (int k = 0; k < newIndex.Length; k++)
+            {
+                if (newIndex[k] > i)
+                {
+                    newIndex[k]--;
+                }
+            }
+        }
+    }
+
+    /// <summary>The usual text size of the page: the median size of its lines, counted once per word.</summary>
+    private static double BodySize(OcrPage page, double sx, double sy)
+    {
+        var sizes = new List<double>();
+        foreach (OcrBlock b in page.Blocks)
+        {
+            foreach (OcrLine l in b.Lines)
+            {
+                double h = (l.IsVertical ? l.Box.Width * sx : l.Box.Height * sy) / InkHeightPerEm;
+                for (int i = 0; i < l.Words.Count && sizes.Count < 100_000; i++)
+                {
+                    sizes.Add(h);
+                }
+            }
+        }
+
+        return sizes.Count == 0 ? 0 : Median(sizes);
     }
 
     private static PdfRectangle ToPage(OcrBox b, double sx, double sy, double width, double height)
