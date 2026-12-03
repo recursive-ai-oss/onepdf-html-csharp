@@ -119,6 +119,9 @@ internal sealed class Grid
 
     internal bool Ruled { get; set; }
 
+    /// <summary>True for a table whose structure a text source gave (recognised text); its cells and spans are taken as they are.</summary>
+    internal bool Recognised { get; set; }
+
     internal List<GridCell> Cells { get; } = [];
 
     /// <summary>Left and right edge of each column, in page space, left to right (not mirrored).</summary>

@@ -22,6 +22,10 @@ internal sealed partial class TableDetector
     /// <summary>The gap, in font sizes, at which two numbers that are not one number are taken for two cells.</summary>
     private const double NumberGapEm = 0.2;
 
+    private const int MaxRecognisedRows = 2000;
+
+    private const int MaxRecognisedColumns = 64;
+
     private readonly PdfHtmlPageAnalysis _a;
     private readonly List<TableWord> _words = [];
     private readonly double _pageW;
@@ -45,59 +49,18 @@ internal sealed partial class TableDetector
         }
 
         var d = new TableDetector(analysis);
-        if (d._words.Count < 6 || d._words.Count > MaxWords)
-        {
-            return [];
-        }
-
-        List<TableRow> rows = BuildRows(d._words);
-        foreach (TableRow r in rows)
-        {
-            Split(r);
-        }
-
-        int multi = 0;
-        foreach (TableRow r in rows)
-        {
-            if (r.Segs.Count >= 2)
-            {
-                multi++;
-            }
-        }
-
-        if (multi < 2)
-        {
-            return [];
-        }
-
-        d.AssignBold();
-        d.EnsureRulings();
-
         var grids = new List<Grid>();
-        d.FindRuled(grids);
-        var used = new HashSet<TableWord>();
-        foreach (Grid g in grids)
+
+        // Tables a text source recognised come with their structure; their words are not looked at again.
+        if (analysis.Text.Origin == PdfHtmlTextOrigin.Recognized && analysis.Text.Tables.Count > 0)
         {
-            foreach (GridCell c in g.Cells)
-            {
-                foreach (TableWord w in c.Words)
-                {
-                    used.Add(w);
-                }
-            }
+            d.AddRecognised(grids);
         }
 
-        List<TableWord> rest = used.Count == 0 ? d._words : [.. d._words.Where(w => !used.Contains(w))];
-        List<TableRow> rows2 = used.Count == 0 ? rows : BuildRows(rest);
-        if (used.Count > 0)
+        if (d._words.Count >= 6 && d._words.Count <= MaxWords)
         {
-            foreach (TableRow r in rows2)
-            {
-                Split(r);
-            }
+            d.FindInWords(grids);
         }
-
-        d.FindUnruled(rows2, grids);
 
         var tables = new List<PdfHtmlTable>();
         foreach (Grid g in grids)
@@ -118,6 +81,165 @@ internal sealed partial class TableDetector
     }
 
     // ---------------------------------------------------------------- words, rows, segments
+
+    /// <summary>Finds ruled and unruled tables among the words that are left, adding their grids.</summary>
+    private void FindInWords(List<Grid> grids)
+    {
+        List<TableRow> rows = BuildRows(_words);
+        foreach (TableRow r in rows)
+        {
+            Split(r);
+        }
+
+        int multi = 0;
+        foreach (TableRow r in rows)
+        {
+            if (r.Segs.Count >= 2)
+            {
+                multi++;
+            }
+        }
+
+        if (multi < 2)
+        {
+            return;
+        }
+
+        AssignBold();
+        EnsureRulings();
+
+        FindRuled(grids);
+        var used = new HashSet<TableWord>();
+        foreach (Grid g in grids)
+        {
+            foreach (GridCell c in g.Cells)
+            {
+                foreach (TableWord w in c.Words)
+                {
+                    used.Add(w);
+                }
+            }
+        }
+
+        List<TableWord> rest = used.Count == 0 ? _words : [.. _words.Where(w => !used.Contains(w))];
+        List<TableRow> rows2 = used.Count == 0 ? rows : BuildRows(rest);
+        if (used.Count > 0)
+        {
+            foreach (TableRow r in rows2)
+            {
+                Split(r);
+            }
+        }
+
+        FindUnruled(rows2, grids);
+    }
+
+    /// <summary>Grids for the tables the text source recognised; the words of their cells are taken out of the words that are searched.</summary>
+    private void AddRecognised(List<Grid> grids)
+    {
+        var byWord = new Dictionary<PdfHtmlTextWord, TableWord>(ReferenceEqualityComparer.Instance);
+        foreach (TableWord w in _words)
+        {
+            byWord[w.Source] = w;
+        }
+
+        var taken = new HashSet<TableWord>();
+        foreach (PdfHtmlTextTable t in _a.Text.Tables)
+        {
+            if (t.Rows > MaxRecognisedRows || t.Columns > MaxRecognisedColumns || t.Cells.Count == 0)
+            {
+                continue;
+            }
+
+            var g = new Grid
+            {
+                Rows = t.Rows,
+                Cols = t.Columns,
+                Ruled = false,
+                Recognised = true,
+                ColL = new double[t.Columns],
+                ColR = new double[t.Columns],
+                RowT = new double[t.Rows],
+                RowB = new double[t.Rows],
+            };
+            Array.Fill(g.ColL, double.MaxValue);
+            Array.Fill(g.ColR, double.MinValue);
+            Array.Fill(g.RowT, double.MinValue);
+            Array.Fill(g.RowB, double.MaxValue);
+            bool ok = true;
+            foreach (PdfHtmlTextTableCell c in t.Cells)
+            {
+                if (c.Row + c.RowSpan > t.Rows || c.Column + c.ColumnSpan > t.Columns)
+                {
+                    ok = false;
+                    break;
+                }
+
+                var cell = new GridCell { Row = c.Row, Col = c.Column, RowSpan = c.RowSpan, ColSpan = c.ColumnSpan };
+                foreach (PdfHtmlTextWord w in c.Words)
+                {
+                    if (byWord.TryGetValue(w, out TableWord? tw))
+                    {
+                        cell.Words.Add(tw);
+                        taken.Add(tw);
+                    }
+                }
+
+                g.Cells.Add(cell);
+                if (c.ColumnSpan == 1)
+                {
+                    g.ColL[c.Column] = Math.Min(g.ColL[c.Column], c.Bounds.Left);
+                    g.ColR[c.Column] = Math.Max(g.ColR[c.Column], c.Bounds.Right);
+                }
+
+                if (c.RowSpan == 1)
+                {
+                    g.RowT[c.Row] = Math.Max(g.RowT[c.Row], c.Bounds.Top);
+                    g.RowB[c.Row] = Math.Min(g.RowB[c.Row], c.Bounds.Bottom);
+                }
+            }
+
+            if (!ok || !RepairExtents(g, t.Bounds))
+            {
+                continue;
+            }
+
+            g.L = t.Bounds.Left;
+            g.R = t.Bounds.Right;
+            g.T = t.Bounds.Top;
+            g.B = t.Bounds.Bottom;
+            grids.Add(g);
+        }
+
+        if (taken.Count > 0)
+        {
+            _words.RemoveAll(taken.Contains);
+        }
+    }
+
+    /// <summary>Fills columns and rows that no single cell fixes (all their cells span) by spreading the table's box evenly, and checks the extents run in order.</summary>
+    private static bool RepairExtents(Grid g, PdfRectangle box)
+    {
+        for (int c = 0; c < g.Cols; c++)
+        {
+            if (g.ColL[c] > g.ColR[c])
+            {
+                g.ColL[c] = box.Left + (box.Right - box.Left) * c / g.Cols;
+                g.ColR[c] = box.Left + (box.Right - box.Left) * (c + 1) / g.Cols;
+            }
+        }
+
+        for (int r = 0; r < g.Rows; r++)
+        {
+            if (g.RowT[r] < g.RowB[r])
+            {
+                g.RowT[r] = box.Top - (box.Top - box.Bottom) * r / g.Rows;
+                g.RowB[r] = box.Top - (box.Top - box.Bottom) * (r + 1) / g.Rows;
+            }
+        }
+
+        return double.IsFinite(box.Left + box.Right + box.Top + box.Bottom);
+    }
 
     private void Collect()
     {
@@ -337,13 +459,13 @@ internal sealed partial class TableDetector
         }
 
         // Header rows may need spans the finder could not see in unruled text.
-        if (!g.Ruled && headerRows > 0)
+        if (!g.Ruled && !g.Recognised && headerRows > 0)
         {
             SplitHeaderSegments(g, at, headerRows, texts, ordered);
             InferHeaderSpans(g, at, headerRows, rtl);
         }
 
-        if (!g.Ruled)
+        if (!g.Ruled && !g.Recognised)
         {
             InferBodyRowSpans(g, at, headerRows);
         }
@@ -434,6 +556,11 @@ internal sealed partial class TableDetector
         var primary = new GridCell?[g.Rows, g.Cols];
         foreach (GridCell c in g.Cells.OrderBy(static c => c.Row).ThenBy(static c => c.Col))
         {
+            if (c.Row < 0 || c.Row >= g.Rows || c.Col < 0 || c.Col >= g.Cols)
+            {
+                continue;
+            }
+
             primary[c.Row, c.Col] = c;
             for (int r = c.Row; r < Math.Min(g.Rows, c.Row + c.RowSpan); r++)
             {

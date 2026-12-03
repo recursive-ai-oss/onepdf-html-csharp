@@ -328,8 +328,33 @@ internal sealed partial class TableDetector
             }
         }
 
-        if (g.Ruled)
+        if (g.Ruled || g.Recognised)
         {
+            // The grid lines of a chart make many cells of which only the axis labels hold text.
+            if (g.Ruled && g.Rows * g.Cols >= 30)
+            {
+                int ring = 0;
+                int texted = 0;
+                foreach (GridCell c in g.Cells)
+                {
+                    if (c.Words.Count > 0 && texts[c].Trim().Length > 0)
+                    {
+                        texted++;
+                    }
+
+                    if (c.Words.Count > 0 && texts[c].Trim().Length > 0 && (c.Row == 0 || c.Col == 0 || c.Row + c.RowSpan == g.Rows || c.Col + c.ColSpan == g.Cols))
+                    {
+                        ring++;
+                    }
+                }
+
+                // Axis labels sit on the outer ring of the grid.
+                if (texted < 0.15 * g.Rows * g.Cols || (texted < 0.3 * g.Rows * g.Cols && ring >= 0.6 * texted))
+                {
+                    return false;
+                }
+            }
+
             return nonEmpty >= 3 && words >= 4;
         }
 
@@ -410,12 +435,13 @@ internal sealed partial class TableDetector
             return false;
         }
 
-        // A list: the first column holds markers.
+        // A list: the first column (the last, in right-to-left text) holds markers.
         int markers = 0;
         int first = 0;
+        int markerColumn = IsRightToLeft(g) ? g.Cols - 1 : 0;
         foreach (GridCell c in g.Cells)
         {
-            if (c.Col == 0 && c.Words.Count > 0)
+            if (c.Col == markerColumn && c.Words.Count > 0)
             {
                 first++;
                 if (IsMarker(texts[c]))
@@ -431,7 +457,7 @@ internal sealed partial class TableDetector
         }
 
         // Two columns say little: a header, or rules or shading, must show that this is a table and not label and value lines or a contents list.
-        if (g.Cols == 2 && headerRows == 0 && !support)
+        if (g.Cols == 2 && headerRows == 0 && (!support || g.Rows < 4))
         {
             return false;
         }

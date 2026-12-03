@@ -331,21 +331,34 @@ internal sealed partial class TableDetector
     /// <summary>When spans of cells of one row overlap (a cell merged from two lines), the later cell is cut back to start where the earlier ends.</summary>
     private static void FixOverlaps(Grid g)
     {
+        var gone = new List<GridCell>();
         foreach (var row in g.Cells.GroupBy(static c => c.Row))
         {
             int edge = 0;
+            GridCell? previous = null;
             foreach (GridCell c in row.OrderBy(static c => c.Col))
             {
                 if (c.Col < edge)
                 {
+                    if (edge >= g.Cols && previous is not null)
+                    {
+                        // Nothing is left to the right of the cell before: the two are one cell.
+                        previous.Words.AddRange(c.Words);
+                        gone.Add(c);
+                        continue;
+                    }
+
                     int shift = edge - c.Col;
                     c.Col = edge;
                     c.ColSpan = Math.Max(1, c.ColSpan - shift);
                 }
 
                 edge = c.Col + c.ColSpan;
+                previous = c;
             }
         }
+
+        g.Cells.RemoveAll(gone.Contains);
     }
 
     /// <summary>Stretches wider than <paramref name="minWidth"/> that at most <paramref name="allowed"/> rows of the run have text across.</summary>
