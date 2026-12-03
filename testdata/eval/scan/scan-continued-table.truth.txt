@@ -1,0 +1,139 @@
+Inventory
+
+Name
+
+Count
+
+Remark
+
+Item 1
+
+7
+
+Row 1 note
+
+Item 2
+
+14
+
+Row 2 note
+
+Item 3
+
+21
+
+Row 3 note
+
+Item 4
+
+28
+
+Row 4 note
+
+Item 5
+
+35
+
+Row 5 note
+
+Item 6
+
+42
+
+Row 6 note
+
+Item 7
+
+49
+
+Row 7 note
+
+Item 8
+
+6
+
+Row 8 note
+
+Item 9
+
+13
+
+Row 9 note
+
+Item 10
+
+20
+
+Row 10 note
+
+Item 11
+
+27
+
+Row 11 note
+
+Item 12
+
+34
+
+Row 12 note
+
+Item 13
+
+41
+
+Row 13 note
+
+Item 14
+
+48
+
+Row 14 note
+
+Item 15
+
+5
+
+Row 15 note
+
+Item 16
+
+12
+
+Row 16 note
+
+Item 17
+
+19
+
+Row 17 note
+
+Item 18
+
+26
+
+Row 18 note
+
+Item 19
+
+33
+
+Row 19 note
+
+Item 20
+
+40
+
+Row 20 note
+
+Item 21
+
+47
+
+Row 21 note
+
+Item 22
+
+4
+
+Row 22 note

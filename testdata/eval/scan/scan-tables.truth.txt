@@ -1,0 +1,33 @@
+Quarterly figures
+
+Region
+
+Sales
+
+Units
+
+Value
+
+North
+
+120
+
+1,204
+
+South
+
+98
+
+987
+
+45
+
+410
+
+Total
+
+263
+
+2,601
+
+Values are in thousands of dollars.

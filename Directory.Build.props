@@ -31,6 +31,9 @@
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedHtml)')">$(RestoreAdditionalProjectSources);$(_FeedHtml)</RestoreAdditionalProjectSources>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedRender)')">$(RestoreAdditionalProjectSources);$(_FeedRender)</RestoreAdditionalProjectSources>
     <RestoreAdditionalProjectSources Condition="Exists('$(_FeedOcr)')">$(RestoreAdditionalProjectSources);$(_FeedOcr)</RestoreAdditionalProjectSources>
+    <!-- A .feed folder at the repository root (never committed) carries those packages to a build machine that has no siblings. -->
+    <_FeedRepo>$(MSBuildThisFileDirectory).feed</_FeedRepo>
+    <RestoreAdditionalProjectSources Condition="Exists('$(_FeedRepo)')">$(RestoreAdditionalProjectSources);$(_FeedRepo)</RestoreAdditionalProjectSources>
   </PropertyGroup>
 
   <PropertyGroup Label="Language and analysis">
