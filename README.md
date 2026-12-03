@@ -39,6 +39,8 @@ onepdf-html report.pdf --mode fixed -o out.html
 onepdf-html report.pdf --per-page --assets files --pages 1-5
 ```
 
+The dotnet tool starts a .NET runtime for every run, and a short document spends most of its time compiling code (about 0.2 s for two fixed-layout pages). For scripts that convert many small files, publish the tool as a native executable, which starts in a few milliseconds and writes the same bytes: `dotnet publish src/OnePdf.Html.Tool -c Release -r linux-x64 -p:PublishAot=true -o out` (about 48 MB, no .NET needed on the target; use the runtime identifier of the machine it runs on).
+
 ## HTML to PDF
 
 `RecursiveAI.OnePdf.Html.Render` is a separate package, so PDF to HTML users do not pull in a layout engine and its fonts.

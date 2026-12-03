@@ -49,6 +49,11 @@ jobs:
       - name: Run OCR AOT smoke app
         shell: bash
         run: '"$RUNNER_TEMP/smoke-ocr/OnePdf.Html.Ocr.AotSmoke"'
+      - name: Publish the command-line tool as a native executable (warnings are errors)
+        run: dotnet publish src/OnePdf.Html.Tool -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o ${{ runner.temp }}/tool -warnaserror
+      - name: Convert a page with the native tool
+        shell: bash
+        run: '"$RUNNER_TEMP/tool/onepdf-html" testdata/eval/files/chrome-single-column-en.pdf --mode fixed -o "$RUNNER_TEMP/tool-out.html" && test -s "$RUNNER_TEMP/tool-out.html"'
 
   pack:
     # Builds every package in the solution as an artifact only; nothing is pushed anywhere.
