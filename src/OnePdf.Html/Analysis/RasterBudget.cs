@@ -1,40 +1,28 @@
 namespace OnePdf.Html;
 
 /// <summary>
-/// Decides, before a page is drawn, whether drawing it is affordable. The drawing engine turns every stroked path into the union of the outlines of its
-/// segments. Where a stroke lies over itself many times (a plot drawn as a staircase on a fine grid, a hatching made of one long zigzag, a path of
-/// thousands of tiny segments much shorter than the line is wide) that union takes minutes and gigabytes, and the cost does not follow the number of
-/// segments alone: a smooth path of 16,000 segments draws in a second, a staircase of 6,000 in sixteen.
+/// Decides, before a page is drawn, whether drawing it is affordable. The drawing engine turns every stroked path into the outline of its segments, so the
+/// time and memory of a page grow with the number of flattened stroke segments, and one very long path costs more memory than the same segments spread over
+/// many paths. Paths that lie over themselves (a plot drawn as a staircase on a fine grid) are handled by the drawing engine without extra cost, so the
+/// count of segments is all that is measured.
 /// <para>
 /// The decision is made from the page's own content and counted in whole numbers, never from a clock, so the same file gives the same output on every run
-/// and machine. A stroked path is laid over a grid whose cells are as wide as the line (at least half a point); the path's <i>work</i> is the sum over
-/// cells of the square of the number of its segments that touch the cell, which estimates how many pairs of outlines have to be resolved against each
-/// other. Filled paths and clips are not part of it: they are scan converted and stay cheap whatever their size.
+/// and machine. Filled paths and clips are not part of it: they are scan converted and stay cheap whatever their size.
 /// </para>
 /// </summary>
 internal static class RasterBudget
 {
-    /// <summary>The most flattened segments all stroked paths of a page may have together (a curve counts as eight).</summary>
-    internal const long MaxStrokeSegments = 400_000;
+    /// <summary>The most flattened segments all stroked paths of a page may have together (a curve counts as eight). Drawing a million takes about two seconds and 0.8 GB.</summary>
+    internal const long MaxStrokeSegments = 1_000_000;
 
     /// <summary>
-    /// The most work one stroked path may have (see the type description). A staircase of 1,500 points has 65,000 and draws in a fraction of a second,
-    /// one of 3,000 has 130,000 and takes about two seconds, one of 6,000 has 260,000 and takes sixteen; the heaviest pages of a corpus of ten thousand
-    /// files, which took a minute and two gigabytes, had a million or more.
+    /// The most flattened segments one stroked path may have. A single path of 100,000 segments draws in half a second with a third of a gigabyte; the memory
+    /// of one path grows faster than its length, so a path of 250,000 already needs a gigabyte.
     /// </summary>
-    internal const long MaxPathWork = 100_000;
-
-    /// <summary>The most grid cells one page's strokes may visit before the page counts as too complex to measure further.</summary>
-    internal const long MaxCellVisits = 4_000_000;
-
-    /// <summary>The narrowest grid cell, in points: a hairline whose tiny segments lie close together still counts as overlapping.</summary>
-    private const double MinCell = 0.5;
+    internal const long MaxPathSegments = 100_000;
 
     /// <summary>Straight pieces a curve is measured as.</summary>
     private const int CurveSteps = 8;
-
-    /// <summary>The most places along one segment that are put on the grid; a long straight line crosses many cells but overlaps little.</summary>
-    private const int MaxSamplesPerSegment = 32;
 
     /// <summary>Counts what drawing the page would cost and returns the reason it should not be drawn, or null when it should.</summary>
     internal static string? Check(PdfPage page, CancellationToken cancellationToken) => Verdict(Measure(page, cancellationToken));
@@ -42,9 +30,9 @@ internal static class RasterBudget
     /// <summary>The reason a page with this load should not be drawn, or null.</summary>
     internal static string? Verdict(in RasterLoad load)
     {
-        if (load.TooComplex)
+        if (load.WorstPathSegments > MaxPathSegments)
         {
-            return $"the strokes of the page cover more than {MaxCellVisits} places on the page's grid, more than a page is drawn with";
+            return $"a stroked path of the page has {load.WorstPathSegments} segments, over the limit of {MaxPathSegments} for drawing a page";
         }
 
         if (load.Segments > MaxStrokeSegments)
@@ -52,15 +40,10 @@ internal static class RasterBudget
             return $"the stroked paths of the page have {load.Segments} segments together, over the limit of {MaxStrokeSegments} for drawing a page";
         }
 
-        if (load.MaxPathWork > MaxPathWork)
-        {
-            return $"a stroked path of {load.WorstPathSegments} segments lies over itself so often (work {load.MaxPathWork}, limit {MaxPathWork}) that drawing the page is too costly";
-        }
-
         return null;
     }
 
-    /// <summary>Interprets the page into a device that only measures its stroked paths.</summary>
+    /// <summary>Interprets the page into a device that only counts its stroked segments.</summary>
     internal static RasterLoad Measure(PdfPage page, CancellationToken cancellationToken)
     {
         var device = new MeasuringDevice();
@@ -70,174 +53,56 @@ internal static class RasterBudget
         }
         catch (PdfException)
         {
-            // A page that cannot be interpreted is reported by the analysis; what was measured so far still says whether drawing it is safe.
+            // A page that cannot be interpreted is reported by the analysis; what was counted so far still says whether drawing it is safe.
         }
 
         return device.Load;
     }
 
     /// <summary>What the stroked paths of a page add up to.</summary>
-    internal readonly record struct RasterLoad(long Segments, long MaxPathWork, int WorstPathSegments, bool TooComplex);
+    internal readonly record struct RasterLoad(long Segments, long WorstPathSegments);
 
     private sealed class MeasuringDevice : PdfDevice
     {
-        private readonly Dictionary<long, int> _cells = [];
         private long _segments;
-        private long _visits;
-        private long _maxWork;
-        private int _worstSegments;
-        private bool _tooComplex;
+        private long _worst;
 
-        internal RasterLoad Load => new(_segments, _maxWork, _worstSegments, _tooComplex);
+        internal RasterLoad Load => new(_segments, _worst);
 
-        public override void StrokePath(in PdfPath path, in PdfGraphicsState state) => Measure(path, state);
+        public override void StrokePath(in PdfPath path, in PdfGraphicsState state) => Count(path);
 
-        public override void FillStrokePath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => Measure(path, state);
+        public override void FillStrokePath(in PdfPath path, bool evenOdd, in PdfGraphicsState state) => Count(path);
 
-        private void Measure(in PdfPath path, in PdfGraphicsState state)
+        private void Count(in PdfPath path)
         {
             // Past a bound the verdict is already "too costly"; the rest of the page need not be counted.
-            if (_tooComplex || _segments > MaxStrokeSegments)
+            if (_segments > MaxStrokeSegments || _worst > MaxPathSegments)
             {
                 return;
             }
 
-            PdfMatrix m = state.Ctm;
-            double scale = Math.Sqrt(Math.Abs((m.A * m.D) - (m.B * m.C)));
-            double cell = Math.Max(state.LineWidth * scale, MinCell);
-            if (!(cell > 0) || double.IsInfinity(cell))
-            {
-                cell = MinCell;
-            }
-
-            _cells.Clear();
-            long before = _segments;
-            ReadOnlySpan<byte> verbs = path.VerbBytes.Span;
-            ReadOnlySpan<double> pts = path.Points.Span;
-            int p = 0;
-            double startX = 0, startY = 0, curX = 0, curY = 0;
-            foreach (byte v in verbs)
+            long n = 0;
+            foreach (byte v in path.VerbBytes.Span)
             {
                 switch ((PdfPathVerb)v)
                 {
-                    case PdfPathVerb.Move:
-                        if (p + 2 > pts.Length)
-                        {
-                            goto done;
-                        }
-
-                        (curX, curY) = Map(m, pts[p], pts[p + 1]);
-                        startX = curX;
-                        startY = curY;
-                        p += 2;
-                        break;
                     case PdfPathVerb.Line:
-                        {
-                            if (p + 2 > pts.Length)
-                            {
-                                goto done;
-                            }
-
-                            (double x, double y) = Map(m, pts[p], pts[p + 1]);
-                            p += 2;
-                            Segment(curX, curY, x, y, cell);
-                            curX = x;
-                            curY = y;
-                            break;
-                        }
-
+                    case PdfPathVerb.Close:
+                        n++;
+                        break;
                     case PdfPathVerb.Curve:
-                        {
-                            if (p + 6 > pts.Length)
-                            {
-                                goto done;
-                            }
-
-                            (double x1, double y1) = Map(m, pts[p], pts[p + 1]);
-                            (double x2, double y2) = Map(m, pts[p + 2], pts[p + 3]);
-                            (double x3, double y3) = Map(m, pts[p + 4], pts[p + 5]);
-                            p += 6;
-                            double px = curX, py = curY;
-                            for (int i = 1; i <= CurveSteps; i++)
-                            {
-                                double t = (double)i / CurveSteps;
-                                double u = 1 - t;
-                                double x = (u * u * u * curX) + (3 * u * u * t * x1) + (3 * u * t * t * x2) + (t * t * t * x3);
-                                double y = (u * u * u * curY) + (3 * u * u * t * y1) + (3 * u * t * t * y2) + (t * t * t * y3);
-                                Segment(px, py, x, y, cell);
-                                px = x;
-                                py = y;
-                            }
-
-                            curX = x3;
-                            curY = y3;
-                            break;
-                        }
-
+                        n += CurveSteps;
+                        break;
                     default:
-                        Segment(curX, curY, startX, startY, cell);
-                        curX = startX;
-                        curY = startY;
                         break;
                 }
-
-                if (_tooComplex)
-                {
-                    return;
-                }
             }
 
-        done:
-            long work = 0;
-            foreach (int c in _cells.Values)
+            _segments += n;
+            if (n > _worst)
             {
-                work += (long)c * c;
-            }
-
-            if (work > _maxWork)
-            {
-                _maxWork = work;
-                _worstSegments = (int)Math.Min(_segments - before, int.MaxValue);
+                _worst = n;
             }
         }
-
-        private static (double X, double Y) Map(PdfMatrix m, double x, double y) => ((m.A * x) + (m.C * y) + m.E, (m.B * x) + (m.D * y) + m.F);
-
-        private void Segment(double x0, double y0, double x1, double y1, double cell)
-        {
-            _segments++;
-            if (!double.IsFinite(x0) || !double.IsFinite(y0) || !double.IsFinite(x1) || !double.IsFinite(y1))
-            {
-                return;
-            }
-
-            double len = Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((y1 - y0) * (y1 - y0)));
-            int n = (int)Math.Min(len / (cell * 0.5), MaxSamplesPerSegment);
-            long last = long.MinValue;
-            for (int i = 0; i <= n; i++)
-            {
-                double t = n == 0 ? 0 : (double)i / n;
-                long ix = Cell(x0 + ((x1 - x0) * t), cell);
-                long iy = Cell(y0 + ((y1 - y0) * t), cell);
-                long key = (ix << 32) ^ (iy & 0xFFFFFFFFL);
-                if (key == last)
-                {
-                    continue;
-                }
-
-                last = key;
-                if (++_visits > MaxCellVisits)
-                {
-                    _tooComplex = true;
-                    return;
-                }
-
-                _cells.TryGetValue(key, out int c);
-                _cells[key] = c + 1;
-            }
-        }
-
-        // Coordinates far outside any page are held to a range whose cell numbers fit the key.
-        private static long Cell(double v, double cell) => (long)Math.Floor(Math.Clamp(v, -1e9, 1e9) / cell);
     }
 }
