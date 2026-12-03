@@ -1,0 +1,813 @@
+{
+  "version": 1,
+  "name": "h-ar-zebra",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u0646\u062A\u0627\u0626\u062C \u0627\u0644\u0631\u0628\u0639"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u062A\u0627\u0644\u064A\u0629 \u0645\u0623\u062E\u0648\u0630\u0629 \u0645\u0646 \u062F\u0641\u0627\u062A\u0631 \u0627\u0644\u0631\u0628\u0639."
+          }
+        ]
+      },
+      {
+        "role": "Table",
+        "children": [
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TH",
+                "attrs": {
+                  "rowSpan": "2"
+                },
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0645\u0646\u0637\u0642\u0629"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "attrs": {
+                  "colSpan": "4"
+                },
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0645\u0628\u064A\u0639\u0627\u062A"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0645\u0628\u064A\u0639\u0627\u062A"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0637\u0644\u0628\u0627\u062A"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0645\u0631\u062A\u062C\u0639\u0627\u062A"
+                  }
+                ]
+              },
+              {
+                "role": "TH",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0647\u0627\u0645\u0634"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0641\u064A\u0648\u0645"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "437"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "956"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "98"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "707.0"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0645\u0646\u064A\u0627"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "531.8"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "7,012.8"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "8"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "837"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0633\u0648\u0647\u0627\u062C"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "821"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "3,629"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "16"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "10"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0642\u0646\u0627"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "300.1"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "3,233"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "40"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "196"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0623\u0633\u064A\u0648\u0637"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "370"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "4,560"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "24"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "968"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0642\u0627\u0647\u0631\u0629"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "956"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "7,437"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "69"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "247"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0625\u0633\u0643\u0646\u062F\u0631\u064A\u0629"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "956.5"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "4,994.5"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "7"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "72"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u062C\u064A\u0632\u0629"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "748.0"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "563"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "61"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "561.8"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0623\u0633\u0648\u0627\u0646"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "822"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "120.7"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "73"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "186"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0623\u0642\u0635\u0631"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "402"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "9,354.4"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "28"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "791"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0637\u0646\u0637\u0627"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "442"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "3,407"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "89"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "646.1"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u062F\u0645\u064A\u0627\u0637"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "567"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "7,221.6"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "67"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "681"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0627\u0644\u0633\u0648\u064A\u0633"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "845"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "2,940"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "26"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "637"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "TR",
+            "children": [
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "\u0628\u0648\u0631\u0633\u0639\u064A\u062F"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "384.2"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "4,067"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "60"
+                  }
+                ]
+              },
+              {
+                "role": "TD",
+                "children": [
+                  {
+                    "role": "#text",
+                    "text": "330"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "\u0627\u0644\u0645\u0628\u0627\u0644\u063A \u0628\u0627\u0644\u0622\u0644\u0627\u0641."
+          }
+        ]
+      }
+    ]
+  }
+}

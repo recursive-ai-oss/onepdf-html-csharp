@@ -314,7 +314,9 @@ public sealed class PdfHtmlConverter : IDisposable
     /// </summary>
     private void ConvertJoined(IPdfHtmlSink sink, IReadOnlyList<int> pages, int degree, CancellationToken cancellationToken)
     {
-        Prepared? carry = null;
+        // Pages not yet written, in page order, from the last page that still has content: what a break cut is joined into that page, so it has to wait
+        // for the pages after it even when they are emptied by the join and a window ends.
+        var pending = new List<Prepared>();
         int window = Math.Max(1, degree * 2);
         for (int start = 0; start < pages.Count; start += window)
         {
@@ -341,42 +343,34 @@ public sealed class PdfHtmlConverter : IDisposable
             }
 
             // A page whose content moved up into the one before it is empty; the next page continues what that one left, so it joins the last page that still has content.
-            Prepared? before = carry;
-            int lastIndex = carry?.PageIndex ?? -2;
+            int beforeAt = pending.Count > 0 ? 0 : -1;
+            int lastIndex = pending.Count > 0 ? pending[^1].PageIndex : -2;
             foreach (Prepared p in batch)
             {
+                Prepared? before = beforeAt >= 0 ? pending[beforeAt] : null;
                 if (before is not null && lastIndex + 1 == p.PageIndex && before.Model is not null && p.Model is not null)
                 {
                     _emitter.Join(before.Model, p.Model);
                 }
 
-                if (p.Model is null || !_emitter.IsEmpty(p.Model) || before is null)
+                pending.Add(p);
+                if (p.Model is null || !_emitter.IsEmpty(p.Model) || beforeAt < 0)
                 {
-                    before = p;
+                    beforeAt = pending.Count - 1;
                 }
 
                 lastIndex = p.PageIndex;
             }
 
-            var ready = new List<Prepared>(count);
-            if (carry is not null)
+            if (start + count < pages.Count)
             {
-                ready.Add(carry);
+                var ready = pending.GetRange(0, beforeAt);
+                pending.RemoveRange(0, beforeAt);
+                WriteReady(sink, ready, degree, cancellationToken);
             }
-
-            for (int k = 0; k < count - 1; k++)
-            {
-                ready.Add(batch[k]);
-            }
-
-            carry = batch[^1];
-            WriteReady(sink, ready, degree, cancellationToken);
         }
 
-        if (carry is not null)
-        {
-            WriteReady(sink, [carry], 1, cancellationToken);
-        }
+        WriteReady(sink, pending, degree, cancellationToken);
     }
 
     private void WriteReady(IPdfHtmlSink sink, List<Prepared> ready, int degree, CancellationToken cancellationToken)

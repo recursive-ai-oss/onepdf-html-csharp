@@ -85,7 +85,7 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
         string dir = o.OutDir ?? "semantic";
         Directory.CreateDirectory(dir);
         bool ok = true;
-        foreach (GenDoc d in SemanticGen.Documents())
+        foreach (GenDoc d in o.Set == "heldout" ? HeldOutGen.Documents() : SemanticGen.Documents())
         {
             string pdf = Path.Combine(dir, d.Name + ".pdf");
             SemanticGen.WritePdf(d, pdf);

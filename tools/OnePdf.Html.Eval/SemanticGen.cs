@@ -25,7 +25,7 @@ internal sealed record TableBlock(Cell[][] HeaderRows, Cell[][] Rows, TableStyle
 internal enum TableLook { Full, None, HeaderRule, Zebra, RowRules }
 
 /// <summary>Look, column weights, and whether the layout repeats the header rows on every page (otherwise they are an ordinary first row).</summary>
-internal sealed record TableStyle(TableLook Look = TableLook.Full, double[]? Widths = null, bool RepeatHeader = true, bool BoldHeader = true, double Padding = 6);
+internal sealed record TableStyle(TableLook Look = TableLook.Full, double[]? Widths = null, bool RepeatHeader = true, bool BoldHeader = true, double Padding = 6, double FontSize = 10, double BorderWidth = 0.5, bool DarkBorder = false);
 
 /// <summary>Two blocks side by side; the truth reads the left one first.</summary>
 internal sealed record BesideBlock(Block[] Left, Block[] Right) : Block;
@@ -43,7 +43,7 @@ internal sealed record NoteBlock(string Text) : Block;
 internal sealed record ColumnsBlock(Block[][] Columns) : Block;
 
 /// <summary>A generated document: the blocks it is built from. The same blocks make the PDF and the truth tree, so the truth is exact.</summary>
-internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true);
+internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true, string Lang = "en", bool Rtl = false, string? Family = null, string[]? FontFiles = null);
 
 /// <summary>
 /// Builds tagged test documents with known structure: each block list is laid out as a PDF by the layout writer and, from the same
@@ -166,9 +166,24 @@ internal static class SemanticGen
     {
         LayoutDocument.Compose(doc =>
         {
-            doc.Title(d.Title).Language("en");
+            doc.Title(d.Title).Language(d.Lang);
+            if (d.Rtl)
+            {
+                doc.RightToLeft();
+            }
+
+            foreach (string file in d.FontFiles ?? [])
+            {
+                doc.Fonts.Add(File.ReadAllBytes(file), d.Family!);
+            }
+
             doc.Page(page =>
             {
+                if (d.Family is not null)
+                {
+                    page.DefaultTextStyle(t => t.FontFamily(d.Family));
+                }
+
                 page.Size(d.A4 ? PageSize.A4 : PageSize.A5);
                 page.Margin(d.A4 ? 48 : 36);
                 page.Content().Column(col =>
@@ -290,7 +305,7 @@ internal static class SemanticGen
             });
             if (st.Look == TableLook.Full)
             {
-                table.CellBorder(0.5, Colors.Grey);
+                table.CellBorder(st.BorderWidth, st.DarkBorder ? Colors.Black : Colors.Grey);
             }
 
             if (st.Look == TableLook.Zebra)
@@ -343,7 +358,7 @@ internal static class SemanticGen
                 cell.RowHeader();
             }
 
-            TextDescriptor text = cell.Text(c.Text).FontSize(10);
+            TextDescriptor text = cell.Text(c.Text).FontSize(st.FontSize);
             if (strong)
             {
                 text.Bold();

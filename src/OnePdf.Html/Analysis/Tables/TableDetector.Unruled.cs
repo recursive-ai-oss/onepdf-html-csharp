@@ -29,7 +29,9 @@ internal sealed partial class TableDetector
                 double gap = rows[last].Cy - rows[j].Cy;
                 double fs = rows[last].Size;
                 double limit = gaps.Count >= 2 ? Math.Max(4.0 * fs, 3.4 * Median([.. gaps])) : 4.0 * fs;
-                if (gap > limit)
+                // A cell that wraps puts one or two single-segment rows between two rows of the table; the pitch is then measured from the row just above.
+                double near = j - 1 > last && j - 1 - last <= 2 ? rows[j - 1].Cy - rows[j].Cy : gap;
+                if (Math.Min(gap, near) > limit)
                 {
                     break;
                 }
@@ -42,16 +44,30 @@ internal sealed partial class TableDetector
                 }
             }
 
+            // The last row's cell may wrap: single-segment lines set at the type's own leading, tighter than the table's rows, still belong to it.
+            int end = last;
             if (idx.Count >= 2)
             {
-                Grid? g = GridFromRun(rows, idx[0], idx[^1], idx);
+                double pitch = Median([.. gaps]);
+                while (end + 1 < n && end - last < 2 && rows[end + 1].Segs.Count == 1)
+                {
+                    double step = rows[end].Cy - rows[end + 1].Cy;
+                    if (step > 1.45 * rows[end].Size || step >= 0.93 * pitch)
+                    {
+                        break;
+                    }
+
+                    end++;
+                }
+
+                Grid? g = GridFromRun(rows, idx[0], end, idx);
                 if (g is not null)
                 {
                     grids.Add(g);
                 }
             }
 
-            i = last + 1;
+            i = end + 1;
         }
     }
 
@@ -230,7 +246,8 @@ internal sealed partial class TableDetector
                 bool hard = boundaries.Any(b => b < runRows[k - 1].Cy && b > runRows[k].Cy);
                 bool sparse = placed[k].Count < maxCols;
                 bool subset = placed[k].All(p => groupCols[^1].Contains(p.Col));
-                join = !hard && gap <= 0.72 * reference && sparse && subset;
+                // A wrapped line sits at the type's own leading, closer than the rows do; with little padding the two differ by less than a third.
+                join = !hard && sparse && subset && (gap <= 0.72 * reference || (gap <= 1.45 * runRows[k].Size && gap < 0.93 * reference));
             }
 
             if (join)

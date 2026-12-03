@@ -19,6 +19,9 @@ internal sealed partial class TableDetector
     /// <summary>A gap wider than this many font sizes ends a cell. Spaces between words are about a quarter of the size; justified text stays well under this.</summary>
     private const double CellGapEm = 0.75;
 
+    /// <summary>The gap, in font sizes, at which two numbers that are not one number are taken for two cells.</summary>
+    private const double NumberGapEm = 0.2;
+
     private readonly PdfHtmlPageAnalysis _a;
     private readonly List<TableWord> _words = [];
     private readonly double _pageW;
@@ -241,10 +244,21 @@ internal sealed partial class TableDetector
         TableSeg? seg = null;
         double maxR = double.MinValue;
         double prevSize = 0;
+        string prevText = "";
         foreach (TableWord w in row.Words)
         {
             double gap = w.L - maxR;
-            if (seg is null || (gap > CellGapEm * Math.Max(prevSize, w.Size) && gap > 2 && !w.Source.NoSpaceBefore))
+            double size = Math.Max(prevSize, w.Size);
+            bool cut = gap > CellGapEm * size && gap > 2;
+
+            // Dense tables set numbers closer than a cell gap. Two numbers a space apart are two cells, unless the second goes on the first as a group of
+            // thousands ("7 267,9").
+            if (!cut && gap > NumberGapEm * size && gap > 1.2 && IsNumeric(prevText) && IsNumeric(w.Text) && !ThousandsContinue(prevText, w.Text))
+            {
+                cut = true;
+            }
+
+            if (seg is null || (cut && !w.Source.NoSpaceBefore))
             {
                 seg = new TableSeg();
                 row.Segs.Add(seg);
@@ -253,7 +267,32 @@ internal sealed partial class TableDetector
             seg.Add(w);
             maxR = Math.Max(maxR, w.R);
             prevSize = w.Size;
+            prevText = w.Text;
         }
+    }
+
+    /// <summary>True when <paramref name="next"/> reads as a further group of three digits of the number that <paramref name="prev"/> begins or continues.</summary>
+    private static bool ThousandsContinue(string prev, string next)
+    {
+        int i = 0;
+        while (i < next.Length && char.IsDigit(next[i]))
+        {
+            i++;
+        }
+
+        if (i != 3 || (i < next.Length && next[i] is not ('.' or ',')))
+        {
+            return false;
+        }
+
+        int j = prev.Length;
+        while (j > 0 && char.IsDigit(prev[j - 1]))
+        {
+            j--;
+        }
+
+        int run = prev.Length - j;
+        return run is >= 1 and <= 3 && (j == 0 || prev[j - 1] is not ('.' or ','));
     }
 
     // ---------------------------------------------------------------- the last step: header, refusals, the public table
@@ -300,7 +339,8 @@ internal sealed partial class TableDetector
         // Header rows may need spans the finder could not see in unruled text.
         if (!g.Ruled && headerRows > 0)
         {
-            InferHeaderSpans(g, at, headerRows);
+            SplitHeaderSegments(g, at, headerRows, texts, ordered);
+            InferHeaderSpans(g, at, headerRows, rtl);
         }
 
         if (!g.Ruled)
@@ -482,14 +522,20 @@ internal sealed partial class TableDetector
 
     private static bool IsRightToLeft(Grid g)
     {
+        // Numbers have no direction of their own, so they do not vote; a table of one Arabic column and four numeric ones is still right to left.
         int rtl = 0;
         int all = 0;
         foreach (GridCell c in g.Cells)
         {
             foreach (TableWord w in c.Words)
             {
+                if (IsNumeric(w.Text))
+                {
+                    continue;
+                }
+
                 all++;
-                if (w.Rtl)
+                if (w.Rtl || HasRightToLeftLetter(w.Text))
                 {
                     rtl++;
                 }
@@ -497,6 +543,19 @@ internal sealed partial class TableDetector
         }
 
         return all > 0 && rtl * 2 > all;
+    }
+
+    private static bool HasRightToLeftLetter(string text)
+    {
+        foreach (char ch in text)
+        {
+            if (ch is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF')
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ---------------------------------------------------------------- text of a cell
@@ -556,7 +615,8 @@ internal sealed partial class TableDetector
         var sb = new System.Text.StringBuilder();
         for (int i = 0; i < words.Count; i++)
         {
-            if (i > 0 && !words[i].Source.NoSpaceBefore)
+            // A piece cut from the word before it by a change of type sticks to it, unless a real gap stands between them (a space in the text).
+            if (i > 0 && (!words[i].Source.NoSpaceBefore || Math.Max(words[i].L - words[i - 1].R, words[i - 1].L - words[i].R) > 0.18 * words[i].Size))
             {
                 sb.Append(' ');
             }

@@ -108,7 +108,19 @@ internal sealed partial class UntaggedBuilder
                 bottom = Math.Min(bottom, w.Bounds.Bottom);
             }
 
-            words.Add(w);
+            // A piece that the text layer cut from the word before it, with a real gap between them, was a word of its own ("神戸 2").
+            PdfHtmlTextWord add = w;
+            if (w.NoSpaceBefore && words.Count > 0)
+            {
+                PdfHtmlTextWord last = words[^1];
+                double gap = Math.Max(w.Bounds.Left - last.Bounds.Right, last.Bounds.Left - w.Bounds.Right);
+                if (gap > 0.18 * w.FontSize)
+                {
+                    add = new PdfHtmlTextWord(w.Text, w.Bounds, w.FontSize, w.IsVisible) { IsBold = w.IsBold, IsItalic = w.IsItalic, FontName = w.FontName, MarkedContentId = w.MarkedContentId };
+                }
+            }
+
+            words.Add(add);
         }
 
         if (words.Count > 0)

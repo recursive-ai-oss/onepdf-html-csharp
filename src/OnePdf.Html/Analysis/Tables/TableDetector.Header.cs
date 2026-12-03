@@ -43,6 +43,12 @@ internal sealed partial class TableDetector
             prefix++;
         }
 
+        // A bold row with one cell at the end of the prefix names the section that begins ("EXPORTS"); it is not a column header.
+        while (prefix > 1 && FilledCells(g, prefix - 1) <= 1)
+        {
+            prefix--;
+        }
+
         if (prefix > 0)
         {
             var body = new List<TableWord>();
@@ -63,21 +69,21 @@ internal sealed partial class TableDetector
             int first = -1;
             int count = 0;
             double width = g.R - g.L;
+            var ruled = new bool[n - 1];
             for (int r = 0; r < n - 1; r++)
             {
                 double yb = g.RowB[r];
                 double yn = g.RowT[r + 1];
-                bool has = false;
                 foreach (Rule h in _rulings.Horizontal)
                 {
                     if (h.Pos >= Math.Min(yb, yn) - 3 && h.Pos <= Math.Max(yb, yn) + 3 && Math.Min(h.To, g.R + 3) - Math.Max(h.From, g.L - 3) >= 0.6 * width)
                     {
-                        has = true;
+                        ruled[r] = true;
                         break;
                     }
                 }
 
-                if (has)
+                if (ruled[r])
                 {
                     count++;
                     if (first < 0)
@@ -89,7 +95,14 @@ internal sealed partial class TableDetector
 
             if (first >= 0 && first < max && count < n - 1)
             {
-                return first + 1;
+                // Each header row of a table with several of them may carry its own rule; a run of ruled rows from the first is all header.
+                int end = first;
+                while (end + 1 < max && ruled[end + 1])
+                {
+                    end++;
+                }
+
+                return end + 1;
             }
         }
 
@@ -162,7 +175,13 @@ internal sealed partial class TableDetector
                     numericCols++;
                     numericColumns.Add(k);
                     GridCell? top = at[0, k];
-                    if (top is not null && top.Row == 0 && texts.TryGetValue(top, out string? tt) && tt.Length > 0 && !IsNumeric(tt))
+                    if (top is null && n >= 4)
+                    {
+                        // A group header over several columns leaves this place empty in the first row; the row below names the column.
+                        top = at[1, k];
+                    }
+
+                    if (top is not null && top.Row <= 1 && texts.TryGetValue(top, out string? tt) && tt.Length > 0 && !IsNumeric(tt))
                     {
                         headerOver++;
                     }
@@ -183,6 +202,20 @@ internal sealed partial class TableDetector
         }
 
         return 0;
+    }
+
+    private static int FilledCells(Grid g, int row)
+    {
+        int n = 0;
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Row == row && c.Words.Count > 0)
+            {
+                n++;
+            }
+        }
+
+        return n;
     }
 
     /// <summary>True when the row has text in at least one column of numbers and a number in none.</summary>
@@ -302,6 +335,21 @@ internal sealed partial class TableDetector
 
         // Two rows are enough only for a header and one row of at least three columns, such as the last page of a long table.
         if (g.Rows < 2 || nonEmpty < 6 || (g.Rows == 2 && (headerRows != 1 || g.Cols < 3)))
+        {
+            return false;
+        }
+
+        // Words laid out by chance (a chart's labels beside bullets) fill the grid they are placed on only in patches; a table fills most of its places.
+        double filled = 0;
+        foreach (GridCell c in g.Cells)
+        {
+            if (c.Words.Count > 0)
+            {
+                filled += c.RowSpan * c.ColSpan;
+            }
+        }
+
+        if (filled < 0.5 * g.Rows * g.Cols)
         {
             return false;
         }
@@ -565,10 +613,98 @@ internal sealed partial class TableDetector
     // ---------------------------------------------------------------- spans the words cannot show directly
 
     /// <summary>
+    /// In an unruled table a header whose words sit close together reads as one segment across several columns. In the last header row, whose cells are
+    /// the labels of single columns, such a cell is split when each of its words lies inside one column.
+    /// </summary>
+    private static void SplitHeaderSegments(Grid g, GridCell?[,] at, int headerRows, Dictionary<GridCell, string> texts, Dictionary<GridCell, List<TableWord>> ordered)
+    {
+        if (headerRows < 1)
+        {
+            return;
+        }
+
+        int r = headerRows - 1;
+        for (int k = 0; k < g.Cols; k++)
+        {
+            GridCell? c = at[r, k];
+            if (c is null || c.Row != r || c.Col != k || c.ColSpan < 2 || c.RowSpan != 1 || c.Words.Count < 2)
+            {
+                continue;
+            }
+
+            var groups = new SortedDictionary<int, List<TableWord>>();
+            bool ok = true;
+            int previous = -1;
+            foreach (TableWord w in c.Words.OrderBy(static w => w.L))
+            {
+                // The column whose edge or centre the word sits on: headers are set flush left, flush right or centred over their column.
+                int col = -1;
+                double best = double.MaxValue;
+                for (int kk = c.Col; kk < c.Col + c.ColSpan && kk < g.Cols; kk++)
+                {
+                    double mid = (g.ColL[kk] + g.ColR[kk]) / 2;
+                    double dist = Math.Min(Math.Abs(w.L - g.ColL[kk]), Math.Min(Math.Abs(w.R - g.ColR[kk]), Math.Abs(w.Cx - mid)));
+                    if (dist < best)
+                    {
+                        best = dist;
+                        col = kk;
+                    }
+                }
+
+                if (col < 0 || best > 0.25 * (g.ColR[col] - g.ColL[col]) + 1.5 || (previous >= 0 && col < previous))
+                {
+                    ok = false;
+                    break;
+                }
+
+                previous = col;
+                if (!groups.TryGetValue(col, out List<TableWord>? list))
+                {
+                    groups[col] = list = [];
+                }
+
+                list.Add(w);
+            }
+
+            if (!ok || groups.Count < 2)
+            {
+                continue;
+            }
+
+            int span = c.ColSpan;
+            for (int kk = c.Col; kk < c.Col + span; kk++)
+            {
+                at[r, kk] = null;
+            }
+
+            c.Words.Clear();
+            bool firstGroup = true;
+            foreach ((int col, List<TableWord> words) in groups)
+            {
+                GridCell cell = c;
+                if (!firstGroup)
+                {
+                    cell = new GridCell { Row = r, Header = c.Header };
+                    g.Cells.Add(cell);
+                }
+
+                firstGroup = false;
+                cell.Col = col;
+                cell.ColSpan = 1;
+                cell.Words.AddRange(words);
+                at[r, col] = cell;
+                List<TableWord> inOrder = OrderWords(cell.Words);
+                ordered[cell] = inOrder;
+                texts[cell] = JoinText(inOrder);
+            }
+        }
+    }
+
+    /// <summary>
     /// In an unruled header of several rows, a cell followed by empty places that the row below fills with cells spans those places; a cell with empty
     /// places below it in every header row spans down.
     /// </summary>
-    private static void InferHeaderSpans(Grid g, GridCell?[,] at, int headerRows)
+    private static void InferHeaderSpans(Grid g, GridCell?[,] at, int headerRows, bool rtl)
     {
         for (int r = 0; r < headerRows; r++)
         {
@@ -582,12 +718,21 @@ internal sealed partial class TableDetector
 
                 if (r + 1 < headerRows)
                 {
-                    int next = k + c.ColSpan;
-                    while (next < g.Cols && at[r, next] is null && at[r + 1, next] is { Words.Count: > 0 })
+                    // A cell starts at its reading edge: the empty places it spans lie to its right, or to its left in right-to-left text.
+                    int next = rtl ? c.Col - 1 : k + c.ColSpan;
+                    while (next >= 0 && next < g.Cols && at[r, next] is null && at[r + 1, next] is { Words.Count: > 0 })
                     {
                         at[r, next] = c;
                         c.ColSpan++;
-                        next++;
+                        if (rtl)
+                        {
+                            c.Col = next;
+                            next--;
+                        }
+                        else
+                        {
+                            next++;
+                        }
                     }
                 }
             }
