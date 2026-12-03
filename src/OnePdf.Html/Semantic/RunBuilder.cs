@@ -17,9 +17,12 @@ internal sealed class RunBuilder
     private int _lastLine = int.MinValue;
     private bool _any;
 
-    internal RunBuilder(List<SRun> runs)
+    private readonly TextVocabulary? _vocabulary;
+
+    internal RunBuilder(List<SRun> runs, TextVocabulary? vocabulary = null)
     {
         _runs = runs;
+        _vocabulary = vocabulary;
         if (runs.Count > 0)
         {
             _any = true;
@@ -48,7 +51,7 @@ internal sealed class RunBuilder
         {
             if (line != _lastLine)
             {
-                switch (LineJoin(_last, text))
+                switch (LineJoin(_last, text, _vocabulary))
                 {
                     case Join.Space:
                         space = true;
@@ -122,7 +125,7 @@ internal sealed class RunBuilder
         DropHyphen,
     }
 
-    private static Join LineJoin(string prev, string next)
+    private static Join LineJoin(string prev, string next, TextVocabulary? vocabulary)
     {
         char last = prev[^1];
         if (last == '\u00AD')
@@ -133,10 +136,29 @@ internal sealed class RunBuilder
         int first = char.ConvertToUtf32(next, 0);
         if (last is '-' or '\u2010' && prev.Length >= 2 && char.IsLetter(prev[^2]) && Rune.IsLower(new Rune(first)))
         {
-            return Join.DropHyphen;
+            // A hyphen that belongs to the word ("column-" "averaged") stays; one that only broke it goes.
+            return vocabulary is not null && KeepsHyphen(prev, next, vocabulary) ? Join.None : Join.DropHyphen;
         }
 
         return IsCjkEdge(prev, next) ? Join.None : Join.Space;
+    }
+
+    private static bool KeepsHyphen(string prev, string next, TextVocabulary vocabulary)
+    {
+        int start = prev.Length - 1;
+        while (start > 0 && (char.IsLetter(prev[start - 1]) || prev[start - 1] == '-'))
+        {
+            start--;
+        }
+
+        string before = prev[start..^1];
+        int end = 0;
+        while (end < next.Length && char.IsLetter(next[end]))
+        {
+            end++;
+        }
+
+        return before.Length > 0 && !IsCjkEdge(prev, next) && vocabulary.KeepsHyphen(before, next[..end]);
     }
 
     /// <summary>True when a CJK character (or the punctuation set with CJK text) stands on either side of the gap: browsers break such text anywhere, so no space is written.</summary>
@@ -190,7 +212,7 @@ internal sealed class RunBuilder
         bool space = true;
         if (last.Length > 0 && first.Length > 0)
         {
-            switch (LineJoin(last, first))
+            switch (LineJoin(last, first, null))
             {
                 case Join.None:
                     space = false;

@@ -1028,7 +1028,7 @@ internal sealed partial class UntaggedBuilder
     private void FillItemRuns(SNode text, Unit u, Marker m)
     {
         var runs = new List<SRun>();
-        var rb = new RunBuilder(runs);
+        var rb = new RunBuilder(runs, _p.Stats.Vocabulary);
         bool firstLine = true;
         foreach (PdfHtmlTextLine line in u.Lines)
         {
@@ -1332,7 +1332,7 @@ internal sealed partial class UntaggedBuilder
     {
         _ = bold;
         var runs = new List<SRun>();
-        var rb = new RunBuilder(runs);
+        var rb = new RunBuilder(runs, _p.Stats.Vocabulary);
         foreach (PdfHtmlTextLine line in lines)
         {
             int id = _p.NextLine();
@@ -1650,7 +1650,7 @@ internal sealed partial class UntaggedBuilder
         {
             // The marker is the label of the note; the text after it is the note.
             var runs = new List<SRun>();
-            var rb = new RunBuilder(runs);
+            var rb = new RunBuilder(runs, _p.Stats.Vocabulary);
             for (int li = 0; li < lines.Count; li++)
             {
                 PdfHtmlTextLine line = lines[li];

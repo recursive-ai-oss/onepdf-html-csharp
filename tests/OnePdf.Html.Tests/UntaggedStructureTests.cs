@@ -106,4 +106,17 @@ public class UntaggedStructureTests
         Assert.Matches("<h2[^>]*>Results of the survey</h2>", html);
         Assert.Equal(1, Regex.Count(html, "<h[1-6][ >]"));
     }
+
+    [Fact]
+    public void ALineEndHyphenStaysInACompoundTheDocumentSpellsWithOneAndGoesFromABrokenWord()
+    {
+        var c = new StringBuilder();
+        c.Append(Text(72, 700, 11, "The column-averaged mixing ratio and the retrieval of it are the aim of the"));
+        c.Append(Text(72, 686, 11, "mission, and the column-"));
+        c.Append(Text(72, 672, 11, "averaged value is read from the re-"));
+        c.Append(Text(72, 658, 11, "trieval step of the processing chain."));
+        string html = Convert(Page(c.ToString(), 460));
+        Assert.Contains("column-averaged value", html, StringComparison.Ordinal);
+        Assert.Contains("the retrieval step", html, StringComparison.Ordinal);
+    }
 }

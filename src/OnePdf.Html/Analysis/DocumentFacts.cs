@@ -87,8 +87,9 @@ internal sealed class TextStats
 
     private readonly double[] _tiers;
 
-    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null)
+    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null, TextVocabulary? vocabulary = null)
     {
+        Vocabulary = vocabulary ?? EmptyVocabulary;
         Furniture = furniture ?? EmptyFurniture;
         BodySize = body;
         _tiers = tiers;
@@ -98,6 +99,11 @@ internal sealed class TextStats
     }
 
     private static readonly HashSet<string> EmptyFurniture = [];
+
+    private static readonly TextVocabulary EmptyVocabulary = new();
+
+    /// <summary>The words the sampled pages spell out, for telling a hyphen that breaks a word from one that belongs to it.</summary>
+    internal TextVocabulary Vocabulary { get; }
 
     /// <summary>
     /// Keys of the running heads, running feet and page numbers: text in the top or bottom band of a page that repeats, with its digits masked,
@@ -170,7 +176,7 @@ internal sealed class TextStats
         }
 
         TextStats stats = From(pages);
-        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes)) : stats;
+        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes), stats.Vocabulary) : stats;
     }
 
     private const double BandShare = 0.12;
@@ -273,10 +279,19 @@ internal sealed class TextStats
         var lineSizes = new List<(double Size, int Chars)>();
         var familyChars = new Dictionary<string, long>(StringComparer.Ordinal);
         long total = 0;
+        var vocabulary = new TextVocabulary();
         foreach (PdfHtmlPageText page in pages)
         {
             foreach (PdfHtmlTextBlock b in page.Blocks)
             {
+                foreach (PdfHtmlTextLine vl in b.Lines)
+                {
+                    foreach (PdfHtmlTextWord vw in vl.Words)
+                    {
+                        vocabulary.Add(vw.Text);
+                    }
+                }
+
                 if (b.Role != PdfTextRole.Body)
                 {
                     continue;
@@ -356,7 +371,7 @@ internal sealed class TextStats
         }
 
         string family = familyChars.OrderByDescending(static k => k.Value).ThenBy(static k => k.Key, StringComparer.Ordinal).First().Key;
-        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true);
+        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true, null, vocabulary);
     }
 }
 
