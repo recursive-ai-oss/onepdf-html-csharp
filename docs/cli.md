@@ -42,7 +42,7 @@ onepdf-html: convert between PDF and HTML.
           --fonts web|css         fixed layout: web fonts built from the PDF's glyphs (default) or CSS font families by name
           --ocr auto|always|never recognise text from the page picture: only where a page has no usable text (default),
                                   on every page, or never
-          --ocr-lang <tags>       the document's languages, e.g. en,de (the recogniser reads Latin, Greek and Cyrillic)
+          --ocr-lang <tags>       the document's languages, e.g. en,de or ja (default: the recogniser decides per line)
       -j, --parallel <n>          pages converted at once (default: up to 4)
       -v, --verbose               list every diagnostic; -q, --quiet: no summary
 
@@ -83,7 +83,7 @@ Every option maps to a property of `PdfHtmlOptions` ([guide](pdf-to-html.md#opti
 | `--lazy` | `LazyPages` | |
 | `--fonts web\|css` | `Fonts` | Web fonts built from the PDF's glyphs (default) or CSS font families by name. |
 | `--ocr auto\|always\|never` | `TextSource` | `auto` (default) recognises text only where a page has none usable; `never` uses the PDF's own text everywhere. |
-| `--ocr-lang <tags>` | `OcrTextSourceOptions.Languages` | Comma-separated BCP 47 tags, such as `en,de`. |
+| `--ocr-lang <tags>` | `OcrTextSourceOptions.Languages` | Comma-separated BCP 47 tags, such as `en,de` or `ja`. The tool includes the Latin, Greek, Cyrillic, CJK, Arabic, Hebrew and Indic models. |
 | `-j`, `--parallel <n>` | `MaxDegreeOfParallelism` | Pages converted at once. |
 | `-v`, `--verbose` | | Prints every diagnostic to standard error. |
 | `-q`, `--quiet` | | No summary line. |

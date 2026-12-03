@@ -26,7 +26,8 @@ internal static partial class Score
             }
         }
 
-        using var source = new OcrTextSource(new OcrTextSourceOptions { Mode = mode });
+        string[] langs = opt.TryGetValue("--ocr-lang", out string? l) ? l.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
+        using var source = new OcrTextSource(new OcrTextSourceOptions { Mode = mode, Languages = langs });
         var rows = new List<Row>();
         foreach (PdfHtmlMode runMode in new[] { PdfHtmlMode.Semantic, PdfHtmlMode.FixedLayout })
         {

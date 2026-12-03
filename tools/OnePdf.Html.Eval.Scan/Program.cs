@@ -13,7 +13,7 @@ internal static class Program
 
   make    --eval <testdata/eval dir> [--dpi 200]
           Writes <eval>/scan/*.pdf (image-only pages and pages with a wrong character map), their truth texts and scan.csv.
-  score   --eval <testdata/eval dir> [--ocr auto|always|never] [--mode semantic|fixed|both] [--only <script>] [--out <results.md>]
+  score   --eval <testdata/eval dir> [--ocr auto|always|never] [--mode semantic|fixed|both] [--only <script>] [--ocr-lang <tags>] [--out <results.md>]
           Converts each file in-process and scores the text against the truth, per script, in each mode.
   detect  --files <dir or pdf> [--pages <n>]
           Lists, for the first pages of each PDF, the verdict the text-layer rules give, and counts the pages that would be recognised.";
@@ -96,6 +96,7 @@ internal static class Make
         }
 
         sources.Add(new Src("chrome-cjk-ja", "cjk", "ja", Path.Combine(eval, "files", "chrome-cjk-ja.pdf")));
+        sources.Add(new Src("chrome-cjk-ja-vertical", "cjk", "ja", Path.Combine(eval, "files", "chrome-cjk-ja-vertical.pdf")));
         sources.Add(new Src("chrome-cjk-ko", "cjk", "ko", Path.Combine(eval, "files", "chrome-cjk-ko.pdf")));
         sources.Add(new Src("cjk-03-zen17338282", "cjk", "zh", Path.Combine(eval, "files", "cjk-03-zen17338282.pdf")));
         sources.Add(new Src("chrome-rtl-arabic", "rtl", "ar", Path.Combine(eval, "files", "chrome-rtl-arabic.pdf")));

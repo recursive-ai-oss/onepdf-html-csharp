@@ -23,7 +23,7 @@ internal sealed class ToHtmlCommand : IConversionCommand
         "          --fonts web|css         fixed layout: web fonts built from the PDF's glyphs (default) or CSS font families by name\n" +
         "          --ocr auto|always|never recognise text from the page picture: only where a page has no usable text (default),\n" +
         "                                  on every page, or never\n" +
-        "          --ocr-lang <tags>       the document's languages, e.g. en,de (the recogniser reads Latin, Greek and Cyrillic)\n" +
+        "          --ocr-lang <tags>       the document's languages, e.g. en,de or ja (default: the recogniser decides per line)\n" +
         "      -j, --parallel <n>          pages converted at once (default: up to 4)\n" +
         "      -v, --verbose               list every diagnostic; -q, --quiet: no summary";
 

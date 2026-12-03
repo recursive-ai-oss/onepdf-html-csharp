@@ -14,6 +14,7 @@ latin,en,scan,scan-tex-article.pdf,scan-tex-article.truth.txt,tex-article
 latin,en,scan,scan-old-02-gov714612.pdf,scan-old-02-gov714612.truth.txt,old-02-gov714612
 latin,en,scan,scan-report-02-gov840034.pdf,scan-report-02-gov840034.truth.txt,report-02-gov840034
 cjk,ja,scan,scan-chrome-cjk-ja.pdf,scan-chrome-cjk-ja.truth.txt,chrome-cjk-ja
+cjk,ja,scan,scan-chrome-cjk-ja-vertical.pdf,scan-chrome-cjk-ja-vertical.truth.txt,chrome-cjk-ja-vertical
 cjk,ko,scan,scan-chrome-cjk-ko.pdf,scan-chrome-cjk-ko.truth.txt,chrome-cjk-ko
 cjk,zh,scan,scan-cjk-03-zen17338282.pdf,scan-cjk-03-zen17338282.truth.txt,cjk-03-zen17338282
 rtl,ar,scan,scan-chrome-rtl-arabic.pdf,scan-chrome-rtl-arabic.truth.txt,chrome-rtl-arabic

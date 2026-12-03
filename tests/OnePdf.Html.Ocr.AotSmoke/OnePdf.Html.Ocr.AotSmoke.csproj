@@ -18,4 +18,12 @@
     <ProjectReference Include="../../src/OnePdf.Html.Ocr/OnePdf.Html.Ocr.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Script-family recognizers (Chinese, Japanese, Korean, Arabic, Hebrew, Indic): the .Ocr package itself carries only the Latin, Greek and Cyrillic models. -->
+    <PackageReference Include="RecursiveAI.OneOcr.Models.Cjk" />
+    <PackageReference Include="RecursiveAI.OneOcr.Models.Arabic" />
+    <PackageReference Include="RecursiveAI.OneOcr.Models.Hebrew" />
+    <PackageReference Include="RecursiveAI.OneOcr.Models.Indic" />
+  </ItemGroup>
+
 </Project>

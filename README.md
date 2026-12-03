@@ -20,7 +20,8 @@ Libraries:
 
 ```
 dotnet add package RecursiveAI.OnePdf.Html          # PDF to HTML
-dotnet add package RecursiveAI.OnePdf.Html.Ocr      # optional: recognise text on scanned pages
+dotnet add package RecursiveAI.OnePdf.Html.Ocr      # optional: recognise text on scanned pages (Latin, Greek, Cyrillic)
+dotnet add package RecursiveAI.OneOcr.Models.Cjk    # optional: also Chinese, Japanese, Korean (.Arabic, .Hebrew, .Indic likewise)
 dotnet add package RecursiveAI.OnePdf.Html.Render   # HTML to PDF
 ```
 
@@ -166,7 +167,7 @@ The generated documents and the ruled, partly ruled, unruled, continued and besi
 ## Limits of this version
 
 - Text on a PDF page is converted as the PDF's text layer says. Without OCR, a scan stays a picture of text.
-- OCR reads Latin, Greek and Cyrillic script.
+- OCR reads Latin, Greek and Cyrillic script, and Chinese, Japanese, Korean, Arabic, Persian, Urdu, Hebrew and nine Indic languages once the matching `RecursiveAI.OneOcr.Models.*` package is added ([measured](docs/pdf-to-html.md#the-ocr-package) on preview packages: scanned CJK pages 0.3 % text error, Arabic and Hebrew 4.5 %). Other scripts, such as Thai, are left unread.
 - Semantic output writes a web font face per page, not per document, and a figure drawn with paths becomes a picture that includes any text inside its area.
 - Fixed layout does not simulate overprint, does not apply a shading pattern's graphics state, and draws a knockout group that holds transparent content from a page picture. Meshes and function shadings, some patterns and some masks also come from a page picture. Each case is a diagnostic.
 - Table detection in untagged files is heuristic: it refuses charts, prose columns and line-number grids on purpose, and a ruled form can still be taken for a table.

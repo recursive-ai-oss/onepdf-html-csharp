@@ -394,19 +394,42 @@ public class OcrTests
         }
     }
 
-    [Fact]
-    public void LanguagesTheRecognizerCannotReadLeaveThePageAlone()
+    [Theory]
+    [InlineData("scan-chrome-cjk-ja.pdf", 0.05)]
+    [InlineData("scan-chrome-cjk-ja-vertical.pdf", 0.05)]
+    [InlineData("scan-chrome-cjk-ko.pdf", 0.05)]
+    [InlineData("scan-cjk-03-zen17338282.pdf", 0.05)]
+    [InlineData("scan-chrome-rtl-arabic.pdf", 0.2)]
+    [InlineData("scan-chrome-rtl-hebrew.pdf", 0.1)]
+    [InlineData("scan-rtl-06-zen21756935.pdf", 0.1)]
+    public void ScriptFamilyModelsReadTheirScripts(string file, double bound)
     {
-        using var source = new OcrTextSource(new OcrTextSourceOptions { Languages = ["ja", "zh-Hans"] });
+        // The test project references the Chinese/Japanese/Korean, Arabic and Hebrew model packages, so the default engine reads these scans.
+        string text = HtmlText(File.ReadAllBytes(ScanPath(file)), PdfHtmlMode.Semantic, Shared.Value, out IReadOnlyList<PdfHtmlDiagnostic> diagnostics);
+        Assert.True(TextMetricsForTests.Characters(Truth(file.Replace(".pdf", ".truth.txt", StringComparison.Ordinal)), text) < bound, $"{file}: {text}");
+        Assert.Contains(diagnostics, d => d.Code == "ocr-page");
+    }
+
+    [Fact]
+    public void LanguagesNameTheScriptsToRead()
+    {
+        // A language whose script has no model installed (Thai: no family package covers it) is left unread, with a warning.
+        using var source = new OcrTextSource(new OcrTextSourceOptions { Languages = ["th"] });
         using PdfHtmlConverter c = PdfHtmlConverter.Open(File.ReadAllBytes(ScanPath("scan-article.pdf")), new PdfHtmlOptions { TextSource = source });
         PdfHtmlPageAnalysis a = c.Analyze(0);
         Assert.Empty(a.Text.Blocks);
         Assert.Contains(a.Diagnostics, d => d.Code == "ocr-language-unsupported" && d.Severity == PdfSeverity.Warning);
 
         // One readable language among them is enough.
-        using var mixed = new OcrTextSource(new OcrTextSourceOptions { Languages = ["ja", "en-GB"] });
+        using var mixed = new OcrTextSource(new OcrTextSourceOptions { Languages = ["th", "en-GB"] });
         using PdfHtmlConverter c2 = PdfHtmlConverter.Open(File.ReadAllBytes(ScanPath("scan-article.pdf")), new PdfHtmlOptions { TextSource = mixed });
         Assert.NotEmpty(c2.Analyze(0).Text.Blocks);
+
+        // An installed family is read when named, and a Latin page named as Japanese is not read as Latin.
+        using var ja = new OcrTextSource(new OcrTextSourceOptions { Languages = ["ja"] });
+        using PdfHtmlConverter c3 = PdfHtmlConverter.Open(File.ReadAllBytes(ScanPath("scan-chrome-cjk-ja.pdf")), new PdfHtmlOptions { TextSource = ja });
+        string text = string.Concat(c3.Analyze(0).Text.Blocks.SelectMany(b => b.Lines).SelectMany(l => l.Words).Select(w => w.Text));
+        Assert.Contains("人間", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -513,7 +536,7 @@ public class OcrTests
             Assert.Equal(0, Cli(pdf, "-o", fixedPage, "-m", "fixed", "--ocr", "always", "--ocr-lang", "en,de", "-q").Code);
             Assert.Contains("Spade", File.ReadAllText(fixedPage), StringComparison.Ordinal);
 
-            var (code, err) = Cli(pdf, "-o", Path.Combine(dir, "ja.html"), "--ocr-lang", "ja", "-v");
+            var (code, err) = Cli(pdf, "-o", Path.Combine(dir, "ja.html"), "--ocr-lang", "th", "-v");
             Assert.Equal(0, code);
             Assert.Contains("ocr-language-unsupported", err, StringComparison.Ordinal);
 
@@ -549,6 +572,21 @@ internal static class TextMetricsForTests
         }
 
         return (double)Distance(a, b) / a.Length;
+    }
+
+    /// <summary>Order-free character error with spaces ignored: the right measure for scripts written without word spaces.</summary>
+    internal static double Characters(string truth, string observed)
+    {
+        string a = SortedCharacters(truth);
+        string b = SortedCharacters(observed);
+        return a.Length == 0 ? (b.Length == 0 ? 0 : 1) : (double)Distance(a, b) / a.Length;
+    }
+
+    private static string SortedCharacters(string s)
+    {
+        char[] c = s.Where(ch => !char.IsWhiteSpace(ch)).ToArray();
+        Array.Sort(c);
+        return new string(c);
     }
 
     private static string Sorted(string s)

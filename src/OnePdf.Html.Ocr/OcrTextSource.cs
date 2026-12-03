@@ -19,8 +19,11 @@ namespace OnePdf.Html.Ocr;
 /// <see cref="PdfHtmlTextOrigin.Recognized"/>.
 /// </para>
 /// <para>
-/// <b>Scripts.</b> The recognizer reads Latin (with its accents), Greek and Cyrillic. A page in another script gets whatever those models make of it, so name
-/// the document's languages in <see cref="OcrTextSourceOptions.Languages"/> to have such pages left alone with a warning.
+/// <b>Scripts.</b> The package alone reads Latin (with its accents), Greek and Cyrillic. Chinese, Japanese (also vertical), Korean, Arabic, Persian, Urdu, Hebrew
+/// and nine Indic languages are read when the matching <c>RecursiveAI.OneOcr.Models.Cjk</c>, <c>.Arabic</c>, <c>.Hebrew</c> or <c>.Indic</c> package is added to
+/// the application: each puts its model in <c>oneocr-models/</c> beside it and the default engine uses it. A script with no model installed is left unread and
+/// reported (<c>ocr-language-unsupported</c>) when <see cref="OcrTextSourceOptions.Languages"/> names it; without languages, such lines are read as whatever the installed
+/// models make of them.
 /// </para>
 /// <para>
 /// <b>Threads and memory.</b> One instance is safe to share between threads and loads the models once. At most <see cref="OcrTextSourceOptions.MaxConcurrentPages"/>
@@ -32,7 +35,6 @@ public sealed class OcrTextSource : IPdfHtmlTextSource, IDisposable
     private readonly OcrTextSourceOptions _options;
     private readonly Lazy<OcrEngine> _engine;
     private readonly SemaphoreSlim _gate;
-    private readonly bool _languagesUnreadable;
 
     /// <summary>Creates a source with the default options: <see cref="OcrMode.Auto"/> at 300 dpi with the bundled models.</summary>
     public OcrTextSource()
@@ -52,7 +54,6 @@ public sealed class OcrTextSource : IPdfHtmlTextSource, IDisposable
         _options = options;
         _engine = new Lazy<OcrEngine>(() => options.Engine ?? OcrEngine.LoadBundled(), LazyThreadSafetyMode.ExecutionAndPublication);
         _gate = new SemaphoreSlim(options.MaxConcurrentPages);
-        _languagesUnreadable = options.Languages.Count > 0 && !options.Languages.Any(LanguageTags.IsReadable);
     }
 
     /// <inheritdoc/>
@@ -79,12 +80,6 @@ public sealed class OcrTextSource : IPdfHtmlTextSource, IDisposable
             }
 
             reason = verdict.Message;
-        }
-
-        if (_languagesUnreadable)
-        {
-            return Keep(request, Diagnostic(request, PdfSeverity.Warning, "ocr-language-unsupported",
-                "the page needs its text recognised, but the document's languages are written in a script the recognizer cannot read (it reads Latin, Greek and Cyrillic)"), cancellationToken);
         }
 
         try
@@ -139,12 +134,22 @@ public sealed class OcrTextSource : IPdfHtmlTextSource, IDisposable
                 VerticalDpi = Math.Abs(dpiX - dpiY) > dpiX * 0.005 ? dpiY : null,
                 MaxDegreeOfParallelism = _options.MaxDegreeOfParallelismPerPage,
                 IncludeChars = false,
+                Languages = _options.Languages.Count == 0 ? null : _options.Languages.ToArray(),
             };
             page = _engine.Value.Ocr(image, ocr, ct);
         }
         finally
         {
             _gate.Release();
+        }
+
+        foreach (OcrDiagnostic d in page.Diagnostics)
+        {
+            if (d.Code == OcrDiagnosticCodes.ScriptNotInstalled)
+            {
+                notes.Add(Diagnostic(request, PdfSeverity.Warning, "ocr-language-unsupported",
+                    "a script of the document's languages has no recognizer installed, so its lines were left unread: " + d.Message));
+            }
         }
 
         PdfHtmlPageText text = PageTextBuilder.Build(page, request.Width, request.Height, imageWidth, imageHeight, _options.MinWordConfidence);
