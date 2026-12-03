@@ -13,6 +13,9 @@ internal sealed class DocumentContext
 
     internal DocumentContext(PdfDocument document, PdfHtmlOptions options, InputData input)
     {
+        // Set before any font is loaded: the provider remembers which substitute font each name got, for the licence notice of its web font.
+        Notices = new FontNotices(document.FontProvider);
+        document.FontProvider = Notices;
         Document = document;
         Options = options;
         Input = input;
@@ -29,6 +32,9 @@ internal sealed class DocumentContext
     }
 
     internal PdfDocument Document { get; }
+
+    /// <summary>The document's font provider, which knows the open-licence fonts the substitutes come from.</summary>
+    internal FontNotices Notices { get; }
 
     internal PdfHtmlOptions Options { get; }
 

@@ -160,7 +160,7 @@ internal sealed class SemanticFaces
         Usage usage = Collect(a.DisplayList);
         string prefix = "s" + (a.PageIndex + 1).ToString(CultureInfo.InvariantCulture) + "f";
         bool limit = false;
-        SemanticFaces? faces = Build(usage, prefix, data =>
+        SemanticFaces? faces = Build(usage, prefix, c.Document.Notices, data =>
         {
             string? url = c.Assets.Add("font/woff2", "woff2", data);
             limit |= url is null;
@@ -178,7 +178,7 @@ internal sealed class SemanticFaces
     /// Builds one font per PDF font in <paramref name="usage"/>, in order of first use, so the output is the same on every run. <paramref name="place"/> stores a
     /// font's bytes and returns the URL the style refers to it by, or null when it cannot be stored (that font and the rest are left out).
     /// </summary>
-    internal static SemanticFaces? Build(Usage usage, string familyPrefix, Func<byte[], string?> place)
+    internal static SemanticFaces? Build(Usage usage, string familyPrefix, FontNotices? notices, Func<byte[], string?> place)
     {
         if (usage.Order.Count == 0)
         {
@@ -208,7 +208,7 @@ internal sealed class SemanticFaces
                 f.Use(space);
             }
 
-            byte[]? woff2 = FixedTextPage.BuildFont(f.Shapes, f.Singles, f.Sequences.Values);
+            byte[]? woff2 = FixedTextPage.BuildFont(f.Shapes, f.Singles, f.Sequences.Values, notices?.NoticeFor(name));
             if (woff2 is null)
             {
                 continue;
@@ -285,7 +285,7 @@ internal sealed class SemanticFaces
         }
 
         bool inline = sink.AssetMode == PdfHtmlAssetMode.Inline;
-        return Build(all, "wf", data =>
+        return Build(all, "wf", doc.Notices, data =>
         {
             if (inline)
             {

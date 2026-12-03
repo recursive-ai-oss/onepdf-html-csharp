@@ -493,10 +493,11 @@ internal sealed class FixedTextPage
         return cps.ToArray();
     }
 
-    private static byte[]? BuildVariantFont(Variant v) => BuildFont(v.Shapes, v.Singles, v.Sequences.Values);
+    private byte[]? BuildVariantFont(Variant v) =>
+        BuildFont(v.Shapes, v.Singles, v.Sequences.Values, _ctx.Emit.Document.Notices.NoticeFor(_cap.Fonts[v.Font].BaseFont));
 
     /// <summary>A WOFF2 font of the given shapes, reached by the characters (and character sequences, written as ligatures) mapped to them.</summary>
-    internal static byte[]? BuildFont(IEnumerable<GlyphShape> shapes, IEnumerable<KeyValuePair<int, GlyphShape>> singles, IEnumerable<(int[] Cps, GlyphShape Shape)> sequences)
+    internal static byte[]? BuildFont(IEnumerable<GlyphShape> shapes, IEnumerable<KeyValuePair<int, GlyphShape>> singles, IEnumerable<(int[] Cps, GlyphShape Shape)> sequences, FontNotice? notice = null)
     {
         var fb = new FontBuilder(1000) { FamilyName = "Page", Ascent = 500, Descent = -500 };
         var ids = new Dictionary<GlyphShape, int>(ReferenceEqualityComparer.Instance);
@@ -515,7 +516,8 @@ internal sealed class FixedTextPage
             fb.MapSequence(cps, ids[s]);
         }
 
-        return WebFont.ToWoff2(fb.Build());
+        byte[] sfnt = fb.Build();
+        return WebFont.ToWoff2(notice is null ? sfnt : SfntNames.WithNotice(sfnt, notice));
     }
 
     private static byte[]? BuildGhostFont(Dictionary<int, int> table)
