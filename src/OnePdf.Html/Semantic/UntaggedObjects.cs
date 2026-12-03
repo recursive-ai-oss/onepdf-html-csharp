@@ -8,7 +8,7 @@ internal sealed partial class UntaggedBuilder
     /// <summary>Whether paragraph <paramref name="b"/> goes on where <paramref name="a"/> stopped (a column or page break cut a sentence).</summary>
     internal static bool Continues(SNode a, SNode b)
     {
-        if (a.Tag != "p" || b.Tag != "p" || a.Runs is not { Count: > 0 } || b.Runs is not { Count: > 0 })
+        if (a.Tag != "p" || b.Tag != "p" || a.Runs is not { Count: > 0 } || b.Runs is not { Count: > 0 } || a.Entry || b.Entry)
         {
             return false;
         }
@@ -116,7 +116,7 @@ internal sealed partial class UntaggedBuilder
             Flow a = _flow[i];
             Flow b = _flow[i + 1];
             // Two paragraphs the extraction cut apart with no more space between them than between lines, the first not at a sentence end, are one.
-            bool tight = a.Node.OpenEnd && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.5
+            bool tight = !a.Node.Entry && !b.Node.Entry && a.Node.OpenEnd && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.5
                 && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 0.6 && b.Node.Runs is { Count: > 0 } && SameLook(a.Node, b.Node)
                 // The first piece reaches as far as the second: a short line that was ended on purpose (a title's) is not cut text.
                 && a.Node.Right >= b.Node.Right - a.Node.Size * 1.5;

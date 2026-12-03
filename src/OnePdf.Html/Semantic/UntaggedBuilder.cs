@@ -350,6 +350,34 @@ internal sealed partial class UntaggedBuilder
             return;
         }
 
+        foreach ((List<PdfHtmlTextLine> part, bool perLine) in SplitColumns(lines))
+        {
+            if (perLine)
+            {
+                foreach (PdfHtmlTextLine l in part)
+                {
+                    int before = _flow.Count;
+                    AddLines(block, [l], keptFurniture);
+                    for (int f = before; f < _flow.Count; f++)
+                    {
+                        // An entry of a list of names is its own paragraph, whatever stands next to it.
+                        _flow[f].Node.Entry = true;
+                        if (_flow[f].Node.IsHeading)
+                        {
+                            _flow[f].Node.Tag = "p";
+                        }
+                    }
+                }
+            }
+            else
+            {
+                AddLines(block, part, keptFurniture);
+            }
+        }
+    }
+
+    private void AddLines(PdfHtmlTextBlock block, List<PdfHtmlTextLine> lines, bool keptFurniture)
+    {
         var profiles = new LineProfile[lines.Count];
         for (int i = 0; i < lines.Count; i++)
         {
@@ -398,6 +426,113 @@ internal sealed partial class UntaggedBuilder
             double shared = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
             double w = Math.Min(a.Right - a.Left, b.Right - b.Left);
             if (lines[i].IsVertical || lines[i + 1].IsVertical || h <= 0 || v < h * 0.4 || shared > w * 0.2)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The cells of a line: its words cut where the gap is at least two and a half times the type size (a column gutter, not a word space).</summary>
+    private static List<List<PdfHtmlTextWord>> CellsOf(PdfHtmlTextLine line)
+    {
+        var cells = new List<List<PdfHtmlTextWord>> { new() };
+        if (line.IsVertical || line.Direction != PdfTextDirection.LeftToRight)
+        {
+            cells[0].AddRange(line.Words);
+            return cells;
+        }
+
+        for (int i = 0; i < line.Words.Count; i++)
+        {
+            PdfHtmlTextWord w = line.Words[i];
+            if (i > 0)
+            {
+                double size = Math.Max(w.FontSize, 1);
+                if (w.Bounds.Left - line.Words[i - 1].Bounds.Right >= size * 2.5)
+                {
+                    cells.Add([]);
+                }
+            }
+
+            cells[^1].Add(w);
+        }
+
+        return cells;
+    }
+
+    /// <summary>
+    /// Lines that the text layer kept in one block although each is two or three columns wide (a two-column list of names, a credits list), at least three in a
+    /// row with their columns at the same places, are read column by column, as a reader does: the first column down, then the next. A column of short entries
+    /// has each entry as a paragraph of its own; a column of longer text flows as paragraphs. Blocks of one line each (a form's label and value) are not touched.
+    /// </summary>
+    private static List<(List<PdfHtmlTextLine> Lines, bool PerLine)> SplitColumns(List<PdfHtmlTextLine> lines)
+    {
+        var result = new List<(List<PdfHtmlTextLine>, bool)>();
+        var plain = new List<PdfHtmlTextLine>();
+        var cells = lines.Select(CellsOf).ToList();
+        int i = 0;
+        while (i < lines.Count)
+        {
+            int k = cells[i].Count;
+            int j = i + 1;
+            if (k is >= 2 and <= 4)
+            {
+                while (j < lines.Count && cells[j].Count == k && Aligned(cells[i], cells[j]))
+                {
+                    j++;
+                }
+            }
+
+            if (j - i < 3 || k < 2)
+            {
+                plain.Add(lines[i]);
+                i++;
+                continue;
+            }
+
+            if (plain.Count > 0)
+            {
+                result.Add((plain, false));
+                plain = [];
+            }
+
+            for (int c = 0; c < k; c++)
+            {
+                var col = new List<PdfHtmlTextLine>(j - i);
+                bool shortEntries = true;
+                for (int r = i; r < j; r++)
+                {
+                    List<PdfHtmlTextWord> w = cells[r][c];
+                    double l = w.Min(static x => x.Bounds.Left);
+                    double b = w.Min(static x => x.Bounds.Bottom);
+                    double rt = w.Max(static x => x.Bounds.Right);
+                    double t = w.Max(static x => x.Bounds.Top);
+                    col.Add(new PdfHtmlTextLine(w, new PdfRectangle(l, b, rt, t), lines[r].Direction, false));
+                    shortEntries &= w.Count <= 8 && string.Join(' ', w.Select(static x => x.Text)).Length <= 50;
+                }
+
+                result.Add((col, shortEntries));
+            }
+
+            i = j;
+        }
+
+        if (plain.Count > 0)
+        {
+            result.Add((plain, false));
+        }
+
+        return result;
+    }
+
+    private static bool Aligned(List<List<PdfHtmlTextWord>> a, List<List<PdfHtmlTextWord>> b)
+    {
+        for (int c = 1; c < a.Count; c++)
+        {
+            double size = Math.Max(a[c][0].FontSize, 1);
+            if (Math.Abs(a[c][0].Bounds.Left - b[c][0].Bounds.Left) > size * 2)
             {
                 return false;
             }

@@ -91,6 +91,9 @@ internal sealed class SNode
     /// <summary>Where the text this node holds first appears in the page's reading order (its first text block's index), or -1 when unknown. Used to put inferred content among tagged content.</summary>
     internal int Order { get; set; } = -1;
 
+    /// <summary>The node is one entry of a column of short entries; it is never joined to its neighbours as cut text.</summary>
+    internal bool Entry { get; set; }
+
     internal double Left { get; set; }
 
     internal double Right { get; set; }

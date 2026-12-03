@@ -156,4 +156,38 @@ public class UntaggedInferenceTests
         Assert.Matches("aria-hidden=\"true\"", html);
         Assert.Contains("Guide to", html, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ATwoColumnListOfShortEntriesIsReadDownEachColumnOneParagraphPerEntry()
+    {
+        string[] left = ["American Bittern", "Mountain Plover", "Marbled Godwit", "Long-billed Curlew", "Willet"];
+        string[] right = ["Grasshopper Sparrow", "Baird\u2019s Sparrow", "Henslow\u2019s Sparrow", "Vesper Sparrow", "Field Sparrow"];
+        var texts = new List<StyleText>(Body(700));
+        for (int i = 0; i < left.Length; i++)
+        {
+            texts.Add(new StyleText(72, 600 - i * 14, 11, Sans, left[i]));
+            texts.Add(new StyleText(300, 600 - i * 14, 11, Sans, right[i]));
+        }
+
+        string html = Convert(StylePdf.Build([new StylePage([.. texts])]));
+        Assert.Matches("<p[^>]*>Mountain Plover</p>", html);
+        Assert.Matches("<p[^>]*>Vesper Sparrow</p>", html);
+        Assert.True(html.IndexOf("Willet", StringComparison.Ordinal) < html.IndexOf("Grasshopper Sparrow", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ALabelAndItsValueInSeparateBlocksAreNotSplitIntoColumns()
+    {
+        var texts = new List<StyleText>(Body(700));
+        string[] keys = ["Name", "Vessel", "Berth"];
+        string[] values = ["Jan Holloway", "Marguerite", "North pier"];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            texts.Add(new StyleText(72, 600 - i * 24, 11, Sans, keys[i]));
+            texts.Add(new StyleText(200, 600 - i * 24, 11, Sans, values[i]));
+        }
+
+        string html = Convert(StylePdf.Build([new StylePage([.. texts])]));
+        Assert.Matches("<p[^>]*>Name Jan Holloway</p>", html);
+    }
 }
