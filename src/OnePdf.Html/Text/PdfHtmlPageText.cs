@@ -87,6 +87,9 @@ public sealed class PdfHtmlTextWord
 
         return b < 0 ? 1 : 3;
     }
+
+    /// <summary>The fill colour of the word's first glyph as 0xRRGGBB, or -1 when unknown. Used to tell coloured headings from body text.</summary>
+    internal int FillColor { get; init; } = -1;
 }
 
 /// <summary>One cell of a <see cref="PdfHtmlTextTable"/>.</summary>
@@ -323,6 +326,7 @@ public sealed class PdfHtmlPageText
             FontName = g0.FontName,
             MarkedContentId = g0.MarkedContentId,
             Turn = PdfHtmlTextWord.TurnOf(g0),
+            FillColor = g0.FillColor,
         });
     }
 
@@ -417,6 +421,7 @@ public sealed class PdfHtmlPageText
                 MarkedContentId = g.MarkedContentId,
                 NoSpaceBefore = k > 0,
                 Turn = PdfHtmlTextWord.TurnOf(g),
+                FillColor = g.FillColor,
             });
         }
 

@@ -791,6 +791,11 @@ internal sealed partial class UntaggedBuilder
             return level;
         }
 
+        if (lines.Count <= 2 && chars <= 160 && size >= Body * 0.97 && !EndsSentence(whole) && !block.IsTable && NumberedColouredLabel(lines) is int depth)
+        {
+            return Math.Clamp(depth, 1, 6);
+        }
+
         bool marked = StartsWithMarker(lines[0], out Marker? lead);
         if (lines.Count > 4 || chars > 250 || marked && size < Body * 1.12 && !(allBold && lead is { Style: not '*' }))
         {
@@ -814,6 +819,92 @@ internal sealed partial class UntaggedBuilder
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// The depth of a section number ("2." is 1, "1.2.1" is 3) when the lines open with one, are set in a colour of their own and have some bold: a numbered heading
+    /// that is body-sized and told apart by its colour. Null otherwise.
+    /// </summary>
+    private static int? NumberedColouredLabel(List<PdfHtmlTextLine> lines)
+    {
+        PdfHtmlTextWord first = lines[0].Words[0];
+        string t = first.Text.TrimEnd('.');
+        if (t.Length == 0 || t.Length > 12 || first.Text.Length > 12)
+        {
+            return null;
+        }
+
+        int parts = 1;
+        bool digit = false;
+        foreach (char c in t)
+        {
+            if (char.IsAsciiDigit(c))
+            {
+                digit = true;
+            }
+            else if (c == '.' && digit)
+            {
+                parts++;
+                digit = false;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        if (!digit)
+        {
+            return null;
+        }
+
+        int chromatic = 0;
+        int total = 0;
+        bool bold = false;
+        foreach (PdfHtmlTextLine l in lines)
+        {
+            foreach (PdfHtmlTextWord w in l.Words)
+            {
+                total += w.Text.Length;
+                bold |= w.IsBold;
+                int c = w.FillColor;
+                if (c >= 0 && Math.Max(c >> 16 & 255, Math.Max(c >> 8 & 255, c & 255)) - Math.Min(c >> 16 & 255, Math.Min(c >> 8 & 255, c & 255)) >= 48)
+                {
+                    chromatic += w.Text.Length;
+                }
+            }
+        }
+
+        return bold && total > 0 && chromatic * 2 >= total ? parts : null;
+    }
+
+    private bool LettersAcrossPages(Marker m) =>
+        m.Style == 'a' && m.Text.Length == 2 && (_p.Stats.LetterLabels.Contains((char)(m.Text[0] - 1)) || _p.Stats.LetterLabels.Contains((char)(m.Text[0] + 1)));
+
+    private HashSet<(char Style, int Value)>? _pageMarkers;
+
+    /// <summary>
+    /// The lettered and roman markers that open a line anywhere on the page. Items "a." to "d." each set in a block of their own are still one list: a marker
+    /// counts as one when the page also holds the marker before or after it, where an initial ("J. Smith") has no such neighbour.
+    /// </summary>
+    private HashSet<(char Style, int Value)> PageMarkers()
+    {
+        if (_pageMarkers is null)
+        {
+            _pageMarkers = [];
+            foreach (PdfHtmlTextBlock b in _blocks)
+            {
+                foreach (PdfHtmlTextLine l in b.Lines)
+                {
+                    if (StartsWithMarker(l, out Marker? mk) && mk is { Style: not ('1' or '*') })
+                    {
+                        _pageMarkers.Add((mk.Style, mk.Value));
+                    }
+                }
+            }
+        }
+
+        return _pageMarkers;
     }
 
     private double _pageMax = -1;
@@ -870,7 +961,9 @@ internal sealed partial class UntaggedBuilder
             }
 
             bool neighbour = i + 1 < units.Count && units[i + 1].Marker is { } n && n.Style == m.Style && n.Value == m.Value + 1
-                || i > 0 && units[i - 1].Marker is { } pr && pr.Style == m.Style && pr.Value == m.Value - 1;
+                || i > 0 && units[i - 1].Marker is { } pr && pr.Style == m.Style && pr.Value == m.Value - 1
+                || PageMarkers().Contains((m.Style, m.Value - 1)) || PageMarkers().Contains((m.Style, m.Value + 1))
+                || LettersAcrossPages(m);
             if (!neighbour)
             {
                 units[i].Marker = null;
@@ -1003,7 +1096,7 @@ internal sealed partial class UntaggedBuilder
     /// A list of one item whose number is not 1 (or that is alphabetic) is more likely a paragraph that starts with a number: it is written as one,
     /// with its marker put back in front of the text.
     /// </summary>
-    private static void FixupLists(SNode root, Dictionary<SNode, Marker> markers)
+    private void FixupLists(SNode root, Dictionary<SNode, Marker> markers)
     {
         var stack = new Stack<(SNode Parent, SNode Node)>();
         stack.Push((root, root));
@@ -1015,7 +1108,7 @@ internal sealed partial class UntaggedBuilder
                 stack.Push((n, k));
             }
 
-            if (n.Tag == "ol" && n.Kids.Count == 1 && markers.TryGetValue(n.Kids[0], out Marker? m) && (m.Value != 1 || m.Style != '1'))
+            if (n.Tag == "ol" && n.Kids.Count == 1 && markers.TryGetValue(n.Kids[0], out Marker? m) && (m.Value != 1 || m.Style != '1') && !LettersAcrossPages(m))
             {
                 SNode li = n.Kids[0];
                 n.Tag = "div";
