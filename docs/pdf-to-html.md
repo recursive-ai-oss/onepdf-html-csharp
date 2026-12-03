@@ -87,7 +87,7 @@ PdfHtml.Convert(new MemoryStream(bytes), output);
 | `PageBoundaries` | `Marker` | `Marker`: a zero-size `role="doc-pagebreak"` element with id `page-N` at each page start. `Section`: each page's content in a `section` with id `page-N`. |
 | `FormFields` | `Text` | `Text`: name and value as text. `Controls`: real `input`, `textarea` and `select` elements filled with the values (no form action, no script). `None`: left out. |
 | `Annotations` | `true` | Write the text of notes, comments and other annotations as `aside` elements next to the text they sit on. |
-| `FontMapping` | `Generic` | With `Fonts = CssFamilies`: `Generic` marks monospace, serif and sans-serif runs that differ from the document's main family with a generic CSS family; `None` writes no font information. |
+| `FontMapping` | `Generic` | Reflowing output only: `Generic` marks monospace, serif and sans-serif runs that differ from the document's main family with a generic CSS family; `None` writes no font information. Fixed layout sets each span in its own font's family (see `Fonts`). |
 
 ### Fixed layout only
 
@@ -212,7 +212,13 @@ Links keep only targets that are safe: `http`, `https`, `mailto` and in-document
 
 `Fonts = WebFonts` (the default) writes each PDF font as a per-page WOFF2 subset. Its characters are the Unicode text the extraction read, so the HTML text stays the extracted text and only the look is the PDF's. A page's rules sit in a `style` element at its start. Non-embedded standard fonts become web fonts from the substitute outlines of `RecursiveAI.OnePdf.Fonts`. `Fonts = CssFamilies` writes no font: runs are set in CSS families chosen from the font's name (Helvetica and Arial as sans-serif, Times and Georgia as serif, Courier as monospace, bold and italic from the name), and `FontMapping` decides how much of that is written. Output is much smaller and the text uses the reader's fonts.
 
-The fonts in the output are built anew from the glyph outlines the page draws, so they carry the shapes of the PDF's fonts. Whether a font's license allows that is for the document's owner to judge: the converter does not read embedding-permission flags. `CssFamilies` writes no font. See [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+The fonts in the output are built anew from the glyph outlines the page draws, so they carry the shapes of the PDF's fonts, in both modes and with inline or file assets. Each is named by the converter (`Page`), never by the font it came from.
+
+- **Fonts the PDF does not embed** (the standard 14 and their aliases) are drawn from the substitute fonts of `RecursiveAI.OnePdf.Fonts` (Liberation, Noto Sans Math, Noto Sans Symbols), which are under the SIL Open Font License 1.1. The converter asks for those fonts before any font installed on the machine, so the output does not depend on the machine. Every web font built from such outlines carries, in its `name` table, the source font's copyright line (name ID 0), the licence description (ID 13: the OFL 1.1 notice) and the licence URL (ID 14, <https://openfontlicense.org>). Any other substitute the font providers return (an installed font for a non-standard name) is handled the same way when its own `name` table says it is under the OFL; a substitute under another license gets no notice from the converter.
+- **Fonts embedded in the PDF** are rebuilt from their outlines with a plain `name` table and no notice. Whether such a font's license allows that is for the document's owner to judge: the converter does not read embedding-permission flags.
+- `CssFamilies` writes no font. See [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
+
+The notice adds about 0.5 KB to each web font built from OFL outlines before WOFF2 compression and about 0.2 KB in the file.
 
 ## Fixed-layout output
 
