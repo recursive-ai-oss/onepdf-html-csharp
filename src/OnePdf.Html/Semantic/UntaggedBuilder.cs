@@ -235,6 +235,7 @@ internal sealed partial class UntaggedBuilder
         IEnumerable<(object Item, int Order)> items = _textOnly
             ? _blocks.Select((bl, i) => ((object)bl, _orders![i]))
             : JoinBulletColumns(JoinLabels(JoinCutLines([.. PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1))])));
+        items = SplitFurnitureLines(items.ToList(), page, c.Document.Document.Pages[_p.Analysis.PageIndex].Rotate % 180 != 0);
         foreach ((object item, int order) in items)
         {
             _currentOrder = order;
@@ -836,6 +837,12 @@ internal sealed partial class UntaggedBuilder
         _ = partOfBlock;
         string whole = DocumentContext.NormalizeKey(string.Join(' ', lines.Select(static l => l.Text)));
         if (whole.Length == 0)
+        {
+            return 0;
+        }
+
+        // A bullet, a rule of dashes or another mark that is no text at all heads nothing.
+        if (!whole.Any(char.IsLetterOrDigit))
         {
             return 0;
         }
@@ -1887,6 +1894,12 @@ internal sealed partial class UntaggedBuilder
         }
 
         bool marker = NoteMarker(lines[0], out _);
+        // Slides are set in sizes of their own: a line a little smaller than the rest of a slide is a takeaway or a source line, not small print under a text.
+        if (!marker && IsSlidePage())
+        {
+            return false;
+        }
+
         bool below = block.Bounds.Top <= LowestBodyBottom() + Body * 0.5;
         if (marker)
         {
@@ -1920,7 +1933,8 @@ internal sealed partial class UntaggedBuilder
             }
         }
 
-        return words >= 4 && letters * 10 >= chars * 7;
+        // Fragments of a formula (exponents, subscripts: "β ϒ β+ϒ") are letters too, but words run longer than two characters.
+        return words >= 4 && letters * 10 >= chars * 7 && chars * 2 >= words * 5;
     }
 
     private double? _lowestBody;

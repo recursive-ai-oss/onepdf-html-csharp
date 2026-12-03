@@ -324,6 +324,44 @@ internal sealed partial class UntaggedBuilder
     }
 
     /// <summary>
+    /// A running head or foot that the text layer kept in one block with the text under it (or over it) is cut off as a block of its own when the document's
+    /// sample shows it repeating and it stands apart from the neighbouring line, so it is page furniture and not the first line of a paragraph or a note.
+    /// </summary>
+    private List<(object Item, int Order)> SplitFurnitureLines(List<(object Item, int Order)> items, PdfRectangle page, bool turned)
+    {
+        if (_p.Stats.Furniture.Count == 0)
+        {
+            return items;
+        }
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Item is not PdfHtmlTextBlock { IsTable: false, Role: PdfTextRole.Body, Lines.Count: > 3 } b)
+            {
+                continue;
+            }
+
+            foreach ((PdfHtmlTextBlock mini, bool head) in TextStats.EdgeLines(b))
+            {
+                if (TextStats.FurnitureKey(mini, page, turned) is not { } key || !_p.Stats.Furniture.Contains(key))
+                {
+                    continue;
+                }
+
+                int n = b.Lines.Count;
+                List<PdfHtmlTextLine> rest = head ? [.. b.Lines.Skip(1)] : [.. b.Lines.Take(n - 1)];
+                var restBlock = new PdfHtmlTextBlock(rest, Bounds(rest.Select(static x => x.Bounds)), PdfTextRole.Body, false) { Kind = b.Kind };
+                int order = items[i].Order;
+                items[i] = head ? (mini, order) : (restBlock, order);
+                items.Insert(i + 1, head ? (restBlock, order) : (mini, order));
+                break;
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>
     /// Lines the text layer cut where the page's columns are cut, although they run across both (a caption under two columns): two blocks of at least two
     /// lines whose every line has a partner on the same baseline that starts where it ends, within half a text height, are one block of whole lines. The
     /// right half's first word is set against the left half's last when the two touch (the cut split a word), else after a space.

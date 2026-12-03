@@ -273,6 +273,31 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
         return sb.Length > 3 ? sb.ToString() : null;
     }
 
+    /// <summary>
+    /// The first and the last line of a block of more than three lines, each as a block of its own, when it stands apart from the line next to it (a gap of at
+    /// least its own height): the text layer kept a running head or foot in one block with the page's text.
+    /// </summary>
+    internal static IEnumerable<(PdfHtmlTextBlock Mini, bool Head)> EdgeLines(PdfHtmlTextBlock b)
+    {
+        int n = b.Lines.Count;
+        if (b.IsTable || b.Role != PdfTextRole.Body || n <= 3)
+        {
+            yield break;
+        }
+
+        foreach (bool head in new[] { true, false })
+        {
+            PdfHtmlTextLine l = head ? b.Lines[0] : b.Lines[n - 1];
+            PdfHtmlTextLine near = head ? b.Lines[1] : b.Lines[n - 2];
+            double h = Math.Max(1, l.Bounds.Top - l.Bounds.Bottom);
+            double gap = head ? l.Bounds.Bottom - near.Bounds.Top : near.Bounds.Bottom - l.Bounds.Top;
+            if (!l.IsVertical && l.Words.Count > 0 && gap >= h * 0.9)
+            {
+                yield return (new PdfHtmlTextBlock([l], l.Bounds, PdfTextRole.Body, false), head);
+            }
+        }
+    }
+
     private static HashSet<string> FindFurniture(List<PdfHtmlPageText> pages, List<PdfRectangle> boxes, List<bool> turned)
     {
         var result = new HashSet<string>(StringComparer.Ordinal);
@@ -290,6 +315,14 @@ pages.Add(PdfHtmlPageText.FromTextLayer(layer));
                 if (FurnitureKey(b, boxes[i], turned[i]) is { } key && seen.Add(key))
                 {
                     counts[key] = counts.GetValueOrDefault(key) + 1;
+                }
+
+                foreach ((PdfHtmlTextBlock mini, _) in EdgeLines(b))
+                {
+                    if (FurnitureKey(mini, boxes[i], turned[i]) is { } edgeKey && seen.Add(edgeKey))
+                    {
+                        counts[edgeKey] = counts.GetValueOrDefault(edgeKey) + 1;
+                    }
                 }
             }
         }
