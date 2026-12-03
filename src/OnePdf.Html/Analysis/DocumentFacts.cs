@@ -87,8 +87,9 @@ internal sealed class TextStats
 
     private readonly double[] _tiers;
 
-    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null, TextVocabulary? vocabulary = null)
+    private TextStats(double body, double[] tiers, double smallShare, string family, bool measured, IReadOnlySet<string>? furniture = null, TextVocabulary? vocabulary = null, IReadOnlySet<char>? letterLabels = null)
     {
+        LetterLabels = letterLabels ?? EmptyLetters;
         Vocabulary = vocabulary ?? EmptyVocabulary;
         Furniture = furniture ?? EmptyFurniture;
         BodySize = body;
@@ -101,6 +102,14 @@ internal sealed class TextStats
     private static readonly HashSet<string> EmptyFurniture = [];
 
     private static readonly TextVocabulary EmptyVocabulary = new();
+
+    private static readonly HashSet<char> EmptyLetters = [];
+
+    /// <summary>
+    /// The letters of lowercase single-letter labels ("a.", "b.") that open a short block of their own anywhere in the sampled pages. Section labels lettered
+    /// across pages are one list although no page holds two of them next to each other.
+    /// </summary>
+    internal IReadOnlySet<char> LetterLabels { get; }
 
     /// <summary>The words the sampled pages spell out, for telling a hyphen that breaks a word from one that belongs to it.</summary>
     internal TextVocabulary Vocabulary { get; }
@@ -176,7 +185,7 @@ internal sealed class TextStats
         }
 
         TextStats stats = From(pages);
-        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes), stats.Vocabulary) : stats;
+        return stats.Measured ? new TextStats(stats.BodySize, [.. stats._tiers], stats.SmallShare, stats.Family, true, FindFurniture(pages, boxes), stats.Vocabulary, stats.LetterLabels) : stats;
     }
 
     private const double BandShare = 0.12;
@@ -280,10 +289,16 @@ internal sealed class TextStats
         var familyChars = new Dictionary<string, long>(StringComparer.Ordinal);
         long total = 0;
         var vocabulary = new TextVocabulary();
+        var letters = new HashSet<char>();
         foreach (PdfHtmlPageText page in pages)
         {
             foreach (PdfHtmlTextBlock b in page.Blocks)
             {
+                if (b.Lines.Count <= 2 && b.Lines[0].Words.Count >= 2 && b.Lines[0].Words[0].Text is { Length: 2 } lw && lw[1] == '.' && char.IsAsciiLetterLower(lw[0]))
+                {
+                    letters.Add(lw[0]);
+                }
+
                 foreach (PdfHtmlTextLine vl in b.Lines)
                 {
                     foreach (PdfHtmlTextWord vw in vl.Words)
@@ -371,7 +386,7 @@ internal sealed class TextStats
         }
 
         string family = familyChars.OrderByDescending(static k => k.Value).ThenBy(static k => k.Key, StringComparer.Ordinal).First().Key;
-        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true, null, vocabulary);
+        return new TextStats(body, [.. tiers.Take(6)], (double)small / total, family, true, null, vocabulary, letters);
     }
 }
 

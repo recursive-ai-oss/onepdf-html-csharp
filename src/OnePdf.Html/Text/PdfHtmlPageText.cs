@@ -55,6 +55,9 @@ public sealed class PdfHtmlTextWord
 
     /// <summary>True when the word continues the previous word with no space between them (a superscript or an emphasised piece that the text layer cut out of a word).</summary>
     public bool NoSpaceBefore { get; init; }
+
+    /// <summary>The fill colour of the word's first glyph as 0xRRGGBB, or -1 when unknown. Used to tell coloured headings from body text.</summary>
+    internal int FillColor { get; init; } = -1;
 }
 
 /// <summary>One cell of a <see cref="PdfHtmlTextTable"/>.</summary>
@@ -290,6 +293,7 @@ public sealed class PdfHtmlPageText
             IsItalic = FontStyle.IsItalic(g0.FontName),
             FontName = g0.FontName,
             MarkedContentId = g0.MarkedContentId,
+            FillColor = g0.FillColor,
         });
     }
 
@@ -383,6 +387,7 @@ public sealed class PdfHtmlPageText
                 FontName = g.FontName,
                 MarkedContentId = g.MarkedContentId,
                 NoSpaceBefore = k > 0,
+                FillColor = g.FillColor,
             });
         }
 
