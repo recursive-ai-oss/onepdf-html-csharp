@@ -115,4 +115,75 @@ public class TableRefusalTests
         // Its caption is read before the table, though the text layer reads the table between the caption's halves.
         Assert.True(html.IndexOf("Table 5. Watch and warning summary", StringComparison.Ordinal) is var c and >= 0 && c < t.Index);
     }
+
+    private static string ConvertWithoutTags(string file)
+    {
+        using PdfDocument doc = PdfDocument.Open(File.ReadAllBytes(TestData.Of("eval", "files", file)), new PdfOpenOptions { AllowEditing = true });
+        doc.RemoveTags();
+        using var ms = new MemoryStream();
+        doc.Save(ms);
+        return PdfHtml.Convert(ms.ToArray(), new PdfHtmlOptions());
+    }
+
+    [Fact]
+    public void BoxesSideBySideOnASlideAreNotATable()
+    {
+        // Four filled boxes whose centred lines share baselines: cards, not rows and columns.
+        string html = Convert("cards.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("Boat owners", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANumberedHeadingOverATableIsNotItsFirstRow()
+    {
+        string html = Convert("numbered-heading-table.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(5, Count(html, "<tr[ >]"));
+        Assert.Matches("<h[1-6]|<p[ >]", html);
+        Match t = Regex.Match(html, "<table.*</table>", RegexOptions.Singleline);
+        Assert.DoesNotContain("Thirty day simulation", t.Value, StringComparison.Ordinal);
+        Assert.True(html.IndexOf("Thirty day simulation", StringComparison.Ordinal) < t.Index);
+    }
+
+    [Fact]
+    public void AHeaderCellThatWrapsAgainstTheBottomOfItsRowIsOneCell()
+    {
+        string html = Convert("wrapped-header-cells.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        // The header and five rows: the lines that wrap at a tighter leading and the four-line last cell add no rows of their own.
+        Assert.Equal(6, Count(html, "<tr[ >]"));
+        Assert.Matches("<th[^>]*>(<[^>]+>)*Cover age(<[^>]+>)*</th>", html);
+        Assert.Matches("<td[^>]*>(<[^>]+>)*Software \\(with the full report of the stage\\)(<[^>]+>)*</td>", html);
+        Assert.Contains("Tank agitator for the tank", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADoubledRuleBoundsNoRow()
+    {
+        string html = Convert("double-rule.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(4, Count(html, "<tr[ >]"));
+    }
+
+    [Fact]
+    public void TheSquaresOfANumberToFillInAreNotATable()
+    {
+        // The boxes for the social security number on a tax form, drawn as a grid with a label beside them, are empty: nothing there is a table.
+        string html = ConvertWithoutTags("page-tree-w9-damaged.pdf");
+        Assert.DoesNotContain("Social security number</td>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Social security number</th>", html, StringComparison.Ordinal);
+        Assert.Contains("Social security number", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WrappedKoreanAndLatinCellsOnOneBaselineMakeOneRow()
+    {
+        // Korean text and Latin letters or digits of one size sit in boxes of different heights, so their rows used to fall apart into several rows.
+        string html = ConvertWithoutTags("cjk-09-zen19615417.pdf");
+        Assert.Equal(5, Count(html, "<table[ >]"));
+        var rows = Regex.Matches(html, "<table(?:(?!</table>).)*</table>", RegexOptions.Singleline).Select(static m => Count(m.Value, "<tr[ >]")).ToList();
+        Assert.Equal([6, 3, 6, 6, 5], rows);
+        Assert.Matches("<th[^>]*>(<[^>]+>)*커버리 지(<[^>]+>)*</th>", html);
+    }
 }

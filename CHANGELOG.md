@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed-layout output: glyphs with no Unicode value that the page's text layer has no word for (a broken layer under recognised text, form field and annotation appearances, glyphs drawn twice) are drawn from generated content, so they are no longer part of the copied text. A page with a broken text layer now reads as the recognised text alone (content error 165 % to 0.1 % on the broken-layer set).
+- A page whose only pictures are smaller than 64 by 64 samples (colour swatches, bullets) is no longer taken for a scan, so it is not drawn for the ink check or read by the recogniser; a one-page colour-space file converts in 0.08 s instead of 0.55 s.
+
 ### Added
 
 - Semantic output, untagged pages: a bullet the page draws as a small filled shape (a browser's list disc) makes a list item; an entry whose first line stands at the margin and whose other lines are indented (a reference list) is one paragraph; the centred lines of a title block or an address are paragraphs of their own; a slide (a landscape page with little text) has one title, the largest text near its top, and its other large text is not a heading; a bold line ending in a colon introduces something and is not a heading; a hyphen at the end of a line stays when the document spells the compound with one (or both halves are words of their own elsewhere) and goes when it only broke a word.

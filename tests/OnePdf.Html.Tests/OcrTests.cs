@@ -165,6 +165,31 @@ public class OcrTests
         Assert.Equal(PdfHtmlTextLayerVerdict.Empty, Assess(pdf).Verdict);
     }
 
+    [Fact]
+    public void UnmappedGlyphsOutsideTheTextLayerAreNotCopied()
+    {
+        // Form field values drawn by appearance streams belong to no word of the page's text, and their font has no Unicode values:
+        // they are drawn but add no characters to the text a reader copies.
+        using var ms = new MemoryStream();
+        PdfHtml.Convert(new MemoryStream(File.ReadAllBytes(TestData.Of("eval", "files", "raw-appearance-widgets.pdf"))), ms, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout });
+        string html = Encoding.UTF8.GetString(ms.ToArray());
+        string markup = System.Text.RegularExpressions.Regex.Replace(html, @"<(style|script|svg|head)\b.*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
+        string text = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(markup, "<[^>]*>", string.Empty));
+        Assert.DoesNotContain(text, c => c is >= '\uE000' and <= '\uF8FF');
+        Assert.Contains("data-g=\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TinyImagesAreNotAScan()
+    {
+        // The colour-space page has three 2 by 2 pictures and no text. They cannot hold a page of text, so the page is not drawn for
+        // a check and not given to the recogniser.
+        PdfHtmlTextLayerAssessment a = Assess(File.ReadAllBytes(TestData.Of("generated", "colour-spaces.pdf")));
+        Assert.Equal(PdfHtmlTextLayerVerdict.Empty, a.Verdict);
+        Assert.False(a.NeedsRecognition);
+        Assert.Equal("empty-page", a.Code);
+    }
+
     [Theory]
     [InlineData("scan-article.pdf")]
     [InlineData("scan-tables.pdf")]
@@ -254,6 +279,29 @@ public class OcrTests
     }
 
     private static double ContentError(string truth, string observed) => TextMetricsForTests.Content(truth, observed);
+
+    [Theory]
+    [InlineData("broken-private-use-lists.pdf", true)]
+    [InlineData("broken-no-map-report.pdf", true)]
+    public void GlyphsWithoutUnicodeAreDrawnButNeverCopied(string file, bool recognise)
+    {
+        // A page whose layer is broken keeps drawing its own glyphs; the characters that stand for them are generated content,
+        // so no private-use character is in the text a reader selects (no aria-hidden stripping needed to see that).
+        using var ms = new MemoryStream();
+        PdfHtml.Convert(new MemoryStream(File.ReadAllBytes(ScanPath(file))), ms, new PdfHtmlOptions { Mode = PdfHtmlMode.FixedLayout, TextSource = recognise ? Shared.Value : null });
+        string html = Encoding.UTF8.GetString(ms.ToArray());
+        string markup = System.Text.RegularExpressions.Regex.Replace(html, @"<(style|script|svg|head)\b.*?</\1>", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
+        markup = System.Text.RegularExpressions.Regex.Replace(markup, @"</(p|h[1-6]|li|td|th|tr|div|section)>|<br\s*/?>", "\n");
+        string text = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(markup, "<[^>]*>", string.Empty));
+        Assert.DoesNotContain(text, c => c is >= '\uE000' and <= '\uF8FF');
+        Assert.Contains("data-g=\"", html, StringComparison.Ordinal);
+        Assert.Contains("::before{content:attr(data-g)}", html, StringComparison.Ordinal);
+        if (recognise)
+        {
+            string truth = Truth(file.Contains("-lists", StringComparison.Ordinal) ? "scan-lists.truth.txt" : file.Contains("-report", StringComparison.Ordinal) ? "scan-report.truth.txt" : "scan-article.truth.txt");
+            Assert.True(ContentError(truth, text) < 0.05, "recognised text of " + file);
+        }
+    }
 
     [Theory]
     [InlineData("scan-article.pdf", PdfHtmlMode.Semantic)]

@@ -13,6 +13,7 @@ internal sealed partial class TableDetector
     {
         int n = rows.Count;
         int i = 0;
+        int claimed = -1;
         while (i < n)
         {
             if (rows[i].Segs.Count < 2)
@@ -44,12 +45,19 @@ internal sealed partial class TableDetector
                 }
             }
 
+            // A numbered heading right over the table ("7.1   Results": the number, a gap, the title) has two cell-sized pieces like a row of two cells,
+            // but the rows under it have more; it is the table's title, not its first row.
+            while (idx.Count >= 3 && IsNumberedHeading(rows[idx[0]]) && rows[idx[1]].Segs.Count >= 3)
+            {
+                idx.RemoveAt(0);
+            }
+
             // The last row's cell may wrap: single-segment lines set at the type's own leading, tighter than the table's rows, still belong to it.
             int end = last;
             if (idx.Count >= 2)
             {
                 double pitch = Median([.. gaps]);
-                while (end + 1 < n && end - last < 2 && rows[end + 1].Segs.Count == 1)
+                while (end + 1 < n && end - last < MaxWrappedLines && rows[end + 1].Segs.Count == 1)
                 {
                     double step = rows[end].Cy - rows[end + 1].Cy;
                     if (step > 1.45 * rows[end].Size || step >= 0.93 * pitch)
@@ -60,15 +68,75 @@ internal sealed partial class TableDetector
                     end++;
                 }
 
-                Grid? g = GridFromRun(rows, idx[0], end, idx);
+                // A header cell that wraps and is set against the bottom of its row puts its first line above the row, alone on its baseline.
+                int first = idx[0];
+                if (first - 1 > claimed && IsWrappedHeaderLine(rows[first - 1], rows[first]))
+                {
+                    first--;
+                }
+
+                Grid? g = GridFromRun(rows, first, end, idx);
                 if (g is not null)
                 {
+                    claimed = end;
                     grids.Add(g);
                 }
             }
 
             i = end + 1;
         }
+    }
+
+    /// <summary>True when <paramref name="line"/> is one single word right above <paramref name="row"/>, standing over that cell (the two overlap by at least half of the narrower): the first line of a wrapped header cell.</summary>
+    private static bool IsWrappedHeaderLine(TableRow line, TableRow row)
+    {
+        if (line.Segs.Count != 1 || line.Segs[0].Words.Count > 1 || line.Cy - row.Cy <= 0)
+        {
+            return false;
+        }
+
+        double step = line.Cy - row.Cy;
+        if (step > 1.45 * row.Size || step < 0.7 * row.Size)
+        {
+            return false;
+        }
+
+        TableSeg s = line.Segs[0];
+        foreach (TableSeg c in row.Segs)
+        {
+            double overlap = Math.Min(s.R, c.R) - Math.Max(s.L, c.L);
+            if (overlap >= 0.5 * Math.Min(s.R - s.L, c.R - c.L) && s.R - s.L <= 4 * (c.R - c.L) + 4)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>True for a row of exactly two pieces, the first a section number (digits and one or more dots, with at least one dot: "7.1", "2.3.4").</summary>
+    private static bool IsNumberedHeading(TableRow row)
+    {
+        if (row.Segs.Count != 2 || row.Segs[0].Words.Count != 1)
+        {
+            return false;
+        }
+
+        string t = row.Segs[0].Words[0].Text.TrimEnd('.');
+        bool dot = false;
+        foreach (char c in t)
+        {
+            if (c == '.')
+            {
+                dot = true;
+            }
+            else if (c is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return dot && t.Length >= 3 && t[0] != '.' && t[^1] != '.' && row.Segs[1].Words.Count >= 2;
     }
 
     /// <summary>Most single-segment lines one wrapped cell may put between two rows of a table.</summary>
@@ -276,7 +344,7 @@ internal sealed partial class TableDetector
                 bool sparse = placed[k].Count < maxCols;
                 bool subset = placed[k].All(p => groupCols[^1].Contains(p.Col));
                 // A wrapped line sits at the type's own leading, closer than the rows do; with little padding the two differ by less than a third.
-                join = !hard && sparse && subset && (gap <= 0.72 * reference || (gap <= 1.45 * runRows[k].Size && gap < 0.93 * reference));
+                join = !hard && sparse && subset && (gap <= 0.72 * reference || (gap <= 1.6 * runRows[k].Size && gap < 0.93 * reference));
 
             }
 
@@ -288,6 +356,12 @@ internal sealed partial class TableDetector
             {
                 join = false;
                 leadNext = k;
+            }
+
+            // The first line of a header cell that wraps stands alone above the header row, which takes it in.
+            if (k == 0 && placed[0].Count == 1 && runRows.Count > 1 && placed[1].Count * 2 > maxCols && runRows[0].Cy - runRows[1].Cy <= 1.45 * runRows[0].Size)
+            {
+                leadNext = 0;
             }
 
             // The fuller row just below such a line takes it in.

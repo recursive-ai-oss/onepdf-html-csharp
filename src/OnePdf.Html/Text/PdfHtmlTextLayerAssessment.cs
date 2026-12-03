@@ -74,6 +74,9 @@ public static partial class PdfHtmlTextSources
     private const int MaxWordsChecked = 200;
     private const double CheckPixels = 2_000_000;
 
+    // Pictures with fewer samples than this (64 by 64) cannot be a scanned page.
+    private const long MinPictureSamples = 4096;
+
     // A textless page counts as a scan when at least this share of its pixels differs from the paper.
     private const double MinPageInk = 0.002;
 
@@ -218,7 +221,7 @@ public static partial class PdfHtmlTextSources
                 }
 
                 string? subtype = s.Dictionary.GetName("Subtype");
-                if (subtype == "Image")
+                if (subtype == "Image" && CanHoldText(s))
                 {
                     return true;
                 }
@@ -233,7 +236,7 @@ public static partial class PdfHtmlTextSources
                             break;
                         }
 
-                        if (inner.Get(k2) is PdfStream s2 && s2.Dictionary.GetName("Subtype") == "Image")
+                        if (inner.Get(k2) is PdfStream s2 && s2.Dictionary.GetName("Subtype") == "Image" && CanHoldText(s2))
                         {
                             return true;
                         }
@@ -247,6 +250,17 @@ public static partial class PdfHtmlTextSources
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// False for an image too small to carry a page of text: a colour swatch, a bullet or a rule drawn as a picture. A page whose only pictures are of
+    /// that size is not a scan, so it is neither drawn for the ink check nor read by a recogniser.
+    /// </summary>
+    private static bool CanHoldText(PdfStream image)
+    {
+        long w = image.Dictionary.GetInt("Width", 0);
+        long h = image.Dictionary.GetInt("Height", 0);
+        return w * h >= MinPictureSamples;
     }
 
     /// <summary>Counts over the text of one page.</summary>

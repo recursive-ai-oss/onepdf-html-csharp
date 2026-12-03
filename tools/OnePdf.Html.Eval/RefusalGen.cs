@@ -30,6 +30,10 @@ internal static class RefusalGen
         Save(dir, "note-marks.pdf", [NoteMarks()]);
         Save(dir, "table-note-break.pdf", TableNoteBreak());
         Save(dir, "paragraph-note-break.pdf", ParagraphNoteBreak());
+        Save(dir, "cards.pdf", [Cards()]);
+        Save(dir, "numbered-heading-table.pdf", [NumberedHeadingTable()]);
+        Save(dir, "wrapped-header-cells.pdf", [WrappedHeaderCells()]);
+        Save(dir, "double-rule.pdf", [DoubleRule()]);
     }
 
     private static readonly string[] Stops = ["Aldbury", "Bexley", "Carrow", "Dunmore", "Eastwick", "Fenton", "Garsby", "Hollin", "Ingram", "Jesmond", "Kelby", "Lowick"];
@@ -287,6 +291,125 @@ internal static class RefusalGen
         }
 
         return [p1.ToString(), p2.ToString()];
+    }
+
+    // Four filled boxes side by side, each holding a few centred lines: the lines of the boxes share baselines, which makes rows of cells, but each box is a card.
+    private static string Cards()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Change of approach", "F2"));
+        string[][] lines =
+        [
+            ["Boat owners", "control all", "their records", "kept ashore", "(consent)"],
+            ["Adapting the", "harbour and", "local trade", "to the season"],
+            ["Self-rule in", "place of laws", "made by the", "port office"],
+            ["The harbour board", "checks everything", "each autumn,", "in person,", "by boat"],
+        ];
+        for (int c = 0; c < 4; c++)
+        {
+            double x = 60 + (c * 125);
+            sb.Append(c % 2 == 0 ? "0.35 g\n" : "0.45 0.55 0.6 rg\n").Append($"{N(x)} 560 115 100 re f\n1 g\n");
+            double top = lines[c].Length == 5 ? 640 : 627;
+            for (int l = 0; l < lines[c].Length; l++)
+            {
+                double w = lines[c][l].Length * 5.0;
+                sb.Append(T(x + 57.5 - (w / 2), top - (l * 13), 10, lines[c][l]));
+            }
+
+            sb.Append("0 g\n");
+        }
+
+        return sb.ToString();
+    }
+
+    // A numbered heading right over a table whose header has a rule under it: "7.1" and its title are two pieces on one line, like a row of two cells.
+    private static string NumberedHeadingTable()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 700, 11, "7.1", "F2")).Append(T(110, 700, 11, "Thirty day simulation of the ratio", "F2"));
+        sb.Append(T(72, 676, 11, "System")).Append(T(250, 676, 11, "Ratio")).Append(T(400, 676, 11, "Rating"));
+        sb.Append(Line(72, 668, 500, 668));
+        string[] systems = ["Software with print", "Software only", "Hardware unit", "Tank agitator"];
+        string[] ratios = ["1.02", "1.08", "1.85", "2.89"];
+        string[] ratings = ["Stable", "Good", "Medium risk", "High risk"];
+        for (int r = 0; r < 4; r++)
+        {
+            double y = 650 - (r * 19);
+            sb.Append(T(72, y, 11, systems[r])).Append(T(250, y, 11, ratios[r])).Append(T(400, y, 11, ratings[r]));
+        }
+
+        sb.Append(Line(72, 570, 500, 570));
+        return sb.ToString();
+    }
+
+    // A header cell that wraps and sits against the bottom of its row (its first line stands alone above), cells that wrap at a leading a little tighter
+    // than the rows, and a last row whose first cell wraps over four lines.
+    private static string WrappedHeaderCells()
+    {
+        var sb = new StringBuilder();
+        double[] xs = [72, 190, 250, 310, 380];
+        string[] head = ["System", "Cost", "Tank", "Tube", "age"];
+        for (int c = 0; c < 5; c++)
+        {
+            sb.Append(T(xs[c], 700, 11, head[c], "F2"));
+        }
+
+        sb.Append(T(380, 713, 11, "Cover", "F2"));
+        string[][] rows =
+        [
+            ["Tank agitator", "$35", "yes", "no", "Tank only"],
+            ["Linked pump", "$100", "yes", "yes", "Tank and tube"],
+            ["Siphon", "$170", "yes", "yes", "Tank and tube"],
+            ["Direct unit", "$240", "yes", "yes", "Tank and damper"],
+            ["Software", "$0", "yes", "yes", "All stages"],
+        ];
+        double[] ys = [680, 644.3, 625.6, 606.9, 588.2];
+        for (int r = 0; r < rows.Length; r++)
+        {
+            for (int c = 0; c < 5; c++)
+            {
+                sb.Append(T(xs[c], ys[r], 11, rows[r][c]));
+            }
+        }
+
+        // The wrapped lines of the first row (17 points apart) and of the last (13 points apart).
+        sb.Append(T(72, 663, 11, "for the tank"));
+        sb.Append(T(72, 575.2, 11, "(with the")).Append(T(72, 562.2, 11, "full report")).Append(T(72, 549.2, 11, "of the stage)"));
+        return sb.ToString();
+    }
+
+    // A ruled grid whose frame is drawn twice: two rules two points apart bound a band too thin for a line of text.
+    private static string DoubleRule()
+    {
+        var sb = new StringBuilder();
+        double[] ys = [700, 676, 652, 628, 626, 602];
+        foreach (double y in ys)
+        {
+            sb.Append(Line(72, y, 522, y));
+        }
+
+        foreach (double x in new double[] { 72, 222, 372, 522 })
+        {
+            sb.Append(Line(x, 700, x, 602));
+        }
+
+        string[][] cells =
+        [
+            ["Date", "Place", "Count"],
+            ["03 / 0700", "Gorda", "150"],
+            ["01 / 0845", "Grenada", "45"],
+            ["04 / 1200", "Punta", "140"],
+        ];
+        double[] ty = [683, 659, 635, 609];
+        for (int r = 0; r < 4; r++)
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                sb.Append(T(78 + (c * 150), ty[r], 10, cells[r][c]));
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static void Save(string dir, string name, string[] pages)
