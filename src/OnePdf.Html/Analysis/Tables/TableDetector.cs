@@ -451,15 +451,19 @@ internal sealed partial class TableDetector
 
         var rows = new List<TableRow>();
         TableRow? cur = null;
+        bool curEa = false;
         foreach (TableWord w in sorted)
         {
             if (cur is not null)
             {
                 double overlap = Math.Min(cur.Top, w.T) - Math.Max(cur.Bottom, w.B);
                 double smaller = Math.Min(cur.Top - cur.Bottom, w.Height);
-                if (overlap >= 0.85 * smaller)
+                // East Asian text beside Latin words or digits of the same size: the boxes are cut from different font metrics, so their extents are offset by
+                // a few tenths of an em while their centres stay together; that is still one line.
+                if (overlap >= 0.85 * smaller || overlap >= 0.6 * smaller && Math.Abs(cur.Cy - w.Cy) <= 0.3 * Math.Min(cur.Size, w.Size) && Math.Abs(cur.Size - w.Size) <= 0.03 * cur.Size && (curEa || IsEastAsian(w.Text)))
                 {
                     cur.Words.Add(w);
+                    curEa |= IsEastAsian(w.Text);
                     cur.Bottom = Math.Min(cur.Bottom, w.B);
                     cur.Top = Math.Max(cur.Top, w.T);
                     continue;
@@ -467,6 +471,7 @@ internal sealed partial class TableDetector
             }
 
             cur = new TableRow(w.Cy, w.Size) { Bottom = w.B, Top = w.T };
+            curEa = IsEastAsian(w.Text);
             cur.Words.Add(w);
             rows.Add(cur);
         }
@@ -490,6 +495,20 @@ internal sealed partial class TableDetector
         }
 
         return rows;
+    }
+
+    /// <summary>True when the text holds an ideograph, kana, Hangul or full-width character.</summary>
+    private static bool IsEastAsian(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is >= '\u1100' and <= '\u11FF' or >= '\u2E80' and <= '\uD7AF' or >= '\uF900' and <= '\uFAFF' or >= '\uFF00' and <= '\uFFEF')
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

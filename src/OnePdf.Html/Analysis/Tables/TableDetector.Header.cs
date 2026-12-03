@@ -389,6 +389,12 @@ internal sealed partial class TableDetector
                 }
             }
 
+            // Boxes to write in (the squares of a number to fill in, drawn as one grid next to its label): most cells are empty, in a grid only a row or two deep.
+            if (g.Ruled && !g.Recognised && g.Rows <= 3 && nonEmpty < 0.35 * g.Cells.Count)
+            {
+                return false;
+            }
+
             return nonEmpty >= 3 && words >= 4;
         }
 
@@ -463,6 +469,14 @@ internal sealed partial class TableDetector
 
         // Prose: cells of running text, as in two columns of an article.
         if (Median(counts) >= 7)
+        {
+            return false;
+        }
+
+        // Side-by-side boxes (cards on a slide): each column of text sits inside a filled box of its own that holds several lines, so what looks like rows
+        // is only the lines of those boxes sharing baselines. A table with a few shaded columns has boxes in some of its columns, not in most.
+        int boxes = ColumnBoxes(g);
+        if (boxes >= 2 && boxes * 5 >= g.Cols * 4)
         {
             return false;
         }
@@ -676,6 +690,48 @@ internal sealed partial class TableDetector
         return Math.Min(1, sum / area);
     }
 
+    /// <summary>How many columns have most of their cells, at least three lines of them, inside one filled rectangle that is no wider than the column (plus its padding).</summary>
+    private int ColumnBoxes(Grid g)
+    {
+        if (_rulings is null || g.Rows < 3)
+        {
+            return 0;
+        }
+
+        int boxes = 0;
+        for (int k = 0; k < g.Cols; k++)
+        {
+            var cells = g.Cells.Where(c => c.Col == k && c.ColSpan == 1 && c.Words.Count > 0).ToList();
+            if (cells.Count < 3)
+            {
+                continue;
+            }
+
+            double l = cells.Min(c => c.Words.Min(static w => w.L));
+            double r = cells.Max(c => c.Words.Max(static w => w.R));
+            foreach (Fill f in _rulings.Fills)
+            {
+                if (f.Shade > 0.97 || f.Left > l + 1 || f.Right < r - 1 || f.Right - f.Left > (r - l) * 1.6 + 24)
+                {
+                    continue;
+                }
+
+                int inside = cells.Count(c =>
+                {
+                    double cy = c.Words.Average(static w => w.Cy);
+                    return cy >= f.Bottom && cy <= f.Top;
+                });
+                if (inside >= 3 && inside >= 0.8 * cells.Count)
+                {
+                    boxes++;
+                    break;
+                }
+            }
+        }
+
+        return boxes;
+    }
+
     /// <summary>How many columns look like running text: about four or more words per line, lines that mostly fill the column, or lines that go on in lower case.</summary>
     private static int ProseColumns(Grid g, int headerRows, Dictionary<GridCell, string> texts)
     {
@@ -695,7 +751,8 @@ internal sealed partial class TableDetector
 
                 cells++;
                 widths.Add(c.Words.Max(static w => w.R) - c.Words.Min(static w => w.L));
-                words.Add(c.Words.Count);
+                // Words per line: a cell of stacked single words (three ranks, three percentages) is not a line of running text.
+                words.Add((double)c.Words.Count / LineCount(c.Words));
                 string t = texts[c];
                 if (t.Length > 0 && char.IsLower(t[0]))
                 {
@@ -720,6 +777,26 @@ internal sealed partial class TableDetector
         }
 
         return prose;
+    }
+
+    /// <summary>How many baselines the words of a cell stand on (at least 1).</summary>
+    private static int LineCount(List<TableWord> words)
+    {
+        var cys = words.Select(static w => w.Cy).OrderByDescending(static v => v).ToList();
+        int lines = 1;
+        double last = cys[0];
+        double size = words.Average(static w => w.Size);
+        foreach (double cy in cys)
+        {
+            if (last - cy > 0.5 * size)
+            {
+                lines++;
+            }
+
+            last = cy;
+        }
+
+        return lines;
     }
 
     private static bool IsMarker(string text)

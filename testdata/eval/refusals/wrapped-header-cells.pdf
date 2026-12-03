@@ -1,0 +1,70 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1699 >>
+stream
+BT /F2 11 Tf 1 0 0 1 72 700 Tm (System) Tj ET
+BT /F2 11 Tf 1 0 0 1 190 700 Tm (Cost) Tj ET
+BT /F2 11 Tf 1 0 0 1 250 700 Tm (Tank) Tj ET
+BT /F2 11 Tf 1 0 0 1 310 700 Tm (Tube) Tj ET
+BT /F2 11 Tf 1 0 0 1 380 700 Tm (age) Tj ET
+BT /F2 11 Tf 1 0 0 1 380 713 Tm (Cover) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 680 Tm (Tank agitator) Tj ET
+BT /F1 11 Tf 1 0 0 1 190 680 Tm ($35) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 680 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 310 680 Tm (no) Tj ET
+BT /F1 11 Tf 1 0 0 1 380 680 Tm (Tank only) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 644.3 Tm (Linked pump) Tj ET
+BT /F1 11 Tf 1 0 0 1 190 644.3 Tm ($100) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 644.3 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 310 644.3 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 380 644.3 Tm (Tank and tube) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 625.6 Tm (Siphon) Tj ET
+BT /F1 11 Tf 1 0 0 1 190 625.6 Tm ($170) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 625.6 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 310 625.6 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 380 625.6 Tm (Tank and tube) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 606.9 Tm (Direct unit) Tj ET
+BT /F1 11 Tf 1 0 0 1 190 606.9 Tm ($240) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 606.9 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 310 606.9 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 380 606.9 Tm (Tank and damper) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 588.2 Tm (Software) Tj ET
+BT /F1 11 Tf 1 0 0 1 190 588.2 Tm ($0) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 588.2 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 310 588.2 Tm (yes) Tj ET
+BT /F1 11 Tf 1 0 0 1 380 588.2 Tm (All stages) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 663 Tm (for the tank) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 575.2 Tm (\(with the) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 562.2 Tm (full report) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 549.2 Tm (of the stage\)) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2201
+%%EOF

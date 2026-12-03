@@ -123,6 +123,36 @@ internal sealed class TagIndex
             }
         }
 
+        // Brings a page's open elements to the current path: closes what the path left, opens what it entered.
+        void Sync(int page, int depth)
+        {
+            if (!open.TryGetValue(page, out List<TagNode>? o))
+            {
+                open[page] = o = [];
+                index._pages[page] = [];
+            }
+
+            List<TagEvent> list = index._pages[page];
+            int k = 0;
+            while (k < o.Count && k < depth && ReferenceEquals(o[k], path[k]))
+            {
+                k++;
+            }
+
+            for (int j = o.Count - 1; j >= k; j--)
+            {
+                list.Add(new TagEvent(TagEventKind.Leave, o[j], 0));
+            }
+
+            o.RemoveRange(k, o.Count - k);
+            for (int j = k; j < depth; j++)
+            {
+                list.Add(new TagEvent(TagEventKind.Enter, path[j], 0));
+                o.Add(path[j]);
+            }
+        }
+
+        int lastPage = -1;
         var roots = new List<PdfStructureNode>();
         foreach (PdfStructureItem item in tree.Children)
         {
@@ -152,6 +182,20 @@ internal sealed class TagIndex
                 if (kid is PdfStructureNode child)
                 {
                     path.Add(Copy(child));
+                    if (IsEmptyCell(child))
+                    {
+                        // A cell with nothing in it has no marked content, so it would never be reached from a page. It still holds its place in the row:
+                        // dropping it moves every cell after it one column to the left (ISO 32000-2 14.8.4.8.3 gives a cell its column by position).
+                        int cellPage = lastPage >= 0 && path.Count >= 2 && open.TryGetValue(lastPage, out List<TagNode>? lo) && lo.Contains(path[^2]) ? lastPage : child.PageIndex >= 0 ? child.PageIndex : lastPage;
+                        if (cellPage >= 0 && ++events <= MaxEvents)
+                        {
+                            Sync(cellPage, path.Count);
+                        }
+
+                        path.RemoveAt(path.Count - 1);
+                        continue;
+                    }
+
                     stack.Push((child, child.Children, 0));
                     continue;
                 }
@@ -164,32 +208,9 @@ internal sealed class TagIndex
                         continue;
                     }
 
-                    if (!open.TryGetValue(page, out List<TagNode>? o))
-                    {
-                        open[page] = o = [];
-                        index._pages[page] = [];
-                    }
-
-                    List<TagEvent> list = index._pages[page];
-                    int k = 0;
-                    while (k < o.Count && k < path.Count && ReferenceEquals(o[k], path[k]))
-                    {
-                        k++;
-                    }
-
-                    for (int j = o.Count - 1; j >= k; j--)
-                    {
-                        list.Add(new TagEvent(TagEventKind.Leave, o[j], 0));
-                    }
-
-                    o.RemoveRange(k, o.Count - k);
-                    for (int j = k; j < path.Count; j++)
-                    {
-                        list.Add(new TagEvent(TagEventKind.Enter, path[j], 0));
-                        o.Add(path[j]);
-                    }
-
-                    list.Add(new TagEvent(TagEventKind.Content, path[^1], mc.Mcid));
+                    Sync(page, path.Count);
+                    index._pages[page].Add(new TagEvent(TagEventKind.Content, path[^1], mc.Mcid));
+                    lastPage = page;
                 }
             }
 
@@ -203,4 +224,6 @@ internal sealed class TagIndex
 
         return index._pages.Count == 0 ? null : index;
     }
+
+    private static bool IsEmptyCell(PdfStructureNode n) => n.StandardType is "TD" or "TH" && n.Children.Count == 0;
 }

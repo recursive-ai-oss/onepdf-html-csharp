@@ -218,3 +218,7 @@ refusals/paragraph-note-break.pdf,,generated test document (OnePdf.Html.Eval gen
 refusals/pleading-numbers.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,1bda8af9eb17d9dfe24cc88f6650f26be3d0442cef42c87f3dd3befc7ff8d9bc,"Recursive AI, LLC"
 refusals/table-note-break.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,48ed82324659d3da3bcd59b29d0a387893245067ea7aeeb89c9f730232c15d5d,"Recursive AI, LLC"
 refusals/wrapped-cells.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,7848c5e8d467ee53e4f398ab11de515fcb0a7a0f5388e5506300385cad4a3864,"Recursive AI, LLC"
+refusals/cards.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,5e2f8a213bcfe1f45170c0ccdb2779c745ea0a94a0d995f2221c104b13b517a0,"Recursive AI, LLC"
+refusals/double-rule.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,eaefd76bcc4d31bb07ee2b71239bf38013f2cf66f24a399e758a1a0b3f858750,"Recursive AI, LLC"
+refusals/numbered-heading-table.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,18b7473d53e2b5afb53b6db837f04eb1b57422ca0026ceabd8cbe57cf4886ee7,"Recursive AI, LLC"
+refusals/wrapped-header-cells.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,8de85694ea08dc9824146b5f9a7dc6d309c2c722faa0d185367f996bcb7baf59,"Recursive AI, LLC"

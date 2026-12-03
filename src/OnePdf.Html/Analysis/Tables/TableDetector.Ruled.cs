@@ -8,6 +8,9 @@ internal sealed partial class TableDetector
     /// <summary>How close rules must be to be one: positions in points.</summary>
     private const double RuleTolerance = 1.5;
 
+    /// <summary>The least height, in points, of a band between two rules that can be a row of its own.</summary>
+    private const double MinRowBand = 4;
+
     // ---------------------------------------------------------------- ruled tables
 
     /// <summary>
@@ -147,6 +150,18 @@ internal sealed partial class TableDetector
         if (openTop)
         {
             ys.Add(maxV);
+        }
+
+        // Two rules a few points apart with no text between them (a line drawn twice, a frame and the edge of shading) bound no row: the band is too thin
+        // to hold a line of text.
+        for (int k = ys.Count - 2; k >= 1; k--)
+        {
+            double lo = ys[k];
+            double hi = ys[k + 1];
+            if (hi - lo < MinRowBand && !_words.Any(w => w.Cy > lo && w.Cy < hi))
+            {
+                ys.RemoveAt(k);
+            }
         }
 
         int cols = xs.Count - 1;

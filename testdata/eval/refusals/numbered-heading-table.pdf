@@ -1,0 +1,54 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 903 >>
+stream
+BT /F2 11 Tf 1 0 0 1 72 700 Tm (7.1) Tj ET
+BT /F2 11 Tf 1 0 0 1 110 700 Tm (Thirty day simulation of the ratio) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 676 Tm (System) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 676 Tm (Ratio) Tj ET
+BT /F1 11 Tf 1 0 0 1 400 676 Tm (Rating) Tj ET
+0.5 w 72 668 m 500 668 l S
+BT /F1 11 Tf 1 0 0 1 72 650 Tm (Software with print) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 650 Tm (1.02) Tj ET
+BT /F1 11 Tf 1 0 0 1 400 650 Tm (Stable) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 631 Tm (Software only) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 631 Tm (1.08) Tj ET
+BT /F1 11 Tf 1 0 0 1 400 631 Tm (Good) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 612 Tm (Hardware unit) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 612 Tm (1.85) Tj ET
+BT /F1 11 Tf 1 0 0 1 400 612 Tm (Medium risk) Tj ET
+BT /F1 11 Tf 1 0 0 1 72 593 Tm (Tank agitator) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 593 Tm (2.89) Tj ET
+BT /F1 11 Tf 1 0 0 1 400 593 Tm (High risk) Tj ET
+0.5 w 72 570 m 500 570 l S
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1404
+%%EOF
