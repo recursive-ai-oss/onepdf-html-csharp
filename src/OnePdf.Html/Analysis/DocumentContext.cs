@@ -9,7 +9,11 @@ internal readonly record struct OutlineEntry(int Level, string Key);
 internal sealed class DocumentContext
 {
     private const int MaxOutlineItems = 100_000;
+
+    /// <summary>Twelve megapixels: one photograph of a typical scan at a time, or several small pictures.</summary>
+    private const long ImageBudgetPixels = 12_000_000;
     private readonly Lazy<Dictionary<int, List<OutlineEntry>>> _outline;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, string?> _rasterVerdicts = new();
 
     internal DocumentContext(PdfDocument document, PdfHtmlOptions options, InputData input)
     {
@@ -33,6 +37,15 @@ internal sealed class DocumentContext
 
     internal PdfDocument Document { get; }
 
+    /// <summary>Bounds the pictures decoded and converted at once across the pages converting in parallel.</summary>
+    internal ImageBudget Images { get; } = new(ImageBudgetPixels);
+
+    /// <summary>
+    /// A random text, new for every conversion, that marks where an inline picture goes in a page's HTML. Nothing from the PDF can contain it, and it
+    /// never reaches the output: the sink replaces each placeholder with the picture.
+    /// </summary>
+    internal string AssetNonce { get; } = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+
     /// <summary>The document's font provider, which knows the open-licence fonts the substitutes come from.</summary>
     internal FontNotices Notices { get; }
 
@@ -55,9 +68,21 @@ internal sealed class DocumentContext
     /// <summary>Outline entries by the zero-based page they point to, in outline order.</summary>
     internal IReadOnlyDictionary<int, List<OutlineEntry>> Outline => _outline.Value;
 
-    /// <summary>Draws a page picture; the bridge parses the file itself, so this needs the file's bytes.</summary>
-    internal OneImage.Image RenderPage(int pageIndex, double dpi, CancellationToken cancellationToken) =>
-        PageRasterizer.Render(Input.GetBytes(), pageIndex, dpi, Options, cancellationToken);
+    /// <summary>
+    /// Draws a page picture; the bridge parses the file itself, so this needs the file's bytes. Every page picture of the conversion comes through here.
+    /// </summary>
+    /// <exception cref="OneImage.ImageLimitException">The page's strokes are too costly to draw (see <see cref="RasterBudget"/>), or the bridge cannot draw it.</exception>
+    internal OneImage.Image RenderPage(int pageIndex, double dpi, CancellationToken cancellationToken)
+    {
+        // Counted once per page and remembered: the same page is asked for by the text source, the analysis and the emitter.
+        string? tooCostly = _rasterVerdicts.GetOrAdd(pageIndex, i => RasterBudget.Check(Document.Pages[i], cancellationToken));
+        if (tooCostly is not null)
+        {
+            throw new OneImage.ImageLimitException(tooCostly);
+        }
+
+        return PageRasterizer.Render(Input.GetBytes(), pageIndex, dpi, Options, cancellationToken);
+    }
 
     internal static string NormalizeKey(string s)
     {

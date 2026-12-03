@@ -21,7 +21,7 @@ internal static class PageAnalyzer
         }
 
         var request = new PdfHtmlTextRequest(page, pageIndex, layer, width, height,
-            (dpi, ct) => PageRasterizer.Render(ctx.Input.GetBytes(), pageIndex, dpi, ctx.Options, ct));
+            (dpi, ct) => ctx.RenderPage(pageIndex, dpi, ct));
         PdfHtmlPageText text = ctx.TextSource.GetPageText(request, cancellationToken);
         diagnostics.AddRange(text.Diagnostics.Select(d => d.PageIndex == pageIndex ? d : d with { PageIndex = pageIndex }));
 

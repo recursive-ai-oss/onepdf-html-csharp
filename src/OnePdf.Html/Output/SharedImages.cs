@@ -15,7 +15,7 @@ internal sealed class SharedImages
     /// <summary>The page with definitions of pictures earlier pages already hold taken out; the page itself when there is nothing to remove.</summary>
     internal PdfHtmlPage Apply(PdfHtmlPage page)
     {
-        string html = page.Html;
+        string html = page.Template;
         StringBuilder? sb = null;
         int copied = 0;
         int from = 0;
@@ -58,6 +58,6 @@ internal sealed class SharedImages
         }
 
         sb.Append(html, copied, html.Length - copied);
-        return new PdfHtmlPage(page.PageIndex, page.Width, page.Height, sb.ToString(), page.Assets, page.Diagnostics);
+        return page.WithTemplate(sb.ToString());
     }
 }

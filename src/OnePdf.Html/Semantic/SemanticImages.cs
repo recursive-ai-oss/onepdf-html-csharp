@@ -87,6 +87,8 @@ internal static class SemanticImages
             }
             else
             {
+                // Decoding and converting a large picture takes many times its size in memory; pages converting at the same time take turns.
+                using ImageBudget.Lease lease = c.Document.Images.Enter((long)data.Width * data.Height, c.CancellationToken);
                 if (!data.IsDecoded)
                 {
                     data = im.Image.GetData(PdfImageOptions.Default, c.CancellationToken) ?? data;
@@ -139,6 +141,9 @@ internal static class SemanticImages
         return s.Decode is null && s.ColorKeyMask is null && comps is 1 or 3 && ColorManagement.IsDevice(s.ColorSpace!) && IsJpeg(d.EncodedData.Span);
     }
 
+    /// <summary>Pixels converted to sRGB at a time; a strip stays under the size that the runtime places on its large-object heap.</summary>
+    private const int Strip = 2048;
+
     private static bool IsJpeg(ReadOnlySpan<byte> b) => b.Length > 4 && b[0] == 0xFF && b[1] == 0xD8;
 
     private static byte[]? EncodePng(EmitContext c, PdfImageData d)
@@ -163,30 +168,32 @@ internal static class SemanticImages
         }
 
         var px = new Rgba32[pixels];
-        // Pictures in CMYK, ICC, Cal or Lab spaces are converted once, the way the reference renderer converts them.
-        byte[]? managed = null;
-        if (!ColorManagement.IsDevice(d.ColorSpace))
-        {
-            managed = new byte[pixels * 3];
-            ColorManagement.ConvertSamples(d.ColorSpace, s, (int)pixels, managed);
-        }
-
         PdfImageAlpha? alpha = d.Alpha;
-        for (int y = 0; y < d.Height; y++)
+        bool device = ColorManagement.IsDevice(d.ColorSpace);
+        // Pictures in CMYK, ICC, Cal or Lab spaces are converted once, the way the reference renderer converts them, a strip at a time so the
+        // converted copy of a large picture is never held whole.
+        byte[]? strip = device ? null : new byte[Strip * 3];
+        for (int first = 0; first < pixels; first += Strip)
         {
-            for (int x = 0; x < d.Width; x++)
+            int count = (int)Math.Min(Strip, pixels - first);
+            if (strip is not null)
             {
-                int i = y * d.Width + x;
+                ColorManagement.ConvertSamples(d.ColorSpace, s.Slice(first * comps, count * comps), count, strip);
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int i = first + k;
                 int o = i * comps;
                 byte r;
                 byte g;
                 byte b;
-                switch (managed is not null ? 0 : comps)
+                switch (strip is not null ? 0 : comps)
                 {
                     case 0:
-                        r = managed![i * 3];
-                        g = managed[(i * 3) + 1];
-                        b = managed[(i * 3) + 2];
+                        r = strip![k * 3];
+                        g = strip[(k * 3) + 1];
+                        b = strip[(k * 3) + 2];
                         break;
                     case 1:
                         r = g = b = s[o];
@@ -204,8 +211,8 @@ internal static class SemanticImages
                 byte a = 255;
                 if (alpha is not null && alpha.Width > 0 && alpha.Height > 0)
                 {
-                    int ax = (int)((long)x * alpha.Width / d.Width);
-                    int ay = (int)((long)y * alpha.Height / d.Height);
+                    int ax = (int)((long)(i % d.Width) * alpha.Width / d.Width);
+                    int ay = (int)((long)(i / d.Width) * alpha.Height / d.Height);
                     a = alpha.Values.Span[(ay * alpha.Width) + ax];
                 }
 
