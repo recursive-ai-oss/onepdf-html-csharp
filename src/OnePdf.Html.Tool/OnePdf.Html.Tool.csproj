@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../OnePdf.Html/OnePdf.Html.csproj" />
+    <ProjectReference Include="../OnePdf.Html.Ocr/OnePdf.Html.Ocr.csproj" />
     <ProjectReference Include="../OnePdf.Html.Render/OnePdf.Html.Render.csproj" />
   </ItemGroup>
 

@@ -86,7 +86,7 @@ PDF files are untrusted input and HTML is executable in a browser, so the output
 
 ## Limits of this version
 
-See [docs/architecture.md](docs/architecture.md) for what each part does today. In short: the semantic mode does not yet detect tables in untagged files and writes vector figures without a picture; the fixed-layout mode draws the page as one picture, with no vector or font reproduction; the OCR package has no recognizer wired in yet.
+See [docs/architecture.md](docs/architecture.md) for what each part does today. In short: the semantic mode does not yet detect tables in untagged files and writes vector figures without a picture; the fixed-layout mode draws pages from their content as SVG and markup; the OCR package recognises text on scanned pages and pages with a garbled text layer in both modes (Latin, Greek and Cyrillic script).
 
 ## Build
 
