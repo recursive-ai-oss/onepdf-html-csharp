@@ -1,0 +1,64 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1350 >>
+stream
+BT /F2 14 Tf 1 0 0 1 72 740 Tm (Weather) Tj ET
+BT /F2 10 Tf 1 0 0 1 72 700 Tm (Measure) Tj ET
+BT /F2 10 Tf 1 0 0 1 260 700 Tm (2022) Tj ET
+BT /F2 10 Tf 1 0 0 1 340 700 Tm (2023) Tj ET
+BT /F2 10 Tf 1 0 0 1 420 700 Tm (2024) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 673 Tm (Mean wind) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 668 Tm (speed) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 657 Tm (at ten metres) Tj ET
+BT /F1 10 Tf 1 0 0 1 260 668 Tm (11.2) Tj ET
+BT /F1 10 Tf 1 0 0 1 340 668 Tm (10.8) Tj ET
+BT /F1 10 Tf 1 0 0 1 420 668 Tm (12.1) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 635 Tm (Hours of) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 630 Tm (sunshine) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 619 Tm (in the year) Tj ET
+BT /F1 10 Tf 1 0 0 1 260 630 Tm (1,540) Tj ET
+BT /F1 10 Tf 1 0 0 1 340 630 Tm (1,612) Tj ET
+BT /F1 10 Tf 1 0 0 1 420 630 Tm (1,498) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 597 Tm (Days of) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 592 Tm (frost) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 581 Tm (at the station) Tj ET
+BT /F1 10 Tf 1 0 0 1 260 592 Tm (34) Tj ET
+BT /F1 10 Tf 1 0 0 1 340 592 Tm (29) Tj ET
+BT /F1 10 Tf 1 0 0 1 420 592 Tm (41) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 559 Tm (Total) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 554 Tm (rainfall) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 543 Tm (in millimetres) Tj ET
+BT /F1 10 Tf 1 0 0 1 260 554 Tm (812) Tj ET
+BT /F1 10 Tf 1 0 0 1 340 554 Tm (790) Tj ET
+BT /F1 10 Tf 1 0 0 1 420 554 Tm (856) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1852
+%%EOF

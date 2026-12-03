@@ -31,7 +31,7 @@ public sealed class PdfHtmlLink
 public sealed class PdfHtmlPageAnalysis
 {
     private readonly Lazy<PdfDisplayList> _displayList;
-    private readonly Lazy<IReadOnlyList<PdfHtmlTable>> _tables;
+    private readonly Lazy<TableDetector.TableScan> _tables;
 
     internal PdfHtmlPageAnalysis(int pageIndex, PdfPage page, double width, double height, PdfPageText textLayer, PdfHtmlPageText text,
         IReadOnlyList<PdfHtmlLink> links, List<PdfHtmlDiagnostic> diagnostics, Func<PdfDisplayList> displayList)
@@ -45,7 +45,7 @@ public sealed class PdfHtmlPageAnalysis
         Links = links;
         Diagnostics = diagnostics;
         _displayList = new Lazy<PdfDisplayList>(displayList, LazyThreadSafetyMode.ExecutionAndPublication);
-        _tables = new Lazy<IReadOnlyList<PdfHtmlTable>>(() => TableDetector.Detect(this), LazyThreadSafetyMode.ExecutionAndPublication);
+        _tables = new Lazy<TableDetector.TableScan>(() => TableDetector.Detect(this), LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>The zero-based page index.</summary>
@@ -82,5 +82,8 @@ public sealed class PdfHtmlPageAnalysis
     /// is read again for rules only when its text has rows of separate cells), then shared. Text that belongs to a table is also still in <see cref="Text"/>;
     /// <see cref="PdfHtmlTables.Flow"/> places tables among the text blocks.
     /// </summary>
-    public IReadOnlyList<PdfHtmlTable> Tables => _tables.Value;
+    public IReadOnlyList<PdfHtmlTable> Tables => _tables.Value.Tables;
+
+    /// <summary>The boxes of the ruled grids that were taken for forms, not tables: each holds a label (and room to write), and reads as a paragraph of its own.</summary>
+    internal IReadOnlyList<PdfRectangle> FormBoxes => _tables.Value.FormBoxes;
 }

@@ -37,6 +37,7 @@ internal sealed partial class TableDetector
     private readonly double _pageW;
     private readonly double _pageH;
     private TableRulings? _rulings;
+    private readonly List<PdfRectangle> _formBoxes = [];
 
     private TableDetector(PdfHtmlPageAnalysis a)
     {
@@ -46,12 +47,15 @@ internal sealed partial class TableDetector
         Collect();
     }
 
+    /// <summary>What the table finder made of a page: its tables, and the boxes of the grids it refused as forms.</summary>
+    internal sealed record TableScan(IReadOnlyList<PdfHtmlTable> Tables, IReadOnlyList<PdfRectangle> FormBoxes);
+
     /// <summary>The tables of a page in reading order of their top edges. Cheap on pages without table-like text: the page is not interpreted again for rules unless rows of separate cells are there.</summary>
-    internal static IReadOnlyList<PdfHtmlTable> Detect(PdfHtmlPageAnalysis analysis)
+    internal static TableScan Detect(PdfHtmlPageAnalysis analysis)
     {
         if (analysis.Text.Origin == PdfHtmlTextOrigin.Recognized && analysis.Text.Blocks.Count == 0)
         {
-            return [];
+            return new TableScan([], []);
         }
 
         var d = new TableDetector(analysis);
@@ -85,7 +89,7 @@ internal sealed partial class TableDetector
         }
 
         tables.Sort(static (x, y) => y.Bounds.Top.CompareTo(x.Bounds.Top) is var c and not 0 ? c : x.Bounds.Left.CompareTo(y.Bounds.Left));
-        return tables;
+        return new TableScan(tables, d._formBoxes);
     }
 
     /// <summary>
@@ -801,8 +805,67 @@ internal sealed partial class TableDetector
             cols[rtl ? g.Cols - 1 - k : k] = (g.ColL[k], g.ColR[k]);
         }
 
+        if (_asideLines is null)
+        {
+            FindAsideLines();
+        }
+
         (bool top, bool bottom) = PageEdges(g);
         return new PdfHtmlTable(new PdfRectangle(g.L, g.B, g.R, g.T), g.Rows, g.Cols, cells, headerRows, headerCols, g.Ruled, rtl, cols, top, bottom);
+    }
+
+    /// <summary>
+    /// The lines of the page that are notes of a table rather than body text: a line starting a note, a source or a table or figure caption, or a footnote
+    /// number or symbol (false: stands below the table), and a label that says a table goes on (true: stands above it).
+    /// </summary>
+    private Dictionary<int, bool>? _asideLines;
+
+    private void FindAsideLines()
+    {
+        var first = new Dictionary<int, TableWord>();
+        var text = new Dictionary<int, System.Text.StringBuilder>();
+        foreach (TableWord w in _words.OrderBy(static w => w.Seq))
+        {
+            if (!first.ContainsKey(w.LineId))
+            {
+                first[w.LineId] = w;
+                text[w.LineId] = new System.Text.StringBuilder();
+            }
+
+            if (text[w.LineId].Length < 120)
+            {
+                text[w.LineId].Append(w.Text).Append(' ');
+            }
+        }
+
+        _asideLines = [];
+        foreach ((int id, TableWord f) in first)
+        {
+            string t = text[id].ToString().Trim();
+            string head = f.Text.Trim('(', '[');
+            if (t.Contains("continued", StringComparison.OrdinalIgnoreCase) && t.Length <= 80 && (t.StartsWith("table", StringComparison.OrdinalIgnoreCase) || t.StartsWith('(')))
+            {
+                _asideLines[id] = true;
+            }
+            else if (head.StartsWith("note", StringComparison.OrdinalIgnoreCase) && head.Trim(':', 's', 'S').Length <= 4 && t.Length > head.Length
+                || head.StartsWith("source", StringComparison.OrdinalIgnoreCase) && head.EndsWith(':')
+                || head.Length is >= 1 and <= 3 && head.All(static c => c is '*' or '†' or '‡' or '§' or '¶' or '#') && t.Length > head.Length)
+            {
+                _asideLines[id] = false;
+            }
+        }
+
+        // The lines a note goes on over, set at its own leading, are part of it.
+        List<TableWord> order = [.. first.Values.OrderByDescending(static w => w.Cy)];
+        for (int i = 1; i < order.Count; i++)
+        {
+            TableWord prev = order[i - 1];
+            TableWord cur = order[i];
+            if (!_asideLines.ContainsKey(cur.LineId) && _asideLines.TryGetValue(prev.LineId, out bool above) && !above && prev.Cy - cur.Cy <= 1.8 * prev.Size && Math.Abs(cur.Size - prev.Size) <= 0.05 * prev.Size)
+            {
+                _asideLines[cur.LineId] = false;
+            }
+        }
     }
 
     /// <summary>Whether nothing but running heads stands above the table and nothing but running feet below it (the outer sixth of the page counts as head and foot).</summary>
@@ -820,6 +883,12 @@ internal sealed partial class TableDetector
             }
 
             if (w.Running)
+            {
+                continue;
+            }
+
+            // A note, a source line or a caption under the table, or a "continued" label over it, is not more of the page's body: the table goes on past it.
+            if (_asideLines is not null && _asideLines.TryGetValue(w.LineId, out bool above) && above == w.Cy > g.T)
             {
                 continue;
             }
