@@ -14,6 +14,9 @@ internal sealed partial class TableDetector
     /// <summary>The same for a regular grid, where it takes less text to be a table.</summary>
     private const double FormSparseInk = 0.2;
 
+    /// <summary>A ruled grid this share of the page or more is a whole page of boxes.</summary>
+    private const double PageForm = 0.4;
+
     /// <summary>The most header rows a table may have.</summary>
     private const int MaxHeaderRows = 4;
 
@@ -378,7 +381,7 @@ internal sealed partial class TableDetector
         {
             // A map, a chart or a diagram drawn with lines and boxes makes grids too: many curves or slanted strokes inside it, or a picture under it, say
             // the lines are not a table's.
-            if (g.Ruled && !g.Recognised && LooksLikeArt(g))
+            if (g.Ruled && !g.Recognised && (LooksLikeArt(g) || LooksLikeKey(g) || TextCrossesGrid(g)))
             {
                 return false;
             }
@@ -523,6 +526,12 @@ internal sealed partial class TableDetector
             return false;
         }
 
+        // A contents list, numbered definitions, the brackets of a caption, equations set in parts, the strip over a journal's first page.
+        if (LooksLikeListing(g, texts, support) || LooksLikeEquations(g, texts) || LooksLikeRunningStrip(g, texts, headerRows, support))
+        {
+            return false;
+        }
+
         // A list: the first column (the last, in right-to-left text) holds markers; or line numbers, one to a line, counting up.
         int markers = 0;
         int first = 0;
@@ -593,7 +602,7 @@ internal sealed partial class TableDetector
     /// sentence-long labels, or most of them start with a field number ("1. Name of ...", "13A. ..."). The cells of a data table hold a word or a number
     /// each, or fill their boxes.
     /// </summary>
-    private static bool LooksLikeForm(Grid g, Dictionary<GridCell, string> texts)
+    private bool LooksLikeForm(Grid g, Dictionary<GridCell, string> texts)
     {
         double area = 0;
         double ink = 0;
@@ -641,7 +650,14 @@ internal sealed partial class TableDetector
         // The boxes of a form have the sizes the questions need, so the grid is ragged: few cells for the rows and columns it is cut into. A regular matrix
         // of text boxes is a table unless its text barely fills them.
         bool ragged = g.Cells.Count <= 0.65 * g.Rows * g.Cols;
-        return texted >= 4 && (ragged ? ink < FormInk * area : ink < FormSparseInk * area) && (sentences >= 0.5 * texted || labelled >= 0.5 * texted);
+        if (texted >= 4 && (ragged ? ink < FormInk * area : ink < FormSparseInk * area) && (sentences >= 0.5 * texted || labelled >= 0.5 * texted))
+        {
+            return true;
+        }
+
+        // A whole page of boxes (a form's page, ruled from margin to margin): most of its cells are numbered fields ("1. Name of ...").
+        bool pageSized = (g.R - g.L) * (g.T - g.B) >= PageForm * _pageH * _frame.Width;
+        return pageSized && labelled >= 5 && labelled >= 0.4 * texted;
     }
 
     /// <summary>"1. Name", "13A. Are", "(2) Date", "a. Source": a field number or letter, a point or bracket, then a word after a space.</summary>
@@ -1271,6 +1287,58 @@ internal sealed partial class TableDetector
             {
                 above.RowSpan = r - above.Row + 1;
                 at[r, 0] = above;
+            }
+        }
+
+
+        // The same for further columns of labels (a group name in the second column over several rows): a column of words that is filled in only some of its
+        // rows, never in a column of figures, whose gaps sit under a filled cell and in rows that have text elsewhere.
+        for (int k = 1; k < g.Cols; k++)
+        {
+            var filled = new List<GridCell>();
+            for (int r = headerRows; r < g.Rows; r++)
+            {
+                if (at[r, k] is { Words.Count: > 0 } c && c.Row == r && c.ColSpan == 1 && !filled.Contains(c))
+                {
+                    filled.Add(c);
+                }
+            }
+
+            // Groups begin at the first body row and each is longer than a row: a column of notes that happen to be set on some rows does not begin there.
+            int body = g.Rows - headerRows;
+            if (filled.Count < 2 || filled.Count > 0.5 * body || at[headerRows, k] is not { Words.Count: > 0 } || filled.Count(static c => c.Words.Any(static w => w.Text.Any(char.IsDigit))) > 0.2 * filled.Count)
+            {
+                continue;
+            }
+
+            for (int r = headerRows + 1; r < g.Rows; r++)
+            {
+                if (at[r, k] is not null)
+                {
+                    continue;
+                }
+
+                GridCell? above = at[r - 1, k];
+                if (above is null || above.Words.Count == 0 || above.ColSpan != 1 || above.Row < headerRows)
+                {
+                    continue;
+                }
+
+                bool other = false;
+                for (int m = 0; m < g.Cols; m++)
+                {
+                    if (m != k && at[r, m] is { Words.Count: > 0 })
+                    {
+                        other = true;
+                        break;
+                    }
+                }
+
+                if (other)
+                {
+                    above.RowSpan = r - above.Row + 1;
+                    at[r, k] = above;
+                }
             }
         }
     }

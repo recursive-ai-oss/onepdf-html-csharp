@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Lists the tables the converter finds on each page of the PDFs of a folder or file list, one CSV row per table, so the share of pages
+       that get a table which is not one can be measured and compared between builds. Not part of the packages. Send build output out of the
+       tree with -p:ArtifactsPath=<dir> or ONEPDF_HTML_ARTIFACTS. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OnePdf.Html.TableScan</RootNamespace>
+    <AssemblyName>OnePdf.Html.TableScan</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1031;CA1305;CA1303;CA1307;CA1308;CA1310;CA1707;CA1812;CA1822;CA1859;CA1861;CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System" />
+    <Using Include="System.Collections.Generic" />
+    <Using Include="System.Globalization" />
+    <Using Include="System.IO" />
+    <Using Include="System.Linq" />
+    <Using Include="System.Text" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RecursiveAI.OnePdf" />
+    <ProjectReference Include="../../src/OnePdf.Html/OnePdf.Html.csproj" />
+  </ItemGroup>
+
+</Project>

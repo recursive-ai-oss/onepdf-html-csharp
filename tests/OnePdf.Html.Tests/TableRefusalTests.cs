@@ -186,4 +186,90 @@ public class TableRefusalTests
         Assert.Equal([6, 3, 6, 6, 5], rows);
         Assert.Matches("<th[^>]*>(<[^>]+>)*커버리 지(<[^>]+>)*</th>", html);
     }
+
+    [Fact]
+    public void ADotLeaderContentsListIsNotATable()
+    {
+        string html = Convert("contents-leaders.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("Method and materials", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NumberedDefinitionsAreNotATable()
+    {
+        string html = Convert("outline-definitions.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("The person in command of a vessel.", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DottedRowNumbersBesideFiguresStillMakeATable()
+    {
+        // The control for the two rules above: the first column counts 1.1, 1.2, 1.3, 2.1, but the other columns are figures.
+        string html = Convert("outline-ids-control.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(6, Count(html, "<tr[ >]"));
+    }
+
+    [Fact]
+    public void TheClosingBracketsOfACourtCaptionAreNotATableColumn()
+    {
+        string html = Convert("pleading-caption.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("Pier Holdings, Ltd.,", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStripOverAJournalsFirstPageIsNotATable()
+    {
+        string html = Convert("header-strip.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("JOURNAL OF HARBOUR STUDIES", html, StringComparison.Ordinal);
+        Assert.Contains("Published 1 August", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheKeyOfAChartIsNotATable()
+    {
+        string html = Convert("chart-legend.pdf");
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains("Growth", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("equation-array.pdf", "The estimates are given")]
+    [InlineData("box-diagram.pdf", "Block diagram of the normaliser")]
+    [InlineData("poem.pdf", "Autumn Song")]
+    public void EquationsDiagramsAndVerseAreNotTables(string name, string text)
+    {
+        string html = Convert(name);
+        Assert.DoesNotContain("<table", html, StringComparison.Ordinal);
+        Assert.Contains(text, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALabelColumnBesideTheFirstOneSpansTheRowsOfItsGroup()
+    {
+        // The class is named once, in the second column, over the three rows of its group.
+        string html = Convert("rowspan-second-column.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Assert.Equal(7, Count(html, "<tr[ >]"));
+        Assert.Equal(2, Count(html, "rowspan=\"3\""));
+        Assert.Matches("rowspan=\"3\"[^>]*>(<[^>]+>)*Mammals", html);
+    }
+
+    [Fact]
+    public void HeaderCellsThatWrapOverSeveralLinesAreOneHeaderRow()
+    {
+        // "1993-1994 / U.S. Market Share / (percent)" and "Percent / Change" are two header cells, not three header rows with empty cells.
+        string html = Convert("wrapped-header-lines.pdf");
+        Assert.Equal(1, Count(html, "<table[ >]"));
+        Match head = Regex.Match(html, "<thead.*?</thead>", RegexOptions.Singleline);
+        Assert.True(head.Success);
+        Assert.Equal(1, Count(head.Value, "<tr[ >]"));
+        Assert.Equal(5, Count(head.Value, "<th[ >]"));
+        Assert.Contains("U.S. Market Share", head.Value, StringComparison.Ordinal);
+        Assert.Contains("Percent Change", Regex.Replace(head.Value, "<[^>]+>", ""), StringComparison.Ordinal);
+    }
 }

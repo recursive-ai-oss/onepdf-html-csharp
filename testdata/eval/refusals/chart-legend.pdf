@@ -1,0 +1,117 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2533 >>
+stream
+BT /F2 14 Tf 1 0 0 1 72 740 Tm (Growth rate by filament temperature) Tj ET
+0.5 w 100 400 m 580 400 l S
+0.5 w 100 400 m 100 700 l S
+0.5 w 110 430 m 126 470 l S
+0.5 w 110 560 m 126 520 l S
+0.5 w 126 467 m 142 523 l S
+0.5 w 126 589 m 142 561 l S
+0.5 w 142 504 m 158 576 l S
+0.5 w 142 618 m 158 602 l S
+0.5 w 158 451 m 174 519 l S
+0.5 w 158 567 m 174 543 l S
+0.5 w 174 488 m 190 572 l S
+0.5 w 174 596 m 190 584 l S
+0.5 w 190 435 m 206 515 l S
+0.5 w 190 625 m 206 525 l S
+0.5 w 206 472 m 222 568 l S
+0.5 w 206 574 m 222 566 l S
+0.5 w 222 509 m 238 511 l S
+0.5 w 222 603 m 238 607 l S
+0.5 w 238 456 m 254 564 l S
+0.5 w 238 632 m 254 548 l S
+0.5 w 254 493 m 270 507 l S
+0.5 w 254 581 m 270 589 l S
+0.5 w 270 440 m 286 560 l S
+0.5 w 270 610 m 286 530 l S
+0.5 w 286 477 m 302 503 l S
+0.5 w 286 639 m 302 571 l S
+0.5 w 302 514 m 318 556 l S
+0.5 w 302 588 m 318 612 l S
+0.5 w 318 461 m 334 499 l S
+0.5 w 318 617 m 334 553 l S
+0.5 w 334 498 m 350 552 l S
+0.5 w 334 566 m 350 594 l S
+0.5 w 350 445 m 366 495 l S
+0.5 w 350 595 m 366 535 l S
+0.5 w 366 482 m 382 548 l S
+0.5 w 366 624 m 382 576 l S
+0.5 w 382 519 m 398 491 l S
+0.5 w 382 573 m 398 617 l S
+0.5 w 398 466 m 414 544 l S
+0.5 w 398 602 m 414 558 l S
+0.5 w 414 503 m 430 487 l S
+0.5 w 414 631 m 430 599 l S
+0.5 w 430 450 m 446 540 l S
+0.5 w 430 580 m 446 540 l S
+0.5 w 446 487 m 462 483 l S
+0.5 w 446 609 m 462 581 l S
+0.5 w 462 434 m 478 536 l S
+0.5 w 462 638 m 478 522 l S
+0.5 w 478 471 m 494 479 l S
+0.5 w 478 587 m 494 563 l S
+0.5 w 494 508 m 510 532 l S
+0.5 w 494 616 m 510 604 l S
+0.5 w 510 455 m 526 475 l S
+0.5 w 510 565 m 526 545 l S
+0.5 w 526 492 m 542 528 l S
+0.5 w 526 594 m 542 586 l S
+0.5 w 542 439 m 558 471 l S
+0.5 w 542 623 m 558 527 l S
+0.5 w 558 476 m 574 524 l S
+0.5 w 558 572 m 574 568 l S
+0.5 w 380 600 m 480 600 l S
+0.5 w 380 582 m 480 582 l S
+0.5 w 380 564 m 480 564 l S
+0.5 w 380 546 m 480 546 l S
+0.5 w 380 600 m 380 546 l S
+0.5 w 410 600 m 410 546 l S
+0.5 w 448 600 m 448 546 l S
+0.5 w 484 600 m 484 546 l S
+0.5 w 384 591 m 406 591 l S
+BT /F1 7 Tf 1 0 0 1 412 587 Tm (H content) Tj ET
+BT /F1 7 Tf 1 0 0 1 449 587 Tm (C) Tj ET
+BT /F1 7 Tf 1 0 0 1 486 587 Tm (\(%\)) Tj ET
+0.5 w 384 573 m 406 573 l S
+BT /F1 7 Tf 1 0 0 1 412 569 Tm (E04) Tj ET
+BT /F1 7 Tf 1 0 0 1 449 569 Tm (gap) Tj ET
+BT /F1 7 Tf 1 0 0 1 486 569 Tm (\(eV\)) Tj ET
+0.5 w 384 555 m 406 555 l S
+BT /F1 7 Tf 1 0 0 1 412 551 Tm (Growth) Tj ET
+BT /F1 7 Tf 1 0 0 1 449 551 Tm (rate) Tj ET
+BT /F1 7 Tf 1 0 0 1 486 551 Tm (\(A/s\)) Tj ET
+BT /F1 9 Tf 1 0 0 1 160 380 Tm (Filament temperature \(C\)) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+3035
+%%EOF
