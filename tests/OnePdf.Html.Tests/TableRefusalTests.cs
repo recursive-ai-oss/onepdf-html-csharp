@@ -241,6 +241,7 @@ public class TableRefusalTests
     [InlineData("equation-array.pdf", "The estimates are given")]
     [InlineData("box-diagram.pdf", "Block diagram of the normaliser")]
     [InlineData("poem.pdf", "Autumn Song")]
+    [InlineData("sparse-frame.pdf", "More running text follows the figure")]
     public void EquationsDiagramsAndVerseAreNotTables(string name, string text)
     {
         string html = Convert(name);

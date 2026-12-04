@@ -156,7 +156,7 @@ internal sealed partial class UntaggedBuilder
 
         // A chart's axis numbers, titles and legend stand just outside its lines: short labels near a drawing are part of it, and a label brings the next one
         // in (an axis title lies beyond the tick numbers). Captions and running text are not labels.
-        List<PdfHtmlTextLine> candidates = [.. a.Text.Blocks.Where(static b => !b.IsTable).SelectMany(static b => b.Lines)
+        List<PdfHtmlTextLine> candidates = [.. a.Text.Blocks.Where(b => !b.IsTable && !IsFurnitureBlock(b)).SelectMany(static b => b.Lines)
             .Where(static l => !l.IsVertical && l.Words.Count is >= 1 and <= 6 && l.Text.Length <= 32 && !CaptionLike(l.Text) && !(l.Words.Count >= 3 && EndsTerminal(l.Text)))];
         foreach (FigureRegion g in result)
         {
@@ -219,6 +219,12 @@ internal sealed partial class UntaggedBuilder
             int prose = 0;
             foreach (PdfHtmlTextBlock block in a.Text.Blocks)
             {
+                // Running heads, feet and page numbers are written once, as page furniture; a drawing that happens to reach them does not carry them too.
+                if (IsFurnitureBlock(block))
+                {
+                    continue;
+                }
+
                 foreach (PdfHtmlTextLine line in block.Lines)
                 {
                     if (Inside(line.Bounds, g.Bounds))
@@ -243,6 +249,20 @@ internal sealed partial class UntaggedBuilder
         }
 
         return kept;
+    }
+
+    /// <summary>True for a block the page flow writes as a running head or foot: the text layer says so, or the document's furniture keys do.</summary>
+    private bool IsFurnitureBlock(PdfHtmlTextBlock block)
+    {
+        if (block.Role is PdfTextRole.Header or PdfTextRole.Footer)
+        {
+            return true;
+        }
+
+        PdfHtmlPageAnalysis a = _p.Analysis;
+        PdfRectangle page = new(0, 0, a.Width, a.Height);
+        return block.Role == PdfTextRole.Body && block.Lines.Count > 0
+            && TextStats.FurnitureKey(block, page, _p.Context.Document.Document.Pages[a.PageIndex].Rotate % 180 != 0) is { } key && _p.Stats.Furniture.Contains(key);
     }
 
     /// <summary>

@@ -422,6 +422,13 @@ internal sealed partial class TableDetector
 
         foreach (char ch in t)
         {
+            // A symbol the font cannot name comes out as the replacement character or a private-use code: in a cell, a piece of a formula set in a symbol font.
+            // (Measured values with a few unnamed symbols in them, such as a number and its uncertainty, are data and stay out.)
+            if ((ch == '\uFFFD' || ch is >= '\uE000' and <= '\uF8FF') && !HasDigitRun(t, 3))
+            {
+                return true;
+            }
+
             if (ch is '=' or '\u2211' or '\u222b' or '\u221a' or '\u2202' or '\u2207' or '\u2208' or '\u2209'
                 or '\u2282' or '\u2283' or '\u2200' or '\u2203' or '\u221e' or '\u2192' or '\u2190')
             {
@@ -436,6 +443,21 @@ internal sealed partial class TableDetector
         }
 
         return t.Length <= 3 && t.All(static ch => ch is '(' or ')' or '[' or ']' or '{' or '}' or ',' or '/' or '^' or ' ' or '\u2212');
+    }
+
+    private static bool HasDigitRun(string t, int length)
+    {
+        int run = 0;
+        foreach (char ch in t)
+        {
+            run = char.IsAsciiDigit(ch) ? run + 1 : 0;
+            if (run >= length)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasWordOfLetters(string t, int length)

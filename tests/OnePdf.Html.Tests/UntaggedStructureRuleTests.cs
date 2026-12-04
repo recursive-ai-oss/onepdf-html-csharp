@@ -215,6 +215,36 @@ public class UntaggedStructureRuleTests
         Assert.Contains(paragraphs, static p => p.Contains("A paragraph of plain running text", StringComparison.Ordinal) && p.Contains("short of it, which is what the measure", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void NumberedItemsSetInBlocksOfTheirOwnAreStillNumberedItemsWhenTheNeighbourStandsAtTheSameMargin()
+    {
+        // Items 1 to 4 are separated by displays, so each is a block of its own; items 2 and 4 would be paragraphs if only a list of several items counted.
+        var t = new List<StyleText>(ProseAt(740));
+        string[] items = ["Let the sets A and B be finite, with n elements and m elements.", "For any sets A and B the inclusion gives the bound.", "The identity mapping of any set A is a bijection onto A.", "The composition of two such functions is again one."];
+        for (int i = 0; i < items.Length; i++)
+        {
+            t.Add(new StyleText(72, 560 - (i * 70), 10, "Helvetica", (i + 1) + ". " + items[i]));
+            t.Add(new StyleText(200, 540 - (i * 70), 10, "Helvetica", "x = y + z"));
+        }
+
+        string html = Convert(StylePdf.Build([new StylePage([.. t])]));
+        Assert.Equal(4, Regex.Count(html, "<li[ >]"));
+        Assert.DoesNotContain("2. For any sets", Paragraphs(html), StringComparison.Ordinal);
+        Assert.DoesNotContain("4. The composition", Paragraphs(html), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANumberedParagraphWithNoNeighbourInTheSameMarginStaysAParagraph()
+    {
+        var t = new List<StyleText>(ProseAt(740))
+        {
+            new(72, 560, 10, "Helvetica", "3. This paragraph begins with a number and stands alone on the page."),
+        };
+        string html = Convert(StylePdf.Build([new StylePage([.. t])]));
+        Assert.Equal(0, Regex.Count(html, "<li[ >]"));
+        Assert.Contains("3. This paragraph begins with a number", Paragraphs(html), StringComparison.Ordinal);
+    }
+
     private static string LetterheadDocument(bool picture)
     {
         var pages = new List<StylePage>();

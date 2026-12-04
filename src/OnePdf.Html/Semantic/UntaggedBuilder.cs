@@ -1063,6 +1063,46 @@ internal sealed partial class UntaggedBuilder
     private bool LettersAcrossPages(Marker m) =>
         m.Style == 'a' && m.Text.Length == 2 && (_p.Stats.LetterLabels.Contains((char)(m.Text[0] - 1)) || _p.Stats.LetterLabels.Contains((char)(m.Text[0] + 1)));
 
+    private List<(int Value, double Left)>? _pageNumbers;
+
+    /// <summary>
+    /// True when the page also holds the number before or after this one, opening a line at the same margin: the items of one numbered list that a page
+    /// layout set in blocks of their own (a reference list cut by figures, steps separated by displays). A number with no such neighbour is more likely
+    /// a paragraph that starts with a number.
+    /// </summary>
+    private bool NumbersBesideEachOther(Marker m)
+    {
+        if (m.Style != '1')
+        {
+            return false;
+        }
+
+        if (_pageNumbers is null)
+        {
+            _pageNumbers = [];
+            foreach (PdfHtmlTextBlock b in _blocks)
+            {
+                foreach (PdfHtmlTextLine l in b.Lines)
+                {
+                    if (StartsWithMarker(l, out Marker? mk) && mk is { Style: '1' })
+                    {
+                        _pageNumbers.Add((mk.Value, mk.Left));
+                    }
+                }
+            }
+        }
+
+        foreach ((int value, double left) in _pageNumbers)
+        {
+            if ((value == m.Value - 1 || value == m.Value + 1) && Math.Abs(left - m.Left) <= 3)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private HashSet<(char Style, int Value)>? _pageMarkers;
 
     /// <summary>
@@ -1317,7 +1357,7 @@ internal sealed partial class UntaggedBuilder
                 stack.Push((n, k));
             }
 
-            if (n.Tag == "ol" && n.Kids.Count == 1 && markers.TryGetValue(n.Kids[0], out Marker? m) && (m.Value != 1 || m.Style != '1') && !LettersAcrossPages(m))
+            if (n.Tag == "ol" && n.Kids.Count == 1 && markers.TryGetValue(n.Kids[0], out Marker? m) && (m.Value != 1 || m.Style != '1') && !LettersAcrossPages(m) && !NumbersBesideEachOther(m))
             {
                 SNode li = n.Kids[0];
                 n.Tag = "div";
