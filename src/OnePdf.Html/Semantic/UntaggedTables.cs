@@ -10,7 +10,9 @@ internal sealed partial class UntaggedBuilder
     /// <c>th scope=row</c>, the rest in <c>tbody</c>, spans as attributes. The cell text goes through the same run builder as paragraphs, so links and
     /// emphasis inside cells are kept.
     /// </summary>
-    private void AddTable(PdfHtmlTable t)
+    private void AddTable(PdfHtmlTable t) => FlowAdd(BuildTable(t), t.Bounds);
+
+    private SNode BuildTable(PdfHtmlTable t)
     {
         var table = new SNode("table") { Table = t };
         if (t.IsRightToLeft)
@@ -75,7 +77,7 @@ internal sealed partial class UntaggedBuilder
             table.Kids.Add(body);
         }
 
-        FlowAdd(table, t.Bounds);
+        return table;
     }
 
     /// <summary>The words of a cell as lines: a new line starts where the next word is no longer on the baseline of the last.</summary>

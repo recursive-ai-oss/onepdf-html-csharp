@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "hs-caption-two-columns",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quarterly results"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Local agencies reported that demand for the service had grown steadily over the last three years. Funding for the first year came from a grant, and the remainder was raised by the partner organisations. Funding for the first year came from a grant, and the remainder was raised by the partner organisations. Several problems appeared during the first months, most of them caused by delays in delivery."
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "A short survey of residents showed that most of them used the route at least once a week. A short survey of residents showed that most of them used the route at least once a week. The final report sets out what was learned and what the next steps should be. The final report sets out what was learned and what the next steps should be. The results were compared with those of earlier studies, which had used a smaller sample. Funding for the first year came from a grant, and the remainder was raised by the partner organisations. The committee reviewed the proposal at its spring meeting and asked for a revised budget. Several problems appeared during the first months, most of them caused by delays in delivery."
+          }
+        ]
+      },
+      {
+        "role": "Figure",
+        "attrs": {
+          "alt": "A chart of the weekly ridership"
+        }
+      },
+      {
+        "role": "Caption",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Figure 1. Weekly ridership by route, measured at the three main stops over the first year of the service."
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Funding for the first year came from a grant, and the remainder was raised by the partner organisations. The results were compared with those of earlier studies, which had used a smaller sample. The results were compared with those of earlier studies, which had used a smaller sample. Several problems appeared during the first months, most of them caused by delays in delivery."
+          }
+        ]
+      }
+    ]
+  }
+}

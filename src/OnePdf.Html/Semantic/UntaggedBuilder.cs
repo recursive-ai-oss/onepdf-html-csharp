@@ -241,12 +241,17 @@ internal sealed partial class UntaggedBuilder
             items = SplitSpanningColumns(items.ToList());
         }
 
+        bool first = true;
+        bool topIsAlone = false;
+        PdfHtmlTextLine? topLine = null;
+        SNode? topNode = null;
         foreach ((object item, int order) in items)
         {
             _currentOrder = order;
             c.CancellationToken.ThrowIfCancellationRequested();
             if (item is PdfHtmlTable table)
             {
+                first = false;
                 AddTable(table);
                 continue;
             }
@@ -287,9 +292,19 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
+            // The first text of the page, when it is one line on its own, may be the single row of a table that began on the page before.
+            bool candidate = first && !_textOnly && !furniture && block.Lines.Count == 1 && block.Lines[0].Words.Count >= 2 && !block.Lines[0].IsVertical && IsAtTop(block, page, out topIsAlone);
+            first = false;
+            int flowBefore = _flow.Count;
             foreach (PdfHtmlTextBlock part in _textOnly ? [block] : SplitByFormBoxes(block))
             {
                 AddBlock(part, furniture);
+            }
+
+            if (candidate && _flow.Count == flowBefore + 1 && _flow[^1].Node.Tag == "p")
+            {
+                topLine = block.Lines[0];
+                topNode = _flow[^1].Node;
             }
         }
 
@@ -328,8 +343,43 @@ internal sealed partial class UntaggedBuilder
         }
 
         _p.ReportUnplacedLinks();
+        if (topLine is not null && topNode is not null && _flow.Any(f => ReferenceEquals(f.Node, topNode)))
+        {
+            _page.TopLine = new TopLine(topNode, topLine.Words, topIsAlone, BuildTable);
+        }
 
         return _page;
+    }
+
+    /// <summary>No other text of the page, apart from running heads, stands higher than the block's line: the line is at the top of the page. <paramref name="alone"/> says that none stands below it either.</summary>
+    private bool IsAtTop(PdfHtmlTextBlock block, PdfRectangle page, out bool alone)
+    {
+        alone = true;
+        PdfHtmlTextLine line = block.Lines[0];
+        double size = Math.Max(line.Words.Max(static w => w.FontSize), 1);
+        bool turned = _p.Context.Document.Document.Pages[_p.Analysis.PageIndex].Rotate % 180 != 0;
+        foreach (PdfHtmlTextBlock other in _p.Analysis.Text.Blocks)
+        {
+            if (ReferenceEquals(other, block) || other.Lines.Count == 0 || other.Role != PdfTextRole.Body)
+            {
+                continue;
+            }
+
+            if (TextStats.FurnitureKey(other, page, turned) is { } key && _p.Stats.Furniture.Contains(key))
+            {
+                continue;
+            }
+
+            if (other.Bounds.Top > line.Bounds.Top + (0.5 * size))
+            {
+                return false;
+            }
+
+            // Text below the line as well: the table, if it goes on, goes on past the line.
+            alone &= other.Bounds.Top < line.Bounds.Bottom;
+        }
+
+        return true;
     }
 
     /// <summary>

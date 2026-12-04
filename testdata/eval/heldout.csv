@@ -8,11 +8,16 @@ table-beside-text,heldout/h-beside-ar.pdf,heldout/h-beside-ar.truth.json
 table-beside-text,heldout/h-beside-en.pdf,heldout/h-beside-en.truth.json
 table-beside-text,heldout/h-beside-ru.pdf,heldout/h-beside-ru.truth.json
 table-continued,heldout/h-cont-ar-zebra-once.pdf,heldout/h-cont-ar-zebra-once.truth.json
+table-continued,heldout/h-cont-de-headerrule-lonerow.pdf,heldout/h-cont-de-headerrule-lonerow.truth.json
 table-continued,heldout/h-cont-de-none-once.pdf,heldout/h-cont-de-none-once.truth.json
 table-continued,heldout/h-cont-en-full-head.pdf,heldout/h-cont-en-full-head.truth.json
+table-continued,heldout/h-cont-en-full-lonerow.pdf,heldout/h-cont-en-full-lonerow.truth.json
+table-continued,heldout/h-cont-en-none-lonerow.pdf,heldout/h-cont-en-none-lonerow.truth.json
 table-continued,heldout/h-cont-en-none-once.pdf,heldout/h-cont-en-none-once.truth.json
+table-continued,heldout/h-cont-en-rowrules-lonerow-head.pdf,heldout/h-cont-en-rowrules-lonerow-head.truth.json
 table-continued,heldout/h-cont-ja-rowrules-head.pdf,heldout/h-cont-ja-rowrules-head.truth.json
 table-continued,heldout/h-cont-ru-headerrule-head.pdf,heldout/h-cont-ru-headerrule-head.truth.json
+table-continued,heldout/h-cont-ru-zebra-lonerow.pdf,heldout/h-cont-ru-zebra-lonerow.truth.json
 table-ruled,heldout/h-de-full.pdf,heldout/h-de-full.truth.json
 table-partly-ruled,heldout/h-de-headerrule.pdf,heldout/h-de-headerrule.truth.json
 table-unruled,heldout/h-de-none.pdf,heldout/h-de-none.truth.json
@@ -78,3 +83,8 @@ not-a-table,heldout/hn-ja-keyvalue.pdf,heldout/hn-ja-keyvalue.truth.json
 not-a-table,heldout/hn-ja-toc.pdf,heldout/hn-ja-toc.truth.json
 not-a-table,heldout/hn-ru-keyvalue.pdf,heldout/hn-ru-keyvalue.truth.json
 not-a-table,heldout/hn-ru-toc.pdf,heldout/hn-ru-toc.truth.json
+structure,heldout/hs-arrow-bullets-right.pdf,heldout/hs-arrow-bullets-right.truth.json
+structure,heldout/hs-caption-two-columns.pdf,heldout/hs-caption-two-columns.truth.json
+structure,heldout/hs-letterhead.pdf,heldout/hs-letterhead.truth.json
+structure,heldout/hs-nested-sizes-dot.pdf,heldout/hs-nested-sizes-dot.truth.json
+structure,heldout/hs-nested-sizes-round.pdf,heldout/hs-nested-sizes-round.truth.json

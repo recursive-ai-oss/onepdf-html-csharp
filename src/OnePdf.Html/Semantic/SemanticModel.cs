@@ -155,4 +155,24 @@ internal sealed class SPage
 
     /// <summary>Style rules (web font faces) that the page's text refers to; written at the start of the page.</summary>
     internal string FontCss { get; set; } = string.Empty;
+
+    /// <summary>The first line of the page's text when it stands alone in a paragraph at the top of the page, so the join can read it as a row of the table above.</summary>
+    internal TopLine? TopLine { get; set; }
+}
+
+/// <summary>
+/// The first line of a page, kept for the page join: a table that goes on with a single row has no table of its own on the later page, so the row is read
+/// there as a paragraph. <see cref="Build"/> writes the row the way the page's tables are written.
+/// </summary>
+internal sealed class TopLine(SNode node, IReadOnlyList<PdfHtmlTextWord> words, bool alone, Func<PdfHtmlTable, SNode> build)
+{
+    /// <summary>The paragraph the line was written as.</summary>
+    internal SNode Node { get; } = node;
+
+    internal IReadOnlyList<PdfHtmlTextWord> Words { get; } = words;
+
+    /// <summary>Nothing but running heads and feet stands on the page besides the line, so a table the row belongs to may go on after it.</summary>
+    internal bool Alone { get; } = alone;
+
+    internal Func<PdfHtmlTable, SNode> Build { get; } = build;
 }

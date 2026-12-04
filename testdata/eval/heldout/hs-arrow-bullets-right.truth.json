@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "name": "hs-arrow-bullets-right",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quarterly results"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "The results were compared with those of earlier studies, which had used a smaller sample. The committee reviewed the proposal at its spring meeting and asked for a revised budget. The committee reviewed the proposal at its spring meeting and asked for a revised budget. Staff members were trained in the new procedures before the pilot began in the autumn. The results were compared with those of earlier studies, which had used a smaller sample."
+          }
+        ]
+      },
+      {
+        "role": "L",
+        "attrs": {
+          "ordered": "false"
+        },
+        "children": [
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Funding for the first year came from a grant, and the remainder was raised by the partner organisations."
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Staff members were trained in the new procedures before the pilot began in the autumn."
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "The results were compared with those of earlier studies, which had used a smaller sample."
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Several problems appeared during the first months, most of them caused by delays in delivery."
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "The final report sets out what was learned and what the next steps should be."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Funding for the first year came from a grant, and the remainder was raised by the partner organisations. Several problems appeared during the first months, most of them caused by delays in delivery. The committee reviewed the proposal at its spring meeting and asked for a revised budget."
+          }
+        ]
+      }
+    ]
+  }
+}

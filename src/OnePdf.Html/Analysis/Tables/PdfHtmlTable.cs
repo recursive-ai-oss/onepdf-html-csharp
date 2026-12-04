@@ -192,6 +192,97 @@ public static class PdfHtmlTables
     }
 
     /// <summary>
+    /// A single line at the top of a page, read as one row that goes on <paramref name="previous"/>, the table the page before ends with. A page with one row
+    /// of a table has no table of its own to be recognised in (a grid needs two rows), so the row is found from the columns of the table above: every word
+    /// must stand in one column, at least two columns must hold words, the words of neighbouring columns must be a cell gap apart, and the result must be
+    /// accepted by <see cref="Continues"/>, which compares the cells' positions with the columns. Text that merely lies across the columns is no row.
+    /// </summary>
+    /// <param name="previous">The last table of the earlier page.</param>
+    /// <param name="words">The words of the line, in reading order, in page space.</param>
+    /// <param name="atPageBottom">Nothing but running feet stands below the line, so the table may go on on the next page.</param>
+    /// <returns>A one-row table at the top of its page, or null when the line is not a row of <paramref name="previous"/>.</returns>
+    internal static PdfHtmlTable? LoneRow(PdfHtmlTable previous, IReadOnlyList<PdfHtmlTextWord> words, bool atPageBottom)
+    {
+        // The columns of a right-to-left table and of a turned one are in another frame; their rows are left to the table finder.
+        if (words.Count < 2 || !previous.AtPageBottom || previous.IsRightToLeft || previous.Turn != 0 || previous.ColumnCount < 2 || previous.Columns.Count != previous.ColumnCount)
+        {
+            return null;
+        }
+
+        int columns = previous.ColumnCount;
+        var cellWords = new List<PdfHtmlTextWord>?[columns];
+        double size = 0;
+        foreach (PdfHtmlTextWord w in words)
+        {
+            double cx = (w.Bounds.Left + w.Bounds.Right) / 2;
+            int at = -1;
+            for (int i = 0; i < columns; i++)
+            {
+                if (cx >= previous.Columns[i].Left - 1 && cx <= previous.Columns[i].Right + 1)
+                {
+                    if (at >= 0)
+                    {
+                        return null;
+                    }
+
+                    at = i;
+                }
+            }
+
+            if (at < 0)
+            {
+                return null;
+            }
+
+            (cellWords[at] ??= []).Add(w);
+            size = Math.Max(size, w.FontSize);
+        }
+
+        int filled = 0;
+        double lastRight = double.NegativeInfinity;
+        for (int i = 0; i < columns; i++)
+        {
+            if (cellWords[i] is not { Count: > 0 } list)
+            {
+                continue;
+            }
+
+            filled++;
+            // Two cells are a cell gap apart; words of one phrase that happen to stand in two columns are not two cells.
+            if (lastRight > double.NegativeInfinity && list.Min(static w => w.Bounds.Left) - lastRight < 0.75 * size)
+            {
+                return null;
+            }
+
+            lastRight = list.Max(static w => w.Bounds.Right);
+        }
+
+        if (filled < 2 || filled * 2 < columns)
+        {
+            return null;
+        }
+
+        var cells = new List<PdfHtmlTableCell>(columns);
+        var extents = new (double Left, double Right)[columns];
+        double bottom = words.Min(static w => w.Bounds.Bottom);
+        double top = words.Max(static w => w.Bounds.Top);
+        for (int i = 0; i < columns; i++)
+        {
+            List<PdfHtmlTextWord>? list = cellWords[i];
+            // A ruled grid's cells are the boxes of the grid, whatever the text inside them does; the words only tell which boxes are filled.
+            bool own = list is { Count: > 0 } && !previous.IsRuled;
+            double l = own ? list!.Min(static w => w.Bounds.Left) : previous.Columns[i].Left;
+            double r = own ? list!.Max(static w => w.Bounds.Right) : previous.Columns[i].Right;
+            extents[i] = (l, r);
+            cells.Add(new PdfHtmlTableCell(0, i, 1, 1, new PdfRectangle(l, bottom, r, top), false, list is null ? string.Empty : string.Join(' ', list.Select(static w => w.Text)), list ?? []));
+        }
+
+        // Empty columns keep the earlier table's extent, so that only the columns with words are compared with it.
+        var row = new PdfHtmlTable(new PdfRectangle(extents.Min(static e => e.Left), bottom, extents.Max(static e => e.Right), top), 1, columns, cells, 0, 0, previous.IsRuled, false, extents, true, atPageBottom);
+        return Continues(previous, row, out _) ? row : null;
+    }
+
+    /// <summary>
     /// The row of <paramref name="next"/> that goes on the last row of <paramref name="previous"/>, or -1. A row cut by a page break leaves a first row on the
     /// next page whose first column is empty and whose other text sits under cells of the last row that already have text. Rows that span rows are left alone.
     /// </summary>
