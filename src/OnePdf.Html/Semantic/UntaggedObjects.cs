@@ -77,8 +77,63 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
+            if (TryNest(a, b))
+            {
+                a.Bounds = Union(a.Bounds, b.Bounds);
+                _flow.RemoveAt(i + 1);
+                continue;
+            }
+
             i++;
         }
+    }
+
+    /// <summary>
+    /// A list that stands right under another and is indented past its bullets is the sub-list of that list's last item: the extraction cuts a slide's
+    /// large bullets and the small ones under them into blocks of their own, each of which came out as a list of one. The item it joins is the deepest
+    /// last item whose own bullet stands left of the new list.
+    /// </summary>
+    private bool TryNest(Flow a, Flow b)
+    {
+        if (a.Node.Tag is not ("ul" or "ol") || b.Node.Tag is not ("ul" or "ol") || a.Tail is not null || b.Tail is not null || a.Node.Kids.Count == 0)
+        {
+            return false;
+        }
+
+        double indent = b.Node.Left - a.Node.Left;
+        if (indent <= 3 || indent > Body * 8 || a.Bounds.Bottom - b.Bounds.Top >= Body * 2.5 || b.Bounds.Top > a.Bounds.Bottom + Body * 0.5)
+        {
+            return false;
+        }
+
+        SNode list = a.Node;
+        SNode host = list.Kids[^1];
+        for (int depth = 0; depth < 64; depth++)
+        {
+            host = list.Kids[^1];
+            if (host.Kids.Count > 1 && host.Kids[^1] is { Tag: "ul" or "ol" } sub && sub.Kids.Count > 0)
+            {
+                double subLeft = ListLeft(sub, _markers);
+                if (subLeft + 3 < b.Node.Left)
+                {
+                    list = sub;
+                    continue;
+                }
+
+                // At the sub-list's own indent: more of that list (the extraction cut it into blocks), not a list in a list.
+                if (Math.Abs(subLeft - b.Node.Left) <= 3 && sub.Tag == b.Node.Tag && (sub.Tag == "ul" || ListContinues(sub, b.Node)))
+                {
+                    sub.Kids.AddRange(b.Node.Kids);
+                    sub.NextNumber = b.Node.NextNumber;
+                    return true;
+                }
+            }
+
+            break;
+        }
+
+        host.Kids.Add(b.Node);
+        return true;
     }
 
     private static double TailLeft(Flow f) => f.Tail is { } t ? t.Left : f.Node.Left;
@@ -202,7 +257,9 @@ internal sealed partial class UntaggedBuilder
             bool tight = !a.Node.Entry && !b.Node.Entry && a.Node.OpenEnd && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.5
                 && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 0.6 && b.Node.Runs is { Count: > 0 } && SameLook(a.Node, b.Node)
                 // The first piece reaches as far as the second: a short line that was ended on purpose (a title's) is not cut text.
-                && a.Node.Right >= b.Node.Right - a.Node.Size * 1.5;
+                && a.Node.Right >= b.Node.Right - a.Node.Size * 1.5
+                // A piece cut from running text reaches most of the width that running text does; a short line (one of a centred list of names) was ended on purpose.
+                && (_p.Stats.BodyMeasure <= 0 || a.Bounds.Right - a.Bounds.Left >= _p.Stats.BodyMeasure * 0.6);
             if (a.Node.Tag == "p" && b.Node.Tag == "p" && (Continues(a.Node, b.Node) && b.Node.LowerStart || tight))
             {
                 RunBuilder.Append(a.Node.Runs!, b.Node.Runs!);
@@ -223,8 +280,39 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
+            // The wrapped end of a list item that the extraction cut into a block of its own: right under the item, indented past its bullet, the item not
+            // finished, and the same type size.
+            if (a.Node.Tag is "ul" or "ol" && b.Node.Tag == "p" && !b.Node.Entry && b.Node.Runs is { Count: > 0 } && LastItem(a.Node) is { } li && _markers.TryGetValue(li, out Marker? lm)
+                && li.Kids.Count > 0 && li.Kids[0] is { Runs: { Count: > 0 } liRuns } liText && li.Kids.Count == 1 && !EndsTerminal(RunBuilder.PlainText(liRuns))
+                && b.Node.Left > lm.Left + b.Node.Size * 0.5 && Math.Abs(b.Node.Size - li.Size) <= Math.Max(0.8, li.Size * 0.06)
+                && a.Bounds.Bottom - b.Bounds.Top is var itemGap && itemGap > -b.Node.Size * 0.3 && itemGap < b.Node.Size * 0.9 && b.Node.Right - b.Node.Left < (a.Bounds.Right - lm.Left))
+            {
+                RunBuilder.Append(liText.Runs!, b.Node.Runs);
+                a.Bounds = Union(a.Bounds, b.Bounds);
+                _flow.RemoveAt(i + 1);
+                continue;
+            }
+
             i++;
         }
+    }
+
+    private static SNode? LastItem(SNode list)
+    {
+        SNode node = list;
+        for (int depth = 0; depth < 64 && node.Kids.Count > 0; depth++)
+        {
+            SNode li = node.Kids[^1];
+            if (li.Kids.Count > 1 && li.Kids[^1].Tag is "ul" or "ol")
+            {
+                node = li.Kids[^1];
+                continue;
+            }
+
+            return li;
+        }
+
+        return null;
     }
 
     /// <summary>The text node of the last item of a list, however deeply the last item's own sublists nest.</summary>
@@ -327,6 +415,164 @@ internal sealed partial class UntaggedBuilder
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// Rows of two columns of running text that the text layer read across, one row per block (the left column's paragraph and, level with it, a figure's
+    /// caption in the right column): at least four rows in a row whose columns start at the same places, with at least a fifth of each column's cells not ending
+    /// a sentence (wrapped lines, where a form's label and value, or a list of entries, end where they end). Each column becomes a block of its own: the left
+    /// column first, the right one after the blocks that go on in the left column right below the rows.
+    /// </summary>
+    private static List<(object Item, int Order)> SplitSpanningColumns(List<(object Item, int Order)> items)
+    {
+        const int MinRows = 4;
+        List<(object Item, int Order)>? result = null;
+        int i = 0;
+        int copied = 0;
+        while (i < items.Count)
+        {
+            if (!TryRows(items, i, MinRows, out int end, out double gutter, out List<List<PdfHtmlTextWord>> left, out List<List<PdfHtmlTextWord>> right, out PdfHtmlTextBlock first))
+            {
+                i++;
+                continue;
+            }
+
+            result ??= new List<(object, int)>(items.Count + 2);
+            for (; copied < i; copied++)
+            {
+                result.Add(items[copied]);
+            }
+
+            PdfHtmlTextBlock lb = ColumnBlock(left, first);
+            PdfHtmlTextBlock rb = ColumnBlock(right, first);
+            int order = items[i].Order;
+            result.Add((lb, order));
+            // The left column goes on, below the rows, in the blocks that stay left of the gutter.
+            int k = end;
+            while (k < items.Count && items[k].Item is PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 } nb && nb.Role == first.Role && nb.Bounds.Right <= gutter + 1
+                && nb.Bounds.Left >= lb.Bounds.Left - 3 && nb.Bounds.Top <= lb.Bounds.Bottom + 3)
+            {
+                result.Add(items[k]);
+                k++;
+            }
+
+            result.Add((rb, order));
+            copied = k;
+            i = k;
+        }
+
+        if (result is null)
+        {
+            return items;
+        }
+
+        for (; copied < items.Count; copied++)
+        {
+            result.Add(items[copied]);
+        }
+
+        return result;
+    }
+
+    private static PdfHtmlTextBlock ColumnBlock(List<List<PdfHtmlTextWord>> cells, PdfHtmlTextBlock like)
+    {
+        var lines = new List<PdfHtmlTextLine>(cells.Count);
+        foreach (List<PdfHtmlTextWord> w in cells)
+        {
+            lines.Add(new PdfHtmlTextLine(w, Bounds(w), PdfTextDirection.LeftToRight, false));
+        }
+
+        return new PdfHtmlTextBlock(lines, Bounds(lines.Select(static l => l.Bounds)), like.Role, false) { Kind = like.Kind };
+    }
+
+    private static bool TryRows(List<(object Item, int Order)> items, int start, int minRows, out int end, out double gutter, out List<List<PdfHtmlTextWord>> left, out List<List<PdfHtmlTextWord>> right, out PdfHtmlTextBlock first)
+    {
+        end = start;
+        gutter = 0;
+        left = [];
+        right = [];
+        first = null!;
+        var rows = new List<List<List<PdfHtmlTextWord>>>();
+        PdfHtmlTextLine? prev = null;
+        int k = start;
+        for (; k < items.Count; k++)
+        {
+            if (items[k].Item is not PdfHtmlTextBlock { IsTable: false, Lines.Count: > 0 })
+            {
+                break;
+            }
+
+            var block = (PdfHtmlTextBlock)items[k].Item;
+            if (k > start && block.Role != ((PdfHtmlTextBlock)items[start].Item).Role)
+            {
+                break;
+            }
+
+            bool ok = true;
+            var added = new List<List<List<PdfHtmlTextWord>>>();
+            foreach (PdfHtmlTextLine line in block.Lines)
+            {
+                if (line.IsVertical || line.Direction != PdfTextDirection.LeftToRight || line.Words.Count < 2)
+                {
+                    ok = false;
+                    break;
+                }
+
+                List<List<PdfHtmlTextWord>> cells = CellsOf(line);
+                double size = Math.Max(cells[0][0].FontSize, 1);
+                if (cells.Count != 2 || cells[0].Count < 2 || cells[1].Count < 2 || prev is not null && (prev.Bounds.Bottom - line.Bounds.Top > size * 1.3 || line.Bounds.Top > prev.Bounds.Bottom + size * 0.3)
+                    || added.Count + rows.Count > 0 && !Aligned((rows.Count > 0 ? rows[^1] : added[^1]), cells))
+                {
+                    ok = false;
+                    break;
+                }
+
+                added.Add(cells);
+                prev = line;
+            }
+
+            if (!ok)
+            {
+                break;
+            }
+
+            rows.AddRange(added);
+        }
+
+        if (rows.Count < minRows)
+        {
+            return false;
+        }
+
+        // Running text in both columns: wrapped lines rarely end a sentence, entries and label-value rows always do or hold numbers.
+        int openLeft = 0;
+        int openRight = 0;
+        double leftEdge = double.MinValue;
+        double rightStart = double.MaxValue;
+        foreach (List<List<PdfHtmlTextWord>> row in rows)
+        {
+            openLeft += EndsTerminal(row[0][^1].Text) ? 0 : 1;
+            openRight += EndsTerminal(row[1][^1].Text) ? 0 : 1;
+            leftEdge = Math.Max(leftEdge, row[0].Max(static w => w.Bounds.Right));
+            rightStart = Math.Min(rightStart, row[1].Min(static w => w.Bounds.Left));
+        }
+
+        if (openLeft * 5 < rows.Count || openRight * 5 < rows.Count || rows.Any(static r => r[0].Count + r[1].Count < 5) || HasNumberColumn(rows, 0, rows.Count, 2))
+        {
+            return false;
+        }
+
+        end = k;
+        gutter = leftEdge;
+        first = (PdfHtmlTextBlock)items[start].Item;
+        foreach (List<List<PdfHtmlTextWord>> row in rows)
+        {
+            left.Add(row[0]);
+            right.Add(row[1]);
+        }
+
+        _ = rightStart;
+        return true;
     }
 
     /// <summary>
@@ -684,14 +930,25 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
-            int at = InsertIndex(im.Bounds);
+            if (!IsSlidePage() && im.Image.Stream?.Reference is { } rf && c.Document.Facts.IsRepeatedImage(rf.Number))
+            {
+                // The same picture on most pages of a document is its letterhead, banner or badge: shown, but not a figure of the text. (A slide deck repeats the
+                // pictures of its master on every slide; those are left as figures, as the producers of such decks tag them.)
+                var decor = new SNode("div");
+                decor.Set("class", "decoration").Set("aria-hidden", "true");
+                decor.Kids.Add(fig);
+                _flow.Insert(InsertIndex(im.Bounds), new Flow(decor, im.Bounds));
+                continue;
+            }
+
+            int at = CaptionAnchor(im.Bounds) is var ca1 and >= 0 ? ca1 : InsertIndex(im.Bounds);
             _flow.Insert(at, new Flow(fig, im.Bounds));
             AttachCaption(at);
         }
 
         foreach (FigureRegion g in _figures)
         {
-            int at = InsertIndex(g.Bounds);
+            int at = CaptionAnchor(g.Bounds) is var ca2 and >= 0 ? ca2 : InsertIndex(g.Bounds);
             _flow.Insert(at, new Flow(g.Node!, g.Bounds));
             AttachCaption(at);
             if (g.Node!.Kids.Find(static k => k.Tag == "span") is { Runs: { Count: > 0 } labels })
@@ -738,6 +995,42 @@ internal sealed partial class UntaggedBuilder
     /// Where an object that has a place on the page goes in the reading order: after the last item above it in its own column, else before the first item
     /// below it in that column, else by height among all items.
     /// </summary>
+    /// <summary>
+    /// Where a picture goes when a caption stands right under or over it, across the picture's width: next to that caption, wherever the page's reading order
+    /// put the caption (a caption in a column beside the text it is level with is read after that text), so that it can be attached; -1 when there is none.
+    /// </summary>
+    private int CaptionAnchor(PdfRectangle b)
+    {
+        for (int j = 0; j < _flow.Count; j++)
+        {
+            Flow cand = _flow[j];
+            if (cand.Node.Tag != "p" || cand.Node.Runs is not { Count: > 0 } runs || !CaptionLike(RunBuilder.PlainText(runs)))
+            {
+                continue;
+            }
+
+            double overlap = Math.Min(cand.Bounds.Right, b.Right) - Math.Max(cand.Bounds.Left, b.Left);
+            if (overlap < (cand.Bounds.Right - cand.Bounds.Left) * 0.6 || overlap < (b.Right - b.Left) * 0.3)
+            {
+                continue;
+            }
+
+            double below = b.Bottom - cand.Bounds.Top;
+            double above = cand.Bounds.Bottom - b.Top;
+            if (below >= -Body * 0.5 && below <= Body * 3)
+            {
+                return j;
+            }
+
+            if (above >= -Body * 0.5 && above <= Body * 3)
+            {
+                return j + 1;
+            }
+        }
+
+        return -1;
+    }
+
     private int InsertIndex(PdfRectangle b)
     {
         double tol = Math.Max(2, Body * 0.5);

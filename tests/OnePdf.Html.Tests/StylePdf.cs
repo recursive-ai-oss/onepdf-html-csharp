@@ -6,8 +6,8 @@ namespace OnePdf.Html.Tests;
 /// <summary>A piece of text on a generated page: where it starts, its size, its font (a Helvetica, Courier or Times face by name) and the text.</summary>
 internal sealed record StyleText(double X, double Y, double Size, string Font, string Text);
 
-/// <summary>A picture on a generated page: a 2x2 grey image drawn in the box.</summary>
-internal sealed record StyleImage(double X, double Y, double W, double H);
+/// <summary>A picture on a generated page: a 2x2 grey image drawn in the box. <paramref name="Other"/> draws a second image object instead of the shared one.</summary>
+internal sealed record StyleImage(double X, double Y, double W, double H, bool Other = false);
 
 /// <summary>A generated page: text, pictures and link annotations (see <see cref="MiniLink"/>).</summary>
 internal sealed record StylePage(StyleText[] Texts, StyleImage[]? Images = null, MiniLink[]? Links = null);
@@ -44,6 +44,7 @@ internal static class StylePdf
             next += 2 + (pages[p].Links?.Length ?? 0);
         }
 
+        int otherImage = next + (outline is { Length: > 0 } ? 1 + outline.Length : 0);
         string fontRes = string.Join(' ', Fonts.Select((_, i) => $"/F{i + 1} {3 + i} 0 R"));
         for (int p = 0; p < pages.Length; p++)
         {
@@ -62,7 +63,7 @@ internal static class StylePdf
 
             foreach (StyleImage im in pages[p].Images ?? [])
             {
-                content.Append("q ").Append(N(im.W)).Append(" 0 0 ").Append(N(im.H)).Append(' ').Append(N(im.X)).Append(' ').Append(N(im.Y)).Append(" cm /Im1 Do Q\n");
+                content.Append("q ").Append(N(im.W)).Append(" 0 0 ").Append(N(im.H)).Append(' ').Append(N(im.X)).Append(' ').Append(N(im.Y)).Append(im.Other ? " cm /Im2 Do Q\n" : " cm /Im1 Do Q\n");
             }
 
             var annots = new StringBuilder();
@@ -75,7 +76,7 @@ internal static class StylePdf
                 Set(an, $"<< /Type /Annot /Subtype /Link /Rect [{N(l.X)} {N(l.Y)} {N(l.X + l.W)} {N(l.Y + l.H)}] /Border [0 0 0] {l.Entries.Replace("{P0}", pageNums[0] + " 0 R", StringComparison.Ordinal).Replace("{P1}", (pageNums.Length > 1 ? pageNums[1] : pageNums[0]) + " 0 R", StringComparison.Ordinal)} >>");
             }
 
-            Set(pn, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << {fontRes} >> /XObject << /Im1 8 0 R >> >> /Contents {pn + 1} 0 R" + (links.Length > 0 ? $" /Annots [{annots}]" : string.Empty) + " >>");
+            Set(pn, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << {fontRes} >> /XObject << /Im1 8 0 R /Im2 {otherImage} 0 R >> >> /Contents {pn + 1} 0 R" + (links.Length > 0 ? $" /Annots [{annots}]" : string.Empty) + " >>");
             Set(pn + 1, $"<< /Length {content.Length} >>\nstream\n{content}endstream");
         }
 
@@ -99,10 +100,12 @@ internal static class StylePdf
         Set(2, $"<< /Type /Pages /Kids [{kids}] /Count {pages.Length} >>");
         for (int i = 0; i < Fonts.Length; i++)
         {
-            Set(3 + i, $"<< /Type /Font /Subtype /Type1 /BaseFont /{Fonts[i]} /Encoding /WinAnsiEncoding >>");
+            Set(3 + i, $"<< /Type /Font /Subtype /Type1 /BaseFont /{Fonts[i]} /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [144 /arrowright] >> >>");
         }
 
         Set(8, "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n\u0000\u0080\u00C0\u00FF\nendstream");
+
+        Set(otherImage, "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n\u00FF\u00C0\u0080\u0000\nendstream");
 
         var sb = new StringBuilder("%PDF-1.7\n");
         var offsets = new int[objs.Count];
@@ -134,5 +137,5 @@ internal static class StylePdf
 
     private static string N(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static string Escape(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal);
+    private static string Escape(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal).Replace("\u2192", "\\220", StringComparison.Ordinal);
 }

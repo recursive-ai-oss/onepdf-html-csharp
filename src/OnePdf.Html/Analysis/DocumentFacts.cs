@@ -476,6 +476,7 @@ internal sealed class DocumentFacts
     private readonly Lazy<TextStats> _stats;
     private readonly Lazy<TagIndex?> _tags;
     private readonly Lazy<Dictionary<PdfDictionary, PdfFormField>> _widgets;
+    private readonly Lazy<HashSet<int>> _repeatedImages;
 
     internal DocumentFacts(DocumentContext context)
     {
@@ -483,7 +484,153 @@ internal sealed class DocumentFacts
         _stats = new Lazy<TextStats>(() => TextStats.Measure(_context, CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication);
         _tags = new Lazy<TagIndex?>(() => TagIndex.Build(_context.Document, CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication);
         _widgets = new Lazy<Dictionary<PdfDictionary, PdfFormField>>(BuildWidgets, LazyThreadSafetyMode.ExecutionAndPublication);
+        _repeatedImages = new Lazy<HashSet<int>>(FindRepeatedImages, LazyThreadSafetyMode.ExecutionAndPublication);
     }
+
+    /// <summary>
+    /// True when the picture object is one the document draws on most of its pages (a logo, a banner, a badge in the page header): page furniture, not content.
+    /// Decided from the pages' resource dictionaries and a scan of their content for the draw operator, so it costs no interpretation.
+    /// </summary>
+    internal bool IsRepeatedImage(int objectNumber) => objectNumber > 0 && _repeatedImages.Value.Contains(objectNumber);
+
+    private const int MaxImageSamplePages = 400;
+
+    private HashSet<int> FindRepeatedImages()
+    {
+        var result = new HashSet<int>();
+        PdfDocument doc = _context.Document;
+        int pages = Math.Min(doc.Pages.Count, MaxImageSamplePages);
+        if (pages < 3)
+        {
+            return result;
+        }
+
+        // Pass 1 from the resource dictionaries (cheap); pass 2 confirms the candidates against the content, because a Resources dictionary shared by every
+        // page lists every picture of the document whether or not the page draws it.
+        var listed = new Dictionary<int, int>();
+        for (int i = 0; i < pages; i++)
+        {
+            foreach ((int number, _) in ImagesListed(doc.Pages[i]))
+            {
+                listed[number] = listed.GetValueOrDefault(number) + 1;
+            }
+        }
+
+        int need = Math.Max(3, (int)Math.Ceiling(pages * 0.6));
+        if (!listed.Any(kv => kv.Value >= need))
+        {
+            return result;
+        }
+
+        var drawn = new Dictionary<int, int>();
+        for (int i = 0; i < pages; i++)
+        {
+            PdfPage page = doc.Pages[i];
+            var candidates = ImagesListed(page).Where(c => listed[c.Number] >= need).ToList();
+            if (candidates.Count == 0)
+            {
+                continue;
+            }
+
+            foreach ((int number, string key) in candidates)
+            {
+                if (PageDraws(page, key))
+                {
+                    drawn[number] = drawn.GetValueOrDefault(number) + 1;
+                }
+            }
+        }
+
+        foreach (KeyValuePair<int, int> kv in drawn)
+        {
+            if (kv.Value >= need)
+            {
+                result.Add(kv.Key);
+            }
+        }
+
+        return result;
+    }
+
+    private static List<(int Number, string Key)> ImagesListed(PdfPage page)
+    {
+        var found = new List<(int, string)>();
+        try
+        {
+            PdfDictionary? xo = page.Resources?.GetDictionary("XObject");
+            if (xo is null)
+            {
+                return found;
+            }
+
+            foreach (string key in xo.Keys)
+            {
+                if (xo.GetRaw(key) is PdfReference r && xo.Get(key) is PdfStream s && s.Dictionary.GetName("Subtype") == "Image")
+                {
+                    found.Add((r.Number, key));
+                }
+            }
+        }
+        catch (PdfException)
+        {
+        }
+
+        return found;
+    }
+
+    private const int MaxContentScanBytes = 8 * 1024 * 1024;
+
+    /// <summary>True when the page's own content has "/key Do" (a picture drawn from inside a form is not seen, which only makes the rule more cautious).</summary>
+    private static bool PageDraws(PdfPage page, string key)
+    {
+        byte[] name = System.Text.Encoding.Latin1.GetBytes("/" + key);
+        try
+        {
+            foreach (PdfStream cs in page.ContentStreams)
+            {
+                ReadOnlyMemory<byte> data = cs.GetDecodedBytes(CancellationToken.None);
+                if (data.Length > MaxContentScanBytes)
+                {
+                    continue;
+                }
+
+                ReadOnlySpan<byte> all = data.Span;
+                int from = 0;
+                while (from < all.Length)
+                {
+                    int at = all[from..].IndexOf(name);
+                    if (at < 0)
+                    {
+                        break;
+                    }
+
+                    int p = from + at + name.Length;
+                    from = p;
+                    if (p < all.Length && !IsSpace(all[p]))
+                    {
+                        continue;
+                    }
+
+                    while (p < all.Length && IsSpace(all[p]))
+                    {
+                        p++;
+                    }
+
+                    if (p + 1 < all.Length && all[p] == (byte)'D' && all[p + 1] == (byte)'o' && (p + 2 == all.Length || IsSpace(all[p + 2])))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        catch (PdfException)
+        {
+        }
+
+        return false;
+    }
+
+    private static bool IsSpace(byte b) => b is (byte)' ' or (byte)'\n' or (byte)'\r' or (byte)'\t' or (byte)'\f' or 0;
 
     /// <summary>The type facts of the document, from a bounded sample of its pages.</summary>
     internal TextStats Stats => _stats.Value;
