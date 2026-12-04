@@ -93,6 +93,24 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
       - name: Pack the native tool package
         run: dotnet pack src/OnePdf.Html.Tool -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/tool"
+      - name: Check the native tool package holds the executable
+        shell: pwsh
+        run: |
+          # Look inside the package itself: a package with no executable must never reach nuget.org.
+          $rid = '${{ matrix.rid }}'
+          $exe = if ($rid -like 'win-*') { 'onepdf-html.exe' } else { 'onepdf-html' }
+          $pkg = Get-ChildItem "$env:RUNNER_TEMP/tool" -Filter "RecursiveAI.OnePdf.Html.Tool.$rid.*.nupkg" | Select-Object -First 1
+          if (-not $pkg) { Write-Error "no native tool package for $rid"; exit 1 }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+          try { $entries = @($zip.Entries | ForEach-Object { [pscustomobject]@{ Name = $_.FullName; Size = $_.Length } }) } finally { $zip.Dispose() }
+          $hit = $entries | Where-Object { $_.Name -eq "tools/any/$rid/$exe" -and $_.Size -gt 1MB }
+          if (-not $hit) {
+            $entries | Format-Table -AutoSize | Out-String | Write-Host
+            Write-Error "$($pkg.Name) holds no tools/any/$rid/$exe"
+            exit 1
+          }
+          Write-Host "$($pkg.Name): $($hit.Name) $($hit.Size) bytes"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tool-${{ matrix.rid }}
@@ -152,6 +170,21 @@ jobs:
           pattern: tool-*
           merge-multiple: true
           path: ${{ runner.temp }}/packages
+
+      - name: Check every native tool package holds its executable
+        shell: pwsh
+        run: |
+          # The same check on the packages as collected, so nothing is pushed unless all four platforms have their executable.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          foreach ($rid in 'linux-x64', 'linux-arm64', 'osx-arm64', 'win-x64') {
+            $exe = if ($rid -like 'win-*') { 'onepdf-html.exe' } else { 'onepdf-html' }
+            $pkg = Get-ChildItem "$env:RUNNER_TEMP/packages" -Filter "RecursiveAI.OnePdf.Html.Tool.$rid.*.nupkg" | Select-Object -First 1
+            if (-not $pkg) { Write-Error "no native tool package for $rid"; exit 1 }
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+            try { $hit = $zip.Entries | Where-Object { $_.FullName -eq "tools/any/$rid/$exe" -and $_.Length -gt 1MB } | Select-Object -First 1 } finally { $zip.Dispose() }
+            if (-not $hit) { Write-Error "$($pkg.Name) holds no tools/any/$rid/$exe"; exit 1 }
+            Write-Host "$($pkg.Name): $($hit.FullName) $($hit.Length) bytes"
+          }
 
       - name: List the packages
         run: ls -l "$RUNNER_TEMP/packages"
