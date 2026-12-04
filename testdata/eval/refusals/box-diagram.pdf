@@ -1,0 +1,59 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 829 >>
+stream
+BT /F2 14 Tf 1 0 0 1 72 740 Tm (Figure 4. Block diagram of the normaliser) Tj ET
+0.8 w 110 650 80 40 re S
+BT /F1 10 Tf 1 0 0 1 118 666 Tm (Load) Tj ET
+0.5 w 190 670 m 240 670 l S
+234 674 m 240 670 l 234 666 l f
+0.8 w 240 650 80 40 re S
+BT /F1 10 Tf 1 0 0 1 248 666 Tm (Parse) Tj ET
+0.5 w 320 670 m 370 670 l S
+364 674 m 370 670 l 364 666 l f
+0.8 w 370 650 80 40 re S
+BT /F1 10 Tf 1 0 0 1 378 666 Tm (Index) Tj ET
+0.8 w 110 560 80 40 re S
+BT /F1 10 Tf 1 0 0 1 118 576 Tm (Rank) Tj ET
+0.5 w 190 580 m 240 580 l S
+234 584 m 240 580 l 234 576 l f
+0.8 w 240 560 80 40 re S
+BT /F1 10 Tf 1 0 0 1 248 576 Tm (Merge) Tj ET
+0.5 w 320 580 m 370 580 l S
+364 584 m 370 580 l 364 576 l f
+0.8 w 370 560 80 40 re S
+BT /F1 10 Tf 1 0 0 1 378 576 Tm (Store) Tj ET
+0.5 w 190 650 m 230 610 l S
+0.5 w 320 650 m 360 610 l S
+0.5 w 450 650 m 490 610 l S
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1330
+%%EOF

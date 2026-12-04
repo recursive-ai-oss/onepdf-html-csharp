@@ -1,0 +1,61 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1141 >>
+stream
+BT /F2 14 Tf 1 0 0 1 72 740 Tm (Results by test) Tj ET
+BT /F2 10 Tf 1 0 0 1 72 700 Tm (Test) Tj ET
+BT /F2 10 Tf 1 0 0 1 182 700 Tm (Mean) Tj ET
+BT /F2 10 Tf 1 0 0 1 292 700 Tm (Spread) Tj ET
+BT /F2 10 Tf 1 0 0 1 402 700 Tm (Runs) Tj ET
+0.5 w 72 692 m 512 692 l S
+BT /F1 10 Tf 1 0 0 1 72 676 Tm (1.1) Tj ET
+BT /F1 10 Tf 1 0 0 1 182 676 Tm (14.2) Tj ET
+BT /F1 10 Tf 1 0 0 1 292 676 Tm (0.31) Tj ET
+BT /F1 10 Tf 1 0 0 1 402 676 Tm (12) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 658 Tm (1.2) Tj ET
+BT /F1 10 Tf 1 0 0 1 182 658 Tm (15.8) Tj ET
+BT /F1 10 Tf 1 0 0 1 292 658 Tm (0.28) Tj ET
+BT /F1 10 Tf 1 0 0 1 402 658 Tm (12) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 640 Tm (1.3) Tj ET
+BT /F1 10 Tf 1 0 0 1 182 640 Tm (13.9) Tj ET
+BT /F1 10 Tf 1 0 0 1 292 640 Tm (0.40) Tj ET
+BT /F1 10 Tf 1 0 0 1 402 640 Tm (10) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 622 Tm (2.1) Tj ET
+BT /F1 10 Tf 1 0 0 1 182 622 Tm (22.4) Tj ET
+BT /F1 10 Tf 1 0 0 1 292 622 Tm (0.52) Tj ET
+BT /F1 10 Tf 1 0 0 1 402 622 Tm (8) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 604 Tm (2.2) Tj ET
+BT /F1 10 Tf 1 0 0 1 182 604 Tm (21.7) Tj ET
+BT /F1 10 Tf 1 0 0 1 292 604 Tm (0.47) Tj ET
+BT /F1 10 Tf 1 0 0 1 402 604 Tm (8) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1643
+%%EOF

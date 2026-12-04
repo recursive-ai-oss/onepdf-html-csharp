@@ -44,7 +44,9 @@ TAGGED = [("realworld/pdf/slides-04-zen20747815.pdf", "slides"), ("realworld/pdf
           ("realworld/pdf/multi-column-04-gov126858.pdf", "multi-column"), ("realworld/pdf/multi-column-10-gov630581.pdf", "multi-column"),
           ("realworld/pdf/math-07-zen19115493.pdf", "math"), ("realworld/pdf/table-08-gov294935.pdf", "tables"), ("realworld/pdf/rotated-04-gov084745.pdf", "rotated"),
           ("realworld/pdf/report-01-gov000331.pdf", "report"), ("generated/pdf/chrome-table-en.pdf", "tables"), ("generated/pdf/chrome-links-outline.pdf", "links"),
-          ("generated/pdf/chrome-two-column-en.pdf", "multi-column"), ("generated/pdf/lo-report-tagged.pdf", "report")]
+          ("generated/pdf/chrome-two-column-en.pdf", "multi-column"), ("generated/pdf/lo-report-tagged.pdf", "report"),
+          ("realworld/pdf/cjk-01-zen14166681.pdf", "cjk"), ("realworld/pdf/cjk-06-zen7335909.pdf", "cjk"), ("realworld/pdf/cjk-09-zen19615417.pdf", "cjk"),
+          ("realworld/pdf/rotated-03-gov084449.pdf", "rotated"), ("realworld/pdf/slides-09-zen3909475.pdf", "slides"), ("realworld/pdf/table-06-gov126409.pdf", "tables")]
 
 
 def sha(path):
@@ -83,7 +85,14 @@ def main():
             out_rows.append([f"files/{name}", "https://github.com/pdf-association/pdf20examples", "PDF Association PDF 2.0 examples", "CC-BY-SA-4.0", sha(os.path.join(files, name)), "PDF Association; unmodified"])
         else:
             raise SystemExit("no licence row for " + rel)
-    with open(os.path.join(here, "MANIFEST.csv"), "w", newline="") as f:
+    # Rows for the documents we generate (semantic/, heldout/, refusals/, scan/, constructs/) are not made here; carry them over.
+    kept = []
+    manifest = os.path.join(here, "MANIFEST.csv")
+    if os.path.exists(manifest):
+        with open(manifest, newline="") as f:
+            kept = [r for r in csv.reader(f) if r and r[0] != "path" and not r[0].startswith("files/")]
+    out_rows.extend(sorted(kept))
+    with open(manifest, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["path", "source_url", "upstream_ref", "license", "sha256", "attribution"])
         w.writerows(out_rows)
@@ -92,14 +101,7 @@ def main():
         for cat, entries in SET.items():
             for rel, pages in entries:
                 f.write(f"{cat},{os.path.basename(rel).replace(' ', '-')},{pages}\n")
-    with open(os.path.join(here, "semantic.csv"), "w") as f:
-        f.write("category,file,truth\n")
-        sem = os.path.join(here, "semantic")
-        for n in sorted(os.listdir(sem)) if os.path.isdir(sem) else []:
-            if n.endswith(".truth.json"):
-                f.write(f"generated,semantic/{n[:-11]}.pdf,semantic/{n}\n")
-        for rel, cat in TAGGED:
-            f.write(f"real-tagged-{cat},files/{os.path.basename(rel).replace(' ', '-')},tags\n")
+    # semantic.csv, heldout.csv and the other sets are kept by hand (they name categories and truth files); this script does not touch them.
     print(len(out_rows), "files copied")
 
 

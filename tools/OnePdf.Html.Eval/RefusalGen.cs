@@ -34,6 +34,17 @@ internal static class RefusalGen
         Save(dir, "numbered-heading-table.pdf", [NumberedHeadingTable()]);
         Save(dir, "wrapped-header-cells.pdf", [WrappedHeaderCells()]);
         Save(dir, "double-rule.pdf", [DoubleRule()]);
+        Save(dir, "chart-legend.pdf", [ChartLegend()]);
+        Save(dir, "box-diagram.pdf", [BoxDiagram()]);
+        Save(dir, "equation-array.pdf", [EquationArray()]);
+        Save(dir, "header-strip.pdf", [HeaderStrip()]);
+        Save(dir, "poem.pdf", [Poem()]);
+        Save(dir, "contents-leaders.pdf", [ContentsLeaders()]);
+        Save(dir, "outline-definitions.pdf", [OutlineDefinitions()]);
+        Save(dir, "pleading-caption.pdf", [PleadingCaption()]);
+        Save(dir, "outline-ids-control.pdf", [OutlineIdsControl()]);
+        Save(dir, "rowspan-second-column.pdf", [RowSpanSecondColumn()]);
+        Save(dir, "wrapped-header-lines.pdf", [WrappedHeaderLines()]);
     }
 
     private static readonly string[] Stops = ["Aldbury", "Bexley", "Carrow", "Dunmore", "Eastwick", "Fenton", "Garsby", "Hollin", "Ingram", "Jesmond", "Kelby", "Lowick"];
@@ -86,7 +97,7 @@ internal static class RefusalGen
         string[] right = ["JOHN SARABIA, individually", "as an Officer of the company", "Universal Bancom, LLC, and doing", "business as Nissan Bancorp.", "BARBARA Y.K. CHUN of counsel", "Attorney for the Plaintiff", "Federal Trade Commission staff", "Paul Gabbert, Esq. for the court"];
         var sb = new StringBuilder();
         sb.Append(T(200, 750, 12, "Stipulated order", "F2"));
-        for (int i = 0; i < 24; i++)
+        for (int i = 0; i < 29; i++)
         {
             double y = 720 - (i * 26);
             sb.Append(T(64, y, 10, (i + 1).ToString(CultureInfo.InvariantCulture)));
@@ -250,6 +261,68 @@ internal static class RefusalGen
         return [p1.ToString(), p2.ToString()];
     }
 
+    // A table with no rules in which the second column names a group once, over the rows of the group.
+    private static string RowSpanSecondColumn()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Counts by group", "F2"));
+        string[] head = ["Zone", "Class", "Species", "Count"];
+        for (int c = 0; c < 4; c++)
+        {
+            sb.Append(T(72 + (c * 110), 700, 10, head[c], "F2"));
+        }
+
+        sb.Append(Line(72, 692, 512, 692));
+        string[][] rows =
+        [
+            ["North", "Mammals", "Fox", "12"], ["North", "", "Deer", "30"], ["North", "", "Hare", "18"],
+            ["South", "Birds", "Owl", "7"], ["South", "", "Heron", "9"], ["South", "", "Kite", "4"],
+        ];
+        for (int r = 0; r < rows.Length; r++)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                if (rows[r][c].Length > 0)
+                {
+                    sb.Append(T(72 + (c * 110), 676 - (r * 18), 10, rows[r][c]));
+                }
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    // Header cells that wrap to two and three lines, set against the bottom of the header row: their upper lines stand alone on baselines above it,
+    // and the cells of one baseline are neighbours of different columns.
+    private static string WrappedHeaderLines()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Fuel pellets by region", "F2"));
+        double[] x = [72, 190, 270, 350, 450];
+        sb.Append(T(x[4], 712, 9, "1993-1994", "F2"));
+        sb.Append(T(x[3], 702, 9, "Percent", "F2"));
+        sb.Append(T(x[4], 702, 9, "U.S. Market Share", "F2"));
+        string[] head = ["Region", "1993-1994", "1992-1993", "Change", "(percent)"];
+        for (int c = 0; c < 5; c++)
+        {
+            sb.Append(T(x[c], 692, 9, head[c], "F2"));
+        }
+
+        sb.Append(Line(72, 686, 540, 686));
+        string[] names = ["Northeast", "Southeast", "Great Lakes", "Central", "Mountain", "Pacific"];
+        for (int r = 0; r < names.Length; r++)
+        {
+            double y = 672 - (r * 14);
+            sb.Append(T(x[0], y, 9, names[r]));
+            sb.Append(T(x[1], y, 9, ((r * 7919 % 90000) + 10000).ToString("N0", CultureInfo.InvariantCulture)));
+            sb.Append(T(x[2], y, 9, ((r * 6113 % 90000) + 9000).ToString("N0", CultureInfo.InvariantCulture)));
+            sb.Append(T(x[3], y, 9, ((r * 11 % 40) - 10).ToString(CultureInfo.InvariantCulture)));
+            sb.Append(T(x[4], y, 9, ((r * 13 % 30) + 3).ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return sb.ToString();
+    }
+
     private static void Row(StringBuilder sb, double y, int r)
     {
         sb.Append(T(72, y, 10, Stops[r % Stops.Length] + (r >= Stops.Length ? " " + (r / Stops.Length + 1).ToString(CultureInfo.InvariantCulture) : string.Empty)));
@@ -406,6 +479,228 @@ internal static class RefusalGen
             for (int c = 0; c < 3; c++)
             {
                 sb.Append(T(78 + (c * 150), ty[r], 10, cells[r][c]));
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    // A line chart with its key in a ruled box set over the plot: the box makes a small grid of swatches and labels, and slanted data strokes surround it.
+    private static string ChartLegend()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Growth rate by filament temperature", "F2"));
+        sb.Append(Line(100, 400, 580, 400));
+        sb.Append(Line(100, 400, 100, 700));
+        for (int i = 0; i < 29; i++)
+        {
+            sb.Append(Line(110 + (i * 16), 430 + ((i * 37) % 90), 126 + (i * 16), 470 + ((i * 53) % 110)));
+            sb.Append(Line(110 + (i * 16), 560 + ((i * 29) % 80), 126 + (i * 16), 520 + ((i * 41) % 100)));
+        }
+
+        // The key: a box with two columns and three rows.
+        foreach (double y in new double[] { 600, 582, 564, 546 })
+        {
+            sb.Append(Line(380, y, 480, y));
+        }
+
+        foreach (double x in new double[] { 380, 410, 448, 484 })
+        {
+            sb.Append(Line(x, 600, x, 546));
+        }
+
+        string[][] labels = [["H content", "C", "(%)"], ["E04", "gap", "(eV)"], ["Growth", "rate", "(A/s)"]];
+        for (int r = 0; r < 3; r++)
+        {
+            sb.Append(Line(384, 591 - (18 * r), 406, 591 - (18 * r)));
+            for (int c = 0; c < 3; c++)
+            {
+                sb.Append(T(412 + (c * 37), 587 - (18 * r), 7, labels[r][c]));
+            }
+        }
+
+        sb.Append(T(160, 380, 9, "Filament temperature (C)"));
+        return sb.ToString();
+    }
+
+    // A block diagram: boxes in a grid joined by short arrows. The boxes' edges line up, but it is a drawing; its labels are names of steps.
+    private static string BoxDiagram()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Figure 4. Block diagram of the normaliser", "F2"));
+        string[][] names = [["Load", "Parse", "Index"], ["Rank", "Merge", "Store"]];
+        for (int r = 0; r < 2; r++)
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                double x = 110 + (c * 130);
+                double y = 650 - (r * 90);
+                sb.Append($"0.8 w {N(x)} {N(y)} 80 40 re S\n");
+                sb.Append(T(x + 8, y + 16, 10, names[r][c]));
+                if (c < 2)
+                {
+                    sb.Append(Line(x + 80, y + 20, x + 130, y + 20));
+                    sb.Append($"{N(x + 124)} {N(y + 24)} m {N(x + 130)} {N(y + 20)} l {N(x + 124)} {N(y + 16)} l f\n");
+                }
+            }
+        }
+
+        sb.Append(Line(190, 650, 230, 610));
+        sb.Append(Line(320, 650, 360, 610));
+        sb.Append(Line(450, 650, 490, 610));
+        return sb.ToString();
+    }
+
+    // Display equations with stacked limits and fractions: the pieces sit on three lines at several sizes, so they fall into rows and columns of short cells.
+    private static string EquationArray()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 12, "The estimates are given by the following relations."));
+        for (int k = 0; k < 4; k++)
+        {
+            double y = 680 - (k * 70);
+            sb.Append(T(150, y, 11, $"s{k + 1}"));
+            sb.Append(T(180, y, 11, "="));
+            sb.Append(T(205, y + 8, 7, "1"));
+            sb.Append(Line(200, y + 6, 214, y + 6));
+            sb.Append(T(204, y - 6, 7, "n"));
+            sb.Append(T(226, y + 14, 7, "n"));
+            sb.Append(T(224, y, 14, "S", "F2"));
+            sb.Append(T(224, y - 12, 7, "i = 1"));
+            sb.Append(T(250, y, 11, "(x - m)"));
+            sb.Append(T(286, y + 6, 7, "2"));
+            sb.Append(T(440, y, 11, $"({k + 1})"));
+        }
+
+        sb.Append(T(72, 400, 12, "Here m is the mean and n the number of runs."));
+        return sb.ToString();
+    }
+
+    // The strip over the first page of a journal article: title, volume, issue and dates in a row, a line of identifiers under it.
+    private static string HeaderStrip()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 750, 9, "JOURNAL OF HARBOUR STUDIES", "F2"));
+        sb.Append(T(240, 750, 9, "Volume 12", "F2"));
+        sb.Append(T(340, 750, 9, "Issue 3", "F2"));
+        sb.Append(T(440, 750, 9, "Pages 101 to 118", "F2"));
+        sb.Append(T(72, 736, 8, "ISSN 1234 5678"));
+        sb.Append(T(240, 736, 8, "Received 3 May"));
+        sb.Append(T(340, 736, 8, "Accepted 9 July"));
+        sb.Append(T(440, 736, 8, "Published 1 August"));
+        sb.Append(Line(72, 728, 540, 728));
+        sb.Append(T(72, 690, 16, "Tidal moorings in the old harbour", "F2"));
+        sb.Append(T(72, 660, 11, "The harbour was built before the town and its moorings were cut into the rock by hand. This paper traces"));
+        sb.Append(T(72, 646, 11, "the use of each berth through two centuries of ledgers and shows how the dues were set and changed."));
+        return sb.ToString();
+    }
+
+    // A poem and its translation side by side: short lines in two columns that share baselines, as the pages of a bilingual edition do.
+    private static string Poem()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Autumn Song", "F2"));
+        string[][] lines =
+        [
+            ["The long sobs of the violins", "Les sanglots longs des violons"],
+            ["of autumn wound my heart", "de l'automne blessent mon coeur"],
+            ["with a monotonous languor", "d'une langueur monotone"],
+            ["All choked and pale", "Tout suffocant et blême"],
+            ["when the hour strikes", "quand sonne l'heure"],
+            ["I remember the days of old", "je me souviens des jours anciens"],
+            ["and I weep", "et je pleure"],
+        ];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            sb.Append(T(100, 690 - (i * 18), 11, lines[i][0]));
+            sb.Append(T(330, 690 - (i * 18), 11, lines[i][1]));
+        }
+
+        return sb.ToString();
+    }
+
+    // A list of chapters: a number, the title, dots to the page number.
+    private static string ContentsLeaders()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 16, "Contents", "F2"));
+        string[] titles = ["Introduction", "Scope of the work", "Method and materials", "Results in the field", "Discussion", "Conclusions", "References"];
+        int[] pages = [3, 5, 9, 14, 22, 27, 31];
+        for (int i = 0; i < titles.Length; i++)
+        {
+            double y = 700 - (i * 20);
+            sb.Append(T(72, y, 11, $"{i + 1}"));
+            sb.Append(T(100, y, 11, titles[i]));
+            sb.Append(T(100 + (titles[i].Length * 5.6) + 6, y, 11, new string('.', 70 - titles[i].Length)));
+            sb.Append(T(500, y, 11, pages[i].ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return sb.ToString();
+    }
+
+    // Numbered definitions: 3.1, 3.2 ... in a column of their own and a paragraph each, as a regulation lists its terms.
+    private static string OutlineDefinitions()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 12, "3.", "F2"));
+        sb.Append(T(110, 740, 12, "Definitions", "F2"));
+        string[][] defs =
+        [
+            ["3.1", "Berth. A place on the quay where a vessel may lie."],
+            ["3.2", "Master. The person in command of a vessel."],
+            ["3.3", "Dues. The sums payable for the use of a berth."],
+            ["3.4", "Warden. The officer who keeps the quay."],
+            ["3.5", "Ledger. The book in which dues are recorded."],
+            ["3.6", "Season. The months from April to September."],
+        ];
+        for (int i = 0; i < defs.Length; i++)
+        {
+            sb.Append(T(72, 716 - (i * 24), 11, defs[i][0]));
+            sb.Append(T(110, 716 - (i * 24), 11, defs[i][1]));
+        }
+
+        return sb.ToString();
+    }
+
+    // The caption of a court paper: parties on the left, a column of closing brackets, the case number on the right.
+    private static string PleadingCaption()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 750, 11, "Harbour Commission", "F2"));
+        sb.Append(T(440, 750, 11, "HC 02-1645", "F2"));
+        sb.Append(T(180, 730, 12, "Before the Harbour Commission", "F2"));
+        string[] left = ["Quay Services, Inc.,", "Dock Systems, LLC,", "Pier Holdings, Ltd.,", "Complainants,", "v.", "Advanced Berths, Inc.,", "Defendant."];
+        for (int i = 0; i < left.Length; i++)
+        {
+            sb.Append(T(72, 700 - (i * 20), 11, left[i]));
+            sb.Append(T(290, 700 - (i * 20), 11, ")"));
+        }
+
+        sb.Append(T(330, 640, 11, "File No. HC-02-007"));
+        sb.Append(T(180, 540, 12, "ORDER", "F2"));
+        sb.Append(T(72, 510, 11, "Adopted: July 10, 2002"));
+        sb.Append(T(330, 510, 11, "Released: July 10, 2002"));
+        return sb.ToString();
+    }
+
+    // Control for the outline-number rule: a ruled table whose first column holds dotted row numbers beside figures is still a table.
+    private static string OutlineIdsControl()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 740, 14, "Results by test", "F2"));
+        string[] head = ["Test", "Mean", "Spread", "Runs"];
+        for (int c = 0; c < 4; c++)
+        {
+            sb.Append(T(72 + (c * 110), 700, 10, head[c], "F2"));
+        }
+
+        sb.Append(Line(72, 692, 512, 692));
+        string[][] rows = [["1.1", "14.2", "0.31", "12"], ["1.2", "15.8", "0.28", "12"], ["1.3", "13.9", "0.40", "10"], ["2.1", "22.4", "0.52", "8"], ["2.2", "21.7", "0.47", "8"]];
+        for (int r = 0; r < rows.Length; r++)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                sb.Append(T(72 + (c * 110), 676 - (r * 18), 10, rows[r][c]));
             }
         }
 

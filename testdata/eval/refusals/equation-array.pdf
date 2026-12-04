@@ -1,0 +1,81 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2015 >>
+stream
+BT /F1 12 Tf 1 0 0 1 72 740 Tm (The estimates are given by the following relations.) Tj ET
+BT /F1 11 Tf 1 0 0 1 150 680 Tm (s1) Tj ET
+BT /F1 11 Tf 1 0 0 1 180 680 Tm (=) Tj ET
+BT /F1 7 Tf 1 0 0 1 205 688 Tm (1) Tj ET
+0.5 w 200 686 m 214 686 l S
+BT /F1 7 Tf 1 0 0 1 204 674 Tm (n) Tj ET
+BT /F1 7 Tf 1 0 0 1 226 694 Tm (n) Tj ET
+BT /F2 14 Tf 1 0 0 1 224 680 Tm (S) Tj ET
+BT /F1 7 Tf 1 0 0 1 224 668 Tm (i = 1) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 680 Tm (\(x - m\)) Tj ET
+BT /F1 7 Tf 1 0 0 1 286 686 Tm (2) Tj ET
+BT /F1 11 Tf 1 0 0 1 440 680 Tm (\(1\)) Tj ET
+BT /F1 11 Tf 1 0 0 1 150 610 Tm (s2) Tj ET
+BT /F1 11 Tf 1 0 0 1 180 610 Tm (=) Tj ET
+BT /F1 7 Tf 1 0 0 1 205 618 Tm (1) Tj ET
+0.5 w 200 616 m 214 616 l S
+BT /F1 7 Tf 1 0 0 1 204 604 Tm (n) Tj ET
+BT /F1 7 Tf 1 0 0 1 226 624 Tm (n) Tj ET
+BT /F2 14 Tf 1 0 0 1 224 610 Tm (S) Tj ET
+BT /F1 7 Tf 1 0 0 1 224 598 Tm (i = 1) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 610 Tm (\(x - m\)) Tj ET
+BT /F1 7 Tf 1 0 0 1 286 616 Tm (2) Tj ET
+BT /F1 11 Tf 1 0 0 1 440 610 Tm (\(2\)) Tj ET
+BT /F1 11 Tf 1 0 0 1 150 540 Tm (s3) Tj ET
+BT /F1 11 Tf 1 0 0 1 180 540 Tm (=) Tj ET
+BT /F1 7 Tf 1 0 0 1 205 548 Tm (1) Tj ET
+0.5 w 200 546 m 214 546 l S
+BT /F1 7 Tf 1 0 0 1 204 534 Tm (n) Tj ET
+BT /F1 7 Tf 1 0 0 1 226 554 Tm (n) Tj ET
+BT /F2 14 Tf 1 0 0 1 224 540 Tm (S) Tj ET
+BT /F1 7 Tf 1 0 0 1 224 528 Tm (i = 1) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 540 Tm (\(x - m\)) Tj ET
+BT /F1 7 Tf 1 0 0 1 286 546 Tm (2) Tj ET
+BT /F1 11 Tf 1 0 0 1 440 540 Tm (\(3\)) Tj ET
+BT /F1 11 Tf 1 0 0 1 150 470 Tm (s4) Tj ET
+BT /F1 11 Tf 1 0 0 1 180 470 Tm (=) Tj ET
+BT /F1 7 Tf 1 0 0 1 205 478 Tm (1) Tj ET
+0.5 w 200 476 m 214 476 l S
+BT /F1 7 Tf 1 0 0 1 204 464 Tm (n) Tj ET
+BT /F1 7 Tf 1 0 0 1 226 484 Tm (n) Tj ET
+BT /F2 14 Tf 1 0 0 1 224 470 Tm (S) Tj ET
+BT /F1 7 Tf 1 0 0 1 224 458 Tm (i = 1) Tj ET
+BT /F1 11 Tf 1 0 0 1 250 470 Tm (\(x - m\)) Tj ET
+BT /F1 7 Tf 1 0 0 1 286 476 Tm (2) Tj ET
+BT /F1 11 Tf 1 0 0 1 440 470 Tm (\(4\)) Tj ET
+BT /F1 12 Tf 1 0 0 1 72 400 Tm (Here m is the mean and n the number of runs.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000116 00000 n 
+0000000213 00000 n 
+0000000315 00000 n 
+0000000451 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2517
+%%EOF
