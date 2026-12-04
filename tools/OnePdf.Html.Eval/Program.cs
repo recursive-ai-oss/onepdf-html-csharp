@@ -116,7 +116,9 @@ common: --results <dir> --work <dir> --chrome <exe> --dpi 96 --timeout 300 --onl
         string dir = o.OutDir ?? "semantic";
         Directory.CreateDirectory(dir);
         bool ok = true;
-        foreach (GenDoc d in o.Set == "heldout" ? HeldOutGen.Documents() : SemanticGen.Documents())
+        // EVAL_ONLY keeps the documents whose name starts with it (the held-out set holds fonts-dependent ones that not every machine can rebuild).
+        string only = Environment.GetEnvironmentVariable("EVAL_ONLY") ?? string.Empty;
+        foreach (GenDoc d in (o.Set == "heldout" ? HeldOutGen.Documents() : SemanticGen.Documents()).Where(x => x.Name.StartsWith(only, StringComparison.Ordinal)))
         {
             string pdf = Path.Combine(dir, d.Name + ".pdf");
             SemanticGen.WritePdf(d, pdf);

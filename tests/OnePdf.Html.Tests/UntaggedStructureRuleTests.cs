@@ -179,4 +179,58 @@ public class UntaggedStructureRuleTests
         Assert.Equal(4, Regex.Count(html, "aria-hidden"));
         Assert.Equal(5, Regex.Count(html, "<figure")); // the four hidden copies and the picture that stays a figure
     }
+
+    [Fact]
+    public void ACaptionSetWiderThanItsSmallPictureStaysWithThePicture()
+    {
+        var t = new List<StyleText>();
+        string[] left = ["Over the past forty years, measurements from a", "global network of stations indicate that only", "about half of the carbon that has been released", "into the atmosphere by fossil fuel burning has", "remained there. The rest has apparently been", "absorbed by the oceans and by land-based"];
+        string[] right = ["Figure 1: Top: Atmospheric concentrations", "measured at the observatory since 1958.", "Bottom: Atmospheric carbon increases from", "fossil fuel combustion (red) are compared", "to the measured atmospheric carbon", "buildup (blue) over the same period."];
+        for (int i = 0; i < 6; i++)
+        {
+            t.Add(new StyleText(72, 400 - (i * 12), 10, "Helvetica", left[i]));
+            t.Add(new StyleText(330, 400 - (i * 12), 10, "Helvetica", right[i]));
+        }
+
+        t.AddRange(ProseAt(740));
+        // The picture is 80 wide; the caption under it runs about 200 wide.
+        string html = Convert(StylePdf.Build([new StylePage([.. t], [new StyleImage(330, 420, 80, 60)])]));
+        Assert.Matches("<figure>.*<figcaption>Figure 1: Top: Atmospheric concentrations", Shape(html));
+    }
+
+    [Fact]
+    public void AParagraphCutByAPageBreakGoesOnPastTheLetterheadPictureOfTheNextPage()
+    {
+        string html = LetterheadDocument(true);
+        Assert.Contains("aria-hidden", html, StringComparison.Ordinal);
+        string[] paragraphs = Paragraphs(html).Split('|');
+        Assert.Single(paragraphs, static p => p.Contains("A paragraph of plain running text", StringComparison.Ordinal));
+        Assert.Contains(paragraphs, static p => p.Contains("A paragraph of plain running text", StringComparison.Ordinal) && p.Contains("short of it, which is what the measure", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AParagraphCutByAPageBreakGoesOnWithoutAPictureToo()
+    {
+        string[] paragraphs = Paragraphs(LetterheadDocument(false)).Split('|');
+        Assert.Contains(paragraphs, static p => p.Contains("A paragraph of plain running text", StringComparison.Ordinal) && p.Contains("short of it, which is what the measure", StringComparison.Ordinal));
+    }
+
+    private static string LetterheadDocument(bool picture)
+    {
+        var pages = new List<StylePage>();
+        for (int p = 0; p < 3; p++)
+        {
+            // Every page opens with the same picture; page 2 goes on in the middle of the sentence page 1 stopped in.
+            StyleText[] text = p switch
+            {
+                0 => [.. StylePdf.Lines(72, 660, 10, 12, "Helvetica", Prose[0], Prose[1], Prose[2], Prose[3])],
+                1 => [.. StylePdf.Lines(72, 660, 10, 12, "Helvetica", Prose[4], Prose[5], Prose[6], Prose[7])],
+                _ => [.. StylePdf.Lines(72, 660, 10, 12, "Helvetica", "Closing words of the document, on a page of their own.")],
+            };
+            pages.Add(new StylePage(text, picture ? [new StyleImage(72, 700, 40, 40)] : null));
+        }
+
+        return Convert(StylePdf.Build([.. pages]));
+    }
 }
+

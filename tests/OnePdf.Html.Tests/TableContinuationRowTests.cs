@@ -92,4 +92,45 @@ public class TableContinuationRowTests
         string html = Convert(new StylePage([.. first.Select(static t => t with { Y = t.Y + 400 })]), new StylePage([.. Row(740, "Helvetica", "Mablethorpe", "4410", "112", "9")]));
         Assert.Equal(9, Count(html, "<tr[ >]"));
     }
+
+    private static PdfHtmlTable Previous(bool ruled)
+    {
+        var cells = new List<PdfHtmlTableCell>();
+        for (int r = 0; r < 3; r++)
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                cells.Add(new PdfHtmlTableCell(r, c, 1, 1, new PdfRectangle(c * 100, 0, (c * 100) + 100, 10), r == 0, "x" + r + c, []));
+            }
+        }
+
+        return new PdfHtmlTable(new PdfRectangle(0, 0, 300, 700), 3, 3, cells, 1, 0, ruled, false, [(0, 100), (100, 200), (200, 300)], false, true);
+    }
+
+    private static PdfHtmlTextWord Word(string text, double left, double right) => new(text, new PdfRectangle(left, 700, right, 710), 10);
+
+    [Fact]
+    public void ARowOfARuledTableTakesTheBoxesOfTheGridWhateverTheTextDoesInThem()
+    {
+        // Centred text in wide boxes matches no edge of the boxes; the grid's own columns are what the row belongs to.
+        PdfHtmlTextWord[] words = [Word("alpha", 30, 70), Word("beta", 130, 170), Word("gamma", 230, 270)];
+        Assert.NotNull(PdfHtmlTables.LoneRow(Previous(ruled: true), words, atPageBottom: true));
+    }
+
+    [Fact]
+    public void ARowOfAnUnruledTableMustLineUpWithAColumnEdge()
+    {
+        // Edges and centres of these cells are all more than a few points from the column's own.
+        PdfHtmlTextWord[] words = [Word("alpha", 10, 50), Word("beta", 110, 150), Word("gamma", 210, 250)];
+        Assert.Null(PdfHtmlTables.LoneRow(Previous(ruled: false), words, atPageBottom: true));
+        PdfHtmlTextWord[] aligned = [Word("alpha", 1, 41), Word("beta", 101, 141), Word("gamma", 201, 241)];
+        Assert.NotNull(PdfHtmlTables.LoneRow(Previous(ruled: false), aligned, atPageBottom: true));
+    }
+
+    [Fact]
+    public void ALineWithOneFilledColumnOrWordsOverAGapIsNotARow()
+    {
+        Assert.Null(PdfHtmlTables.LoneRow(Previous(ruled: true), [Word("alpha", 30, 70), Word("beta", 80, 90)], atPageBottom: true));
+        Assert.Null(PdfHtmlTables.LoneRow(Previous(ruled: true), [Word("alpha", 30, 70), Word("beta", 130, 170), Word("gamma", 400, 440)], atPageBottom: true));
+    }
 }

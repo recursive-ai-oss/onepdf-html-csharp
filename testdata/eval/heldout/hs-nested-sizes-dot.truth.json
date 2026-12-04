@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "name": "hs-nested-sizes-dot",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quarterly results"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Several problems appeared during the first months, most of them caused by delays in delivery. Funding for the first year came from a grant, and the remainder was raised by the partner organisations. Several problems appeared during the first months, most of them caused by delays in delivery. The committee reviewed the proposal at its spring meeting and asked for a revised budget. The final report sets out what was learned and what the next steps should be. Staff members were trained in the new procedures before the pilot began in the autumn."
+          }
+        ]
+      },
+      {
+        "role": "L",
+        "attrs": {
+          "ordered": "false"
+        },
+        "children": [
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Data sharing is mature"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Thanks to data management policies"
+                      }
+                    ]
+                  },
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Most journals now ask for a statement"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Code is the weak link"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Only a share of the code is shared"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Preprints are climbing fast"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Up from a small start years ago"
+                      }
+                    ]
+                  },
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Now a fifth of all submissions"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Several problems appeared during the first months, most of them caused by delays in delivery. Funding for the first year came from a grant, and the remainder was raised by the partner organisations. Funding for the first year came from a grant, and the remainder was raised by the partner organisations. Staff members were trained in the new procedures before the pilot began in the autumn."
+          }
+        ]
+      }
+    ]
+  }
+}

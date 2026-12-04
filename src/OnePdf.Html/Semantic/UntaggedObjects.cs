@@ -1007,7 +1007,10 @@ internal sealed partial class UntaggedBuilder
             }
 
             double overlap = Math.Min(cand.Bounds.Right, b.Right) - Math.Max(cand.Bounds.Left, b.Left);
-            if (overlap < (cand.Bounds.Right - cand.Bounds.Left) * 0.6 || overlap < (b.Right - b.Left) * 0.3)
+            // The caption mostly lies under the picture, or the picture lies within the caption's width (a caption set wider than a small picture).
+            double captionWidth = cand.Bounds.Right - cand.Bounds.Left;
+            double pictureWidth = b.Right - b.Left;
+            if ((overlap < captionWidth * 0.6 && overlap < pictureWidth * 0.9) || overlap < pictureWidth * 0.3)
             {
                 continue;
             }

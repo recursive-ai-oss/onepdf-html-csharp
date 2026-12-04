@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "name": "hs-nested-sizes-round",
+  "category": "generated",
+  "source": "built in code; the same blocks make the PDF and this tree",
+  "root": {
+    "role": "Div",
+    "children": [
+      {
+        "role": "H1",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Quarterly results"
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Several problems appeared during the first months, most of them caused by delays in delivery. A short survey of residents showed that most of them used the route at least once a week. Several problems appeared during the first months, most of them caused by delays in delivery. A short survey of residents showed that most of them used the route at least once a week. The results were compared with those of earlier studies, which had used a smaller sample. Staff members were trained in the new procedures before the pilot began in the autumn."
+          }
+        ]
+      },
+      {
+        "role": "L",
+        "attrs": {
+          "ordered": "false"
+        },
+        "children": [
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Data sharing is mature"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Thanks to data management policies"
+                      }
+                    ]
+                  },
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Most journals now ask for a statement"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Code is the weak link"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Only a share of the code is shared"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "LI",
+            "children": [
+              {
+                "role": "#text",
+                "text": "Preprints are climbing fast"
+              },
+              {
+                "role": "L",
+                "attrs": {
+                  "ordered": "false"
+                },
+                "children": [
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Up from a small start years ago"
+                      }
+                    ]
+                  },
+                  {
+                    "role": "LI",
+                    "children": [
+                      {
+                        "role": "#text",
+                        "text": "Now a fifth of all submissions"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "P",
+        "children": [
+          {
+            "role": "#text",
+            "text": "Local agencies reported that demand for the service had grown steadily over the last three years. The committee reviewed the proposal at its spring meeting and asked for a revised budget. Local agencies reported that demand for the service had grown steadily over the last three years. The results were compared with those of earlier studies, which had used a smaller sample."
+          }
+        ]
+      }
+    ]
+  }
+}

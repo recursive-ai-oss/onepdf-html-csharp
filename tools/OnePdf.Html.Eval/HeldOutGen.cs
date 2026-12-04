@@ -190,7 +190,82 @@ internal static class HeldOutGen
             docs.Add(LoneRowDocument($"h-cont-{l.Code}-{look.ToString().ToLowerInvariant()}-lonerow{(repeat ? "-head" : string.Empty)}", l, look, repeat, seed));
         }
 
+        AddStructureDocuments(docs, ref seed);
         return docs;
+    }
+
+    private static readonly string[] Sentences =
+    [
+        "The committee reviewed the proposal at its spring meeting and asked for a revised budget.",
+        "Local agencies reported that demand for the service had grown steadily over the last three years.",
+        "A short survey of residents showed that most of them used the route at least once a week.",
+        "Funding for the first year came from a grant, and the remainder was raised by the partner organisations.",
+        "Staff members were trained in the new procedures before the pilot began in the autumn.",
+        "The results were compared with those of earlier studies, which had used a smaller sample.",
+        "Several problems appeared during the first months, most of them caused by delays in delivery.",
+        "The final report sets out what was learned and what the next steps should be.",
+    ];
+
+    /// <summary>A paragraph of running text, long enough to fill several lines, drawn from the seed.</summary>
+    private static ParagraphBlock Prose(Rng r, int sentences) =>
+        new([new Run(string.Join(' ', Enumerable.Range(0, sentences).Select(_ => r.Pick(Sentences))))]);
+
+    /// <summary>
+    /// Pages for the structure rules of untagged pages: a headline bullet set larger than the detail bullets under it, arrow bullets, a caption under a picture
+    /// inside two columns of text, and a picture that repeats in the header of every page.
+    /// </summary>
+    private static void AddStructureDocuments(List<GenDoc> docs, ref ulong seed)
+    {
+        Lang en = Languages.First(x => x.Code == "en");
+        foreach (string bullet in new[] { "\u2022", "\u00B7" })
+        {
+            seed++;
+            var r = new Rng(seed);
+            ListBlock nested = new(false,
+            [
+                new Entry("Data sharing is mature", new ListBlock(false, [new Entry("Thanks to data management policies"), new Entry("Most journals now ask for a statement")])),
+                new Entry("Code is the weak link", new ListBlock(false, [new Entry("Only a share of the code is shared")])),
+                new Entry("Preprints are climbing fast", new ListBlock(false, [new Entry("Up from a small start years ago"), new Entry("Now a fifth of all submissions")])),
+            ]);
+            docs.Add(new GenDoc(bullet == "\u2022" ? "hs-nested-sizes-round" : "hs-nested-sizes-dot", en.Title, [new HeadingBlock(1, en.Title), Prose(r, 6), new SizedListBlock(nested, 10, 10, bullet, true), Prose(r, 4)], A4: true, TagCheck: false));
+        }
+
+        foreach (string arrow in new[] { "\u2192" })
+        {
+            seed++;
+            var r = new Rng(seed);
+            int offset = (int)(seed % (ulong)Sentences.Length);
+            ListBlock flat = new(false, [.. Enumerable.Range(0, 5).Select(i => new Entry(Sentences[(i + offset) % Sentences.Length]))]);
+            docs.Add(new GenDoc("hs-arrow-bullets-right", en.Title, [new HeadingBlock(1, en.Title), Prose(r, 5), new SizedListBlock(flat, 10, 10, arrow, false), Prose(r, 3)], A4: true, TagCheck: false));
+        }
+
+        seed++;
+        {
+            var r = new Rng(seed);
+            docs.Add(new GenDoc("hs-caption-two-columns", en.Title,
+            [
+                new HeadingBlock(1, en.Title),
+                Prose(r, 4),
+                new ColumnsBlock(
+                [
+                    [Prose(r, 8)],
+                    [new FigureBlock("A chart of the weekly ridership", 3), new CaptionBlock("Figure 1. Weekly ridership by route, measured at the three main stops over the first year of the service.")],
+                ]),
+                Prose(r, 4),
+            ], A4: true, TagCheck: false));
+        }
+
+        seed++;
+        {
+            var r = new Rng(seed);
+            var blocks = new List<Block> { new HeadingBlock(1, en.Title) };
+            for (int i = 0; i < 34; i++)
+            {
+                blocks.Add(Prose(r, r.Between(5, 8)));
+            }
+
+            docs.Add(new GenDoc("hs-letterhead", en.Title, [.. blocks], A4: true, Letterhead: true));
+        }
     }
 
     /// <summary>

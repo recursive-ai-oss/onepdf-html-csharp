@@ -40,10 +40,19 @@ internal sealed record FigureBlock(string Alt, int Seed) : Block;
 
 internal sealed record NoteBlock(string Text) : Block;
 
+/// <summary>A caption set under a picture: a short line of small type. The truth is a caption, not a paragraph.</summary>
+internal sealed record CaptionBlock(string Text) : Block;
+
+/// <summary>
+/// A bulleted list whose first level is set larger (and bold) than the lists nested in its entries, with the given bullet character at every level: the
+/// way slide decks and reports set a headline bullet over its detail bullets.
+/// </summary>
+internal sealed record SizedListBlock(ListBlock List, double HeadSize, double SubSize, string Bullet, bool BoldHeads) : Block;
+
 internal sealed record ColumnsBlock(Block[][] Columns) : Block;
 
 /// <summary>A generated document: the blocks it is built from. The same blocks make the PDF and the truth tree, so the truth is exact.</summary>
-internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true, string Lang = "en", bool Rtl = false, string? Family = null, string[]? FontFiles = null, int Turn = 0);
+internal sealed record GenDoc(string Name, string Title, Block[] Blocks, bool A4 = false, bool TagCheck = true, string Lang = "en", bool Rtl = false, string? Family = null, string[]? FontFiles = null, int Turn = 0, bool Letterhead = false);
 
 /// <summary>
 /// Builds tagged test documents with known structure: each block list is laid out as a PDF by the layout writer and, from the same
@@ -186,6 +195,12 @@ internal static class SemanticGen
 
                 page.Size(d.A4 ? PageSize.A4 : PageSize.A5);
                 page.Margin(d.A4 ? 48 : 36);
+                if (d.Letterhead)
+                {
+                    // A picture in the page header repeats on every page: letterhead, not content.
+                    page.Header().Width(90).Image(Imaging.TestPng(90, 40, 7));
+                }
+
                 // A turned document draws its content sideways on an upright page, as a landscape table in a portrait file is drawn.
                 Slot content = page.Content();
                 if (d.Turn != 0)
@@ -233,6 +248,12 @@ internal static class SemanticGen
                 break;
             case ListBlock l:
                 slot.List(list => FillList(list, l));
+                break;
+            case SizedListBlock sl:
+                slot.List(list => FillSizedList(list, sl.List, sl, 0));
+                break;
+            case CaptionBlock cap:
+                slot.Text(cap.Text).FontSize(8);
                 break;
             case TableBlock t:
                 EmitTable(t, slot);
@@ -305,6 +326,7 @@ internal static class SemanticGen
                 slot.MultiColumn(cols =>
                 {
                     cols.Count(c.Columns.Length);
+                    cols.Spacing(8);
                     for (int i = 0; i < c.Columns.Length; i++)
                     {
                         foreach (Block inner in c.Columns[i])
@@ -431,6 +453,40 @@ internal static class SemanticGen
         }
     }
 
+    private static void FillSizedList(ListDescriptor list, ListBlock l, SizedListBlock style, int depth)
+    {
+        list.Bullet(style.Bullet);
+        double size = depth == 0 ? style.HeadSize : style.SubSize;
+        bool bold = depth == 0 && style.BoldHeads;
+        foreach (Entry e in l.Entries)
+        {
+            if (e.Nested is null)
+            {
+                SizedText(list.Item(), e.Text, size, bold);
+            }
+            else
+            {
+                list.Item().Column(c =>
+                {
+                    SizedText(c.Item(), e.Text, size, bold);
+                    c.Item().List(inner => FillSizedList(inner, e.Nested, style, depth + 1));
+                });
+            }
+        }
+    }
+
+    private static void SizedText(Slot slot, string text, double size, bool bold)
+    {
+        if (bold)
+        {
+            slot.Text(text).FontSize(size).Bold();
+        }
+        else
+        {
+            slot.Text(text).FontSize(size);
+        }
+    }
+
     /// <summary>The tree a perfect converter would produce for the document.</summary>
     internal static Node Truth(GenDoc d)
     {
@@ -469,6 +525,12 @@ internal static class SemanticGen
                 break;
             case ListBlock l:
                 TruthList(l, into);
+                break;
+            case SizedListBlock sl:
+                TruthList(sl.List, into);
+                break;
+            case CaptionBlock cap:
+                into.Add(new Node("Caption")).Add(Node.TextLeaf(cap.Text));
                 break;
             case TableBlock t:
                 Node table = into.Add(new Node("Table"));

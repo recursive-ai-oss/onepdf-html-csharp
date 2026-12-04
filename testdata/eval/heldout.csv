@@ -83,3 +83,8 @@ not-a-table,heldout/hn-ja-keyvalue.pdf,heldout/hn-ja-keyvalue.truth.json
 not-a-table,heldout/hn-ja-toc.pdf,heldout/hn-ja-toc.truth.json
 not-a-table,heldout/hn-ru-keyvalue.pdf,heldout/hn-ru-keyvalue.truth.json
 not-a-table,heldout/hn-ru-toc.pdf,heldout/hn-ru-toc.truth.json
+structure,heldout/hs-arrow-bullets-right.pdf,heldout/hs-arrow-bullets-right.truth.json
+structure,heldout/hs-caption-two-columns.pdf,heldout/hs-caption-two-columns.truth.json
+structure,heldout/hs-letterhead.pdf,heldout/hs-letterhead.truth.json
+structure,heldout/hs-nested-sizes-dot.pdf,heldout/hs-nested-sizes-dot.truth.json
+structure,heldout/hs-nested-sizes-round.pdf,heldout/hs-nested-sizes-round.truth.json

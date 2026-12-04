@@ -245,6 +245,7 @@ internal static class PageJoiner
         // second page opens with to say the table continues are not part of the text: it continues past them. The footnotes and captions keep their page.
         List<SNode> tail = PeelTail(a.Blocks);
         List<SNode> marks = DropContinuedMarks(b.Blocks);
+        List<SNode> lead = PeelLeadingDecorations(b.Blocks);
         SNode? row = ReadLoneRow(a, b);
         SNode? paragraph = row is null ? null : b.Blocks[0];
         if (row is not null)
@@ -272,6 +273,9 @@ internal static class PageJoiner
                 // The table did not continue, so the mark is the page's own text.
                 b.Blocks.InsertRange(0, marks);
             }
+
+            // The picture that opens every page stays at the top of its own page.
+            b.Blocks.InsertRange(0, lead);
         }
     }
 
@@ -295,6 +299,31 @@ internal static class PageJoiner
         return PdfHtmlTables.LoneRow(previous, top.Words, top.Alone) is { } table ? top.Build(table) : null;
     }
 
+    /// <summary>
+    /// A letterhead, logo or other decorative picture that opens a page (a picture that repeats on most pages) is not part of the text the
+    /// page before goes on with: a paragraph the page break cut continues past it. It keeps its page.
+    /// </summary>
+    private static List<SNode> PeelLeadingDecorations(List<SNode> blocks)
+    {
+        var lead = new List<SNode>();
+        int k = 0;
+        while (k + 1 < blocks.Count && IsDecoration(blocks[k]))
+        {
+            k++;
+        }
+
+        // Only a text that starts in lower case is plainly the rest of a sentence; a picture between two paragraphs that could be either is a break.
+        if (k > 0 && blocks[k].Tag == "p" && blocks[k].Runs is { Count: > 0 } runs && RunBuilder.PlainText(runs).TrimStart() is { Length: > 0 } text && char.IsLower(text[0]))
+        {
+            lead.AddRange(blocks.GetRange(0, k));
+            blocks.RemoveRange(0, k);
+        }
+
+        return lead;
+    }
+
+    private static bool IsDecoration(SNode n) => n.Key is null && n.Tag == "div" && n.Get("class") == "decoration" && n.Kids.Count > 0 && n.Kids.All(static k => k.Tag == "figure");
+
     private static List<SNode> PeelTail(List<SNode> blocks)
     {
         var tail = new List<SNode>();
@@ -313,6 +342,12 @@ internal static class PageJoiner
         if (n.Key is not null)
         {
             return false;
+        }
+
+        // A picture that closes every page (a seal, a footer logo) is not text the next page goes on from.
+        if (IsDecoration(n))
+        {
+            return true;
         }
 
         if (n.Tag == "aside" && n.Get("role") == "doc-footnote")

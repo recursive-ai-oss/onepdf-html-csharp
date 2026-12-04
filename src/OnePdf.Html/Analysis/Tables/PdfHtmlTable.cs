@@ -269,8 +269,10 @@ public static class PdfHtmlTables
         for (int i = 0; i < columns; i++)
         {
             List<PdfHtmlTextWord>? list = cellWords[i];
-            double l = list is { Count: > 0 } ? list.Min(static w => w.Bounds.Left) : previous.Columns[i].Left;
-            double r = list is { Count: > 0 } ? list.Max(static w => w.Bounds.Right) : previous.Columns[i].Right;
+            // A ruled grid's cells are the boxes of the grid, whatever the text inside them does; the words only tell which boxes are filled.
+            bool own = list is { Count: > 0 } && !previous.IsRuled;
+            double l = own ? list!.Min(static w => w.Bounds.Left) : previous.Columns[i].Left;
+            double r = own ? list!.Max(static w => w.Bounds.Right) : previous.Columns[i].Right;
             extents[i] = (l, r);
             cells.Add(new PdfHtmlTableCell(0, i, 1, 1, new PdfRectangle(l, bottom, r, top), false, list is null ? string.Empty : string.Join(' ', list.Select(static w => w.Text)), list ?? []));
         }
