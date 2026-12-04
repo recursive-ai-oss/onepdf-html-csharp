@@ -476,6 +476,7 @@ internal sealed class DocumentFacts
     private readonly Lazy<TextStats> _stats;
     private readonly Lazy<TagIndex?> _tags;
     private readonly Lazy<Dictionary<PdfDictionary, PdfFormField>> _widgets;
+    private readonly Lazy<HashSet<int>> _repeatedImages;
 
     internal DocumentFacts(DocumentContext context)
     {
@@ -483,6 +484,64 @@ internal sealed class DocumentFacts
         _stats = new Lazy<TextStats>(() => TextStats.Measure(_context, CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication);
         _tags = new Lazy<TagIndex?>(() => TagIndex.Build(_context.Document, CancellationToken.None), LazyThreadSafetyMode.ExecutionAndPublication);
         _widgets = new Lazy<Dictionary<PdfDictionary, PdfFormField>>(BuildWidgets, LazyThreadSafetyMode.ExecutionAndPublication);
+        _repeatedImages = new Lazy<HashSet<int>>(FindRepeatedImages, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>
+    /// True when the picture object is one the document draws on most of its pages (a logo, a banner, a badge in the page header): page furniture, not content.
+    /// Decided from the pages' resource dictionaries alone, so it costs a lookup per page and no interpretation.
+    /// </summary>
+    internal bool IsRepeatedImage(int objectNumber) => objectNumber > 0 && _repeatedImages.Value.Contains(objectNumber);
+
+    private const int MaxImageSamplePages = 400;
+
+    private HashSet<int> FindRepeatedImages()
+    {
+        var result = new HashSet<int>();
+        PdfDocument doc = _context.Document;
+        int pages = Math.Min(doc.Pages.Count, MaxImageSamplePages);
+        if (pages < 3)
+        {
+            return result;
+        }
+
+        var counts = new Dictionary<int, int>();
+        for (int i = 0; i < pages; i++)
+        {
+            PdfDictionary? xo;
+            try
+            {
+                xo = doc.Pages[i].Resources?.GetDictionary("XObject");
+            }
+            catch (PdfException)
+            {
+                continue;
+            }
+
+            if (xo is null)
+            {
+                continue;
+            }
+
+            foreach (string key in xo.Keys)
+            {
+                if (xo.GetRaw(key) is PdfReference r && xo.Get(key) is PdfStream s && s.Dictionary.GetName("Subtype") == "Image")
+                {
+                    counts[r.Number] = counts.GetValueOrDefault(r.Number) + 1;
+                }
+            }
+        }
+
+        int need = Math.Max(3, (int)Math.Ceiling(pages * 0.6));
+        foreach (KeyValuePair<int, int> kv in counts)
+        {
+            if (kv.Value >= need)
+            {
+                result.Add(kv.Key);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>The type facts of the document, from a bounded sample of its pages.</summary>

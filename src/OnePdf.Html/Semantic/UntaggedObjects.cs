@@ -930,6 +930,17 @@ internal sealed partial class UntaggedBuilder
                 continue;
             }
 
+            if (!IsSlidePage() && im.Image.Stream?.Reference is { } rf && c.Document.Facts.IsRepeatedImage(rf.Number))
+            {
+                // The same picture on most pages of a document is its letterhead, banner or badge: shown, but not a figure of the text. (A slide deck repeats the
+                // pictures of its master on every slide; those are left as figures, as the producers of such decks tag them.)
+                var decor = new SNode("div");
+                decor.Set("class", "decoration").Set("aria-hidden", "true");
+                decor.Kids.Add(fig);
+                _flow.Insert(InsertIndex(im.Bounds), new Flow(decor, im.Bounds));
+                continue;
+            }
+
             int at = CaptionAnchor(im.Bounds) is var ca1 and >= 0 ? ca1 : InsertIndex(im.Bounds);
             _flow.Insert(at, new Flow(fig, im.Bounds));
             AttachCaption(at);
