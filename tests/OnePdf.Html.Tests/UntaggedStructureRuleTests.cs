@@ -158,4 +158,25 @@ public class UntaggedStructureRuleTests
         Assert.Matches("<figure>.*<figcaption>Figure 1: Top: Atmospheric concentrations measured at the observatory since 1958\\. Bottom: Atmospheric carbon increases from fossil fuel combustion \\(red\\) are compared to the measured atmospheric carbon buildup \\(blue\\) over the same period\\.</figcaption>", shape);
         Assert.Contains("Over the past forty years, measurements from a global network of stations indicate that only about half of the carbon that has been released into the atmosphere by fossil fuel burning has remained there. The rest has apparently been absorbed by the oceans and by land-based", shape, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void APictureRepeatedOnMostPagesIsADecorationAndOneOnlyOnceIsAFigure()
+    {
+        var pages = new List<StylePage>();
+        for (int p = 0; p < 4; p++)
+        {
+            var images = new List<StyleImage> { new(72, 700, 40, 40) };
+            if (p == 0)
+            {
+                images.Add(new StyleImage(300, 400, 120, 90, Other: true));
+            }
+
+            pages.Add(new StylePage([.. ProseAt(660)], [.. images]));
+        }
+
+        string html = Convert(StylePdf.Build([.. pages]));
+        // Four copies of the letterhead picture are hidden from readers; the picture that appears once stays a figure.
+        Assert.Equal(4, Regex.Count(html, "aria-hidden"));
+        Assert.Equal(5, Regex.Count(html, "<figure")); // the four hidden copies and the picture that stays a figure
+    }
 }
