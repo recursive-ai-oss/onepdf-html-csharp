@@ -236,6 +236,11 @@ internal sealed partial class UntaggedBuilder
             ? _blocks.Select((bl, i) => ((object)bl, _orders![i]))
             : JoinBulletColumns(JoinLabels(JoinCutLines([.. PdfHtmlTables.Flow(_p.Analysis.Text, _p.Analysis.Tables).Select(static x => (x, -1))])));
         items = SplitFurnitureLines(items.ToList(), page, c.Document.Document.Pages[_p.Analysis.PageIndex].Rotate % 180 != 0);
+        if (!_textOnly)
+        {
+            items = SplitSpanningColumns(items.ToList());
+        }
+
         foreach ((object item, int order) in items)
         {
             _currentOrder = order;
@@ -435,13 +440,15 @@ internal sealed partial class UntaggedBuilder
 
     private void AddBlock(PdfHtmlTextBlock block, bool keptFurniture = false)
     {
-        List<PdfHtmlTextLine> lines = JoinRaisedLabels(SplitAtBullets([.. block.Lines.Where(l => l.Words.Count > 0 && !_figureLines.Contains(l))]));
+        List<PdfHtmlTextLine> whole = [.. block.Lines.Where(l => l.Words.Count > 0 && !_figureLines.Contains(l))];
+        List<PdfHtmlTextLine> lines = JoinRaisedLabels(SplitAtBullets(whole));
         if (lines.Count == 0)
         {
             return;
         }
 
-        if (IsFragmentedArc(lines))
+        // The two halves of a line cut at a far-off bullet sit side by side by construction: they are a title and a list, not scraps of one curve.
+        if (IsFragmentedArc(lines) && (ReferenceEquals(lines, whole) || IsFragmentedArc(whole)))
         {
             // Text set along a curve or a slant comes out of the text layer as overlapping scraps of a line. Read in order they are noise, so the scraps are
             // kept as text for find and copy but hidden from assistive technology, and they are not a paragraph.
@@ -927,7 +934,10 @@ internal sealed partial class UntaggedBuilder
         {
             if (w.IsBold)
             {
-                return prefix >= 1 && (prefix >= 2 || line.Words[prefix - 1].Text.EndsWith(':'));
+                // The label's colon may be drawn in the value's font (a fallback font that lacks it): it then stands as the first bold word, glued to or
+                // apart from the label.
+                bool colonFirst = w.Text.Length > 0 && w.Text[0] is ':' or '：';
+                return prefix >= 1 && (prefix >= 2 || colonFirst || line.Words[prefix - 1].Text.EndsWith(':') || line.Words[prefix - 1].Text.EndsWith('：'));
             }
 
             prefix++;
@@ -1773,13 +1783,19 @@ internal sealed partial class UntaggedBuilder
 
     private HashSet<(char Char, int Left)>? _puaMarkers;
 
+    // Arrows that slides and handouts use as list bullets. Unlike the discs they are also ordinary symbols (a maths arrow), so they are bullets only where
+    // the page repeats them at one left edge, as the private-use bullets are.
+    private const string ArrowBullets = "→➔➜➝➡⇒▶▷";
+
+    private static bool IsPageBulletCandidate(char c) => c is >= '' and <= '' || ArrowBullets.Contains(c, StringComparison.Ordinal);
+
     /// <summary>
     /// A lone private-use character that opens at least two lines of the page at one left edge: symbol fonts such as OpenSymbol and Wingdings draw their list
     /// discs there and the text layer has no other name for them. One such character on its own may be a math symbol, so a single line is not enough.
     /// </summary>
     private bool IsPageBullet(char c, double left)
     {
-        if (c is < '' or > '')
+        if (!IsPageBulletCandidate(c))
         {
             return false;
         }
@@ -1791,7 +1807,7 @@ internal sealed partial class UntaggedBuilder
             {
                 foreach (PdfHtmlTextLine l in b.Lines)
                 {
-                    if (!l.IsVertical && l.Words.Count > 1 && l.Words[0].Text is { Length: 1 } t && t[0] is >= '' and <= '')
+                    if (!l.IsVertical && l.Words.Count > 1 && l.Words[0].Text is { Length: 1 } t && IsPageBulletCandidate(t[0]))
                     {
                         var key = (t[0], (int)Math.Round(l.Words[0].Bounds.Left / 3));
                         counts[key] = counts.GetValueOrDefault(key) + 1;
