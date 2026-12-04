@@ -280,3 +280,4 @@ refusals/pleading-caption.pdf,,generated test document (OnePdf.Html.Eval gen --s
 refusals/poem.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,5394f116327ed9d5d441330f86a8c796f8dc992a15712eb6c52a2626e82e5563,"Recursive AI, LLC"
 refusals/rowspan-second-column.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,0d965ef535d4cbdb5321464a5fc61ddb81637553b4329207b6042eb8615f2cfc,"Recursive AI, LLC"
 refusals/wrapped-header-lines.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,b3159be8e45ac52feb7964cb87b45de2e846f8883c6af8032930c96ba3d7c731,"Recursive AI, LLC"
+refusals/sparse-frame.pdf,,generated test document (OnePdf.Html.Eval gen --set refusals),MIT OR Apache-2.0,73f304d7e45e2269ae3a5f9a407fa5917cb2490b32d45a90ed8677720b5e24f5,"Recursive AI, LLC"

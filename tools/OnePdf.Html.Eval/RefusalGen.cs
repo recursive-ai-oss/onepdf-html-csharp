@@ -45,6 +45,7 @@ internal static class RefusalGen
         Save(dir, "outline-ids-control.pdf", [OutlineIdsControl()]);
         Save(dir, "rowspan-second-column.pdf", [RowSpanSecondColumn()]);
         Save(dir, "wrapped-header-lines.pdf", [WrappedHeaderLines()]);
+        Save(dir, "sparse-frame.pdf", [SparseFrame()]);
     }
 
     private static readonly string[] Stops = ["Aldbury", "Bexley", "Carrow", "Dunmore", "Eastwick", "Fenton", "Garsby", "Hollin", "Ingram", "Jesmond", "Kelby", "Lowick"];
@@ -520,6 +521,41 @@ internal static class RefusalGen
         }
 
         sb.Append(T(160, 380, 9, "Filament temperature (C)"));
+        return sb.ToString();
+    }
+
+    // A figure's frame: a wide ruled grid (a plot's coordinate lines) with a few words in it, set among paragraphs of running text. Almost every place is empty and
+    // the words are the pieces of a sentence, so it is not a table.
+    private static string SparseFrame()
+    {
+        var sb = new StringBuilder();
+        sb.Append(T(72, 750, 12, "The search compares each image with the stored ones, as the figure shows."));
+        for (int k = 0; k < 14; k++)
+        {
+            sb.Append(T(72, 730 - (k * 13), 10, "Running text of the paragraph goes on across the page in lines that reach the right margin of the column."));
+        }
+
+        for (int r = 0; r <= 10; r++)
+        {
+            sb.Append(Line(72, 520 - (r * 16), 456, 520 - (r * 16)));
+        }
+
+        for (int c = 0; c <= 12; c++)
+        {
+            sb.Append(Line(72 + (c * 32), 520, 72 + (c * 32), 360));
+        }
+
+        sb.Append(T(76, 504, 7, "similarity"));
+        sb.Append(T(204, 488, 7, "search,"));
+        sb.Append(T(300, 456, 7, "the"));
+        sb.Append(T(108, 440, 7, "task of"));
+        sb.Append(T(332, 408, 7, "finding a"));
+        sb.Append(T(172, 376, 7, "region"));
+        for (int k = 0; k < 10; k++)
+        {
+            sb.Append(T(72, 340 - (k * 13), 10, "More running text follows the figure and fills the lines out to the right margin of the column here."));
+        }
+
         return sb.ToString();
     }
 

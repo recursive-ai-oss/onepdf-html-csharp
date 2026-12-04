@@ -420,6 +420,14 @@ internal sealed partial class TableDetector
                 }
 
                 int labelled = g.Cells.Count(c => c.Col == 0 && c.Words.Count > 0 && texts[c].Trim().Length > 0);
+
+                // Lines drawn over a few words (a figure's frame over the pieces of a sentence): a wide grid that holds a quarter of its places at most and a
+                // fifth of the page's words at most. A table fills most of its places, or carries the page's text.
+                if (g.Rows * g.Cols >= 100 && texted < 0.25 * g.Rows * g.Cols && g.Cells.Sum(static c => c.Words.Count) < 0.2 * _words.Count)
+                {
+                    return false;
+                }
+
                 if (texted < 0.15 * g.Rows * g.Cols || (texted < 0.3 * g.Rows * g.Cols && axis >= 0.6 * texted && labelled < 0.5 * g.Rows))
                 {
                     return false;
