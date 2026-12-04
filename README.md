@@ -104,7 +104,7 @@ The direction follows the input: a PDF becomes HTML; an HTML file, a URL or stan
 | Use it for | Reading, search, accessibility, content extraction, republishing | Looking like the PDF in a browser |
 | Output | `h1`..`h6`, `p`, `ul`/`ol`, `table`, `figure`, `aside`, links; in reading order | One box per page: SVG vector graphics, images, selectable text in positioned, transformed lines |
 | Structure from | The tag tree of a tagged PDF; otherwise inferred (headings from the outline and type sizes, hanging-indent lists, ruled and unruled tables, footnotes, captions) | Not applicable; the text is the extraction's text, so copying a selection gives the page's text |
-| Fonts | The reader's own, or the PDF's glyph shapes as per-page WOFF2 subsets (`Fonts`, default web fonts) | The PDF's glyph shapes as WOFF2 subsets, or CSS families chosen from the font name |
+| Fonts | The reader's own, or the PDF's glyph shapes as WOFF2 subsets built once per document (`Fonts`, default web fonts) | The PDF's glyph shapes as WOFF2 subsets, or CSS families chosen from the font name |
 | What cannot be expressed | Vector figures become pictures cut from the page | Mesh and function shadings, a few pattern forms and some masks come from a page picture, always reported in a diagnostic |
 
 Tagged and untagged pages, partly tagged pages, headers and footers (marked, kept or dropped), page boundaries (markers or sections), form fields (text or controls), annotations and right-to-left text are described in the guide.
@@ -150,25 +150,25 @@ Semantic results on the 54 files of `testdata/eval/semantic.csv` (generated docu
 
 | Kind | Truth items | F1 |
 |---|---:|---:|
-| Heading (with level) | 171 | 74.4 |
-| Paragraph | 836 | 79.8 |
-| List | 72 | 59.3 |
-| List item | 198 | 77.1 |
+| Heading (with level) | 171 | 74.8 |
+| Paragraph | 836 | 80.8 |
+| List | 72 | 66.2 |
+| List item | 198 | 79.9 |
 | Table | 97 | 85.9 |
 | Table cell (position, spans, header) | 5,861 | 77.7 |
-| Figure | 155 | 70.4 |
-| Caption | 6 | 66.7 |
+| Figure | 155 | 72.5 |
+| Caption | 6 | 70.6 |
 | Link | 17 | 97.1 |
 | Note | 2 | 100.0 |
-| All kinds | 7,415 | 77.6 |
+| All kinds | 7,415 | 77.9 |
 
-The generated documents and the ruled, partly ruled, unruled, continued and beside-text table sets score 100.0; the real producers' files carry the loss (slides 67.0, tables 55.5, rotated pages 49.9). Reading order against the truth text (content error / order error, lower is better): 3.3 % / 4.5 % overall, 0.0 / 0.0 on the generated documents. Figure alt text is not recovered from untagged files (0 of 8). One session on the machine of the table above, with other jobs running (load 14 on a 16-core machine), so no time is published for it.
+The generated documents and the ruled, partly ruled, unruled, continued and beside-text table sets score 100.0; the real producers' files carry the loss (slides 69.5, tables 55.5, rotated pages 50.5). Reading order against the truth text (content error / order error, lower is better): 3.2 % / 4.4 % overall, 0.0 / 0.0 on the generated documents. Figure alt text is not recovered from untagged files (0 of 8). One session on the machine of the table above, with other jobs running (load 14 on a 16-core machine), so no time is published for it.
 
 ## Limits of this version
 
 - Text on a PDF page is converted as the PDF's text layer says. Without OCR, a scan stays a picture of text.
-- OCR reads Latin, Greek and Cyrillic script, and Chinese, Japanese, Korean, Arabic, Persian, Urdu, Hebrew and nine Indic languages once the matching `RecursiveAI.OneOcr.Models.*` package is added ([measured](docs/pdf-to-html.md#the-ocr-package) on preview packages: scanned CJK pages 0.3 % text error, Arabic and Hebrew 4.5 %). Other scripts, such as Thai, are left unread.
-- Semantic output writes a web font face per page, not per document, and a figure drawn with paths becomes a picture that includes any text inside its area.
+- OCR reads Latin, Greek and Cyrillic script, and Chinese, Japanese, Korean, Arabic, Persian, Urdu, Hebrew and nine Indic languages once the matching `RecursiveAI.OneOcr.Models.*` package is added ([measured](docs/pdf-to-html.md#the-ocr-package): scanned CJK pages 0.4 % text error, Arabic and Hebrew 2.9 %). Other scripts, such as Thai, are left unread.
+- In semantic output, a figure drawn with paths becomes a picture that includes any text inside its area (kept as hidden text for search and screen readers).
 - Fixed layout does not simulate overprint, does not apply a shading pattern's graphics state, and draws a knockout group that holds transparent content from a page picture. Meshes and function shadings, some patterns and some masks also come from a page picture. Each case is a diagnostic.
 - Table detection in untagged files is heuristic: it refuses charts, prose columns and line-number grids on purpose, and a ruled form can still be taken for a table.
 - HTML to PDF follows what OneRender supports of CSS for print; the document's own `@page` rules apply unless you set the options.
