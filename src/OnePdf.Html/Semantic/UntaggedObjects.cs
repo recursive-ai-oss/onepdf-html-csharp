@@ -257,7 +257,9 @@ internal sealed partial class UntaggedBuilder
             bool tight = !a.Node.Entry && !b.Node.Entry && a.Node.OpenEnd && a.Bounds.Bottom - b.Bounds.Top is var gap && gap > -a.Node.Size * 0.3 && gap < a.Node.Size * 0.5
                 && Math.Abs(a.Node.Left - b.Node.Left) < a.Node.Size * 0.6 && b.Node.Runs is { Count: > 0 } && SameLook(a.Node, b.Node)
                 // The first piece reaches as far as the second: a short line that was ended on purpose (a title's) is not cut text.
-                && a.Node.Right >= b.Node.Right - a.Node.Size * 1.5;
+                && a.Node.Right >= b.Node.Right - a.Node.Size * 1.5
+                // A piece cut from running text reaches most of the width that running text does; a short line (one of a centred list of names) was ended on purpose.
+                && (_p.Stats.BodyMeasure <= 0 || a.Bounds.Right - a.Bounds.Left >= _p.Stats.BodyMeasure * 0.6);
             if (a.Node.Tag == "p" && b.Node.Tag == "p" && (Continues(a.Node, b.Node) && b.Node.LowerStart || tight))
             {
                 RunBuilder.Append(a.Node.Runs!, b.Node.Runs!);

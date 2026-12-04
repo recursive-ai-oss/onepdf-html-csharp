@@ -99,7 +99,7 @@ internal static class StylePdf
         Set(2, $"<< /Type /Pages /Kids [{kids}] /Count {pages.Length} >>");
         for (int i = 0; i < Fonts.Length; i++)
         {
-            Set(3 + i, $"<< /Type /Font /Subtype /Type1 /BaseFont /{Fonts[i]} /Encoding /WinAnsiEncoding >>");
+            Set(3 + i, $"<< /Type /Font /Subtype /Type1 /BaseFont /{Fonts[i]} /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [144 /arrowright] >> >>");
         }
 
         Set(8, "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n\u0000\u0080\u00C0\u00FF\nendstream");
@@ -134,5 +134,5 @@ internal static class StylePdf
 
     private static string N(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static string Escape(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal);
+    private static string Escape(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal).Replace("\u2192", "\\220", StringComparison.Ordinal);
 }

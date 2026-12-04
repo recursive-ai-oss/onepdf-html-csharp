@@ -548,7 +548,14 @@ internal sealed partial class UntaggedBuilder
             double v = Math.Min(a.Top, b.Top) - Math.Max(a.Bottom, b.Bottom);
             double shared = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
             double w = Math.Min(a.Right - a.Left, b.Right - b.Left);
-            if (lines[i].IsVertical || lines[i + 1].IsVertical || h <= 0 || v < h * 0.4 || shared > w * 0.2)
+            // Pieces of a line on a slant overlap a little sideways where a piece ends under the start of the next. They are told from stacked lines by their
+            // order: each piece starts further along the slant, left and lower (or right and higher) than the one before.
+            double cax = (a.Left + a.Right) / 2;
+            double cbx = (b.Left + b.Right) / 2;
+            double cay = (a.Top + a.Bottom) / 2;
+            double cby = (b.Top + b.Bottom) / 2;
+            bool slanted = lines.Count >= 3 && (cax - cbx) * (cay - cby) > 0 && (i == 0 || (cax - ((lines[i - 1].Bounds.Left + lines[i - 1].Bounds.Right) / 2)) * (cbx - cax) > 0);
+            if (lines[i].IsVertical || lines[i + 1].IsVertical || h <= 0 || v < h * 0.4 || shared > w * (slanted ? 0.6 : 0.2))
             {
                 return false;
             }
@@ -1571,7 +1578,10 @@ internal sealed partial class UntaggedBuilder
         // after the indented one is indented as far, where a first-line indent would be followed by a line at the margin.
         bool outdentedFirst = unit.Lines.Count == 1 && Start(p) < Start(c) - size * 0.5
             && (hangingBlock || after is not null && Math.Abs(Start(after) - Start(c)) <= size * 0.5);
-        if (!hanging && !outdentedFirst && indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
+        // A line set in from both sides is centred under the line above it, not indented, when that line breaks off at a comma (the second line of a
+        // centred list of authors); a line that closes a sentence and is followed by a centred one is a title block, each line meant.
+        bool centredUnder = p.Text.TrimEnd() is { Length: > 0 } pe && pe[^1] is ',' or ';' && Math.Abs((Start(p) + End(p)) / 2 - (Start(c) + End(c)) / 2) < size * 0.5 && End(c) < End(p) - size * 1.2;
+        if (!hanging && !outdentedFirst && !centredUnder && indent > size * 0.9 && indent < size * 6 && Math.Abs(Start(p) - Start(c)) > size * 0.5)
         {
             return true;
         }
