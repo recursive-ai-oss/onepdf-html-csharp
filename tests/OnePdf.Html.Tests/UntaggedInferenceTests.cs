@@ -104,6 +104,33 @@ public class UntaggedInferenceTests
     }
 
     [Fact]
+    public void ARunningFootReachedByADrawingIsWrittenOnceAsFurnitureNotAlsoAsTheDrawingsHiddenText()
+    {
+        // Three pages, each with a chart whose box reaches the foot line "Annual report 2014 N" (digits differ, so the line repeats as furniture).
+        var bodies = new List<string> { "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>" };
+        for (int p = 0; p < 3; p++)
+        {
+            var content = new StringBuilder();
+            content.Append("BT /F1 11 Tf 72 700 Td (A paragraph above the chart that says what it shows.) Tj ET\n1 w 0 0 1 RG\n");
+            for (int i = 0; i < 8; i++)
+            {
+                int x = 100 + i * 20;
+                content.Append($"{x} 30 m {x + 18} {60 + (i % 3) * 12} l S\n");
+            }
+
+            content.Append("BT /F1 9 Tf 100 40 Td (Annual report 2014 " + (p + 1) + ") Tj ET\n");
+            bodies.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 800] /Resources << /Font << /F1 9 0 R >> >> /Contents {4 + (p * 2)} 0 R >>");
+            bodies.Add(RawPdf.Stream(string.Empty, content.ToString()));
+        }
+
+        // Objects 3, 5, 7 are the pages and 4, 6, 8 their streams: the list above was built page first, so reorder to that numbering.
+        var ordered = new List<string> { bodies[0], bodies[1], bodies[2], bodies[3], bodies[4], bodies[5], bodies[6], bodies[7], "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" };
+        string html = Convert(RawPdf.Assemble(ordered));
+        Assert.Equal(3, Regex.Count(html, "Annual report 2014"));
+        Assert.DoesNotMatch("<span class=\"figure-text\">[^<]*Annual report", html);
+    }
+
+    [Fact]
     public void ADrawingIsNotACutWhenItsPageIsTextAndRules()
     {
         var content = new StringBuilder("BT /F1 11 Tf 72 700 Td (Some text.) Tj ET\n0.5 w\n");
