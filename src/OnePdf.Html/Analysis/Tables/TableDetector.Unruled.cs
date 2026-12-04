@@ -87,6 +87,57 @@ internal sealed partial class TableDetector
         }
     }
 
+    /// <summary>
+    /// Which of the first rows are upper lines of wrapped header cells: rows before the first full row, one leading apart, each a few cells, and every cell
+    /// of each stands over exactly one cell of the row below (a header that spans several columns stands over several and is a header of its own).
+    /// </summary>
+    private static bool[] WrappedHeaderLines(List<TableRow> rows, List<List<(int Col, int Span, TableSeg Seg)>> placed, int maxCols)
+    {
+        var result = new bool[rows.Count];
+        int full = 0;
+        while (full < rows.Count && placed[full].Count * 2 <= maxCols)
+        {
+            full++;
+        }
+
+        // Nothing above the first full row, or the table starts with a run of sparse rows that are not lines of one cell each (a title, a note).
+        if (full == 0 || full >= rows.Count || full > MaxWrappedLines)
+        {
+            return result;
+        }
+
+        for (int k = 0; k < full; k++)
+        {
+            double step = rows[k].Cy - rows[k + 1].Cy;
+            if (step <= 0 || step > 1.45 * rows[k].Size || step < 0.7 * rows[k].Size)
+            {
+                return new bool[rows.Count];
+            }
+
+            foreach ((int _, int _, TableSeg s) in placed[k])
+            {
+                int over = 0;
+                foreach ((int _, int _, TableSeg c) in placed[k + 1])
+                {
+                    double overlap = Math.Min(s.R, c.R) - Math.Max(s.L, c.L);
+                    if (overlap >= 0.5 * Math.Min(s.R - s.L, c.R - c.L))
+                    {
+                        over++;
+                    }
+                }
+
+                if (over != 1 || s.R - s.L > 4 * (placed[k + 1].Max(static p => p.Seg.R - p.Seg.L)) + 4)
+                {
+                    return new bool[rows.Count];
+                }
+            }
+
+            result[k] = true;
+        }
+
+        return result;
+    }
+
     /// <summary>True when <paramref name="line"/> is one single word right above <paramref name="row"/>, standing over that cell (the two overlap by at least half of the narrower): the first line of a wrapped header cell.</summary>
     private static bool IsWrappedHeaderLine(TableRow line, TableRow row)
     {
@@ -328,6 +379,7 @@ internal sealed partial class TableDetector
 
         double reference = Percentile(gapList, 0.75);
         int maxCols = placed.Max(static p => p.Count);
+        bool[] wrappedAbove = WrappedHeaderLines(runRows, placed, maxCols);
         var groups = new List<List<int>>();
         var groupCols = new List<HashSet<int>>();
         int lead = -2;
@@ -366,6 +418,13 @@ internal sealed partial class TableDetector
 
             // The fuller row just below such a line takes it in.
             if (k > 0 && groups.Count > 0 && lead == k - 1 && placed[k].Count * 2 > maxCols)
+            {
+                join = true;
+            }
+
+            // Header cells that wrap to several lines, set against the bottom of the header row, leave their upper lines on baselines of their own, a few
+            // cells to a baseline: each such line belongs to the row below it.
+            if (k > 0 && groups.Count > 0 && wrappedAbove[k - 1])
             {
                 join = true;
             }
