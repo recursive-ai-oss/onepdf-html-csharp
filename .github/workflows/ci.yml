@@ -54,6 +54,24 @@ jobs:
           dotnet pack src/OnePdf.Html.Tool -c Release -o "$RUNNER_TEMP/tool-packages"
           dotnet pack src/OnePdf.Html.Tool -c Release -r ${{ matrix.rid }} -o "$RUNNER_TEMP/tool-packages"
         shell: bash
+      - name: Check the native tool package holds the executable
+        shell: pwsh
+        run: |
+          # Look inside the package itself, so an empty package fails here and not only when someone installs it.
+          $rid = '${{ matrix.rid }}'
+          $exe = if ($rid -like 'win-*') { 'onepdf-html.exe' } else { 'onepdf-html' }
+          $pkg = Get-ChildItem "$env:RUNNER_TEMP/tool-packages" -Filter "RecursiveAI.OnePdf.Html.Tool.$rid.*.nupkg" | Select-Object -First 1
+          if (-not $pkg) { Write-Error "no native tool package for $rid in $env:RUNNER_TEMP/tool-packages"; exit 1 }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+          try { $entries = @($zip.Entries | ForEach-Object { [pscustomobject]@{ Name = $_.FullName; Size = $_.Length } }) } finally { $zip.Dispose() }
+          $hit = $entries | Where-Object { $_.Name -eq "tools/any/$rid/$exe" -and $_.Size -gt 1MB }
+          if (-not $hit) {
+            $entries | Format-Table -AutoSize | Out-String | Write-Host
+            Write-Error "$($pkg.Name) holds no tools/any/$rid/$exe"
+            exit 1
+          }
+          Write-Host "$($pkg.Name): $($hit.Name) $($hit.Size) bytes"
       - name: Install the tool from the local folder and convert a page
         shell: bash
         run: |
@@ -61,8 +79,19 @@ jobs:
           dotnet tool install RecursiveAI.OnePdf.Html.Tool --version "$version" --tool-path "$RUNNER_TEMP/tool" --add-source "$RUNNER_TEMP/tool-packages"
           # The platform package is a native executable: no managed entry assembly beside it.
           if find "$RUNNER_TEMP/tool/.store" -name onepdf-html.dll | grep -q .; then echo "::error::the installed tool is not native"; exit 1; fi
-          "$RUNNER_TEMP/tool/onepdf-html" testdata/eval/files/chrome-single-column-en.pdf --mode fixed -o "$RUNNER_TEMP/tool-out.html"
+          # The shim in the tool folder starts the executable kept in the store; the store must hold it.
+          exe=$(find "$RUNNER_TEMP/tool/.store" -type f \( -name onepdf-html -o -name onepdf-html.exe \) | head -n 1)
+          if [ -z "$exe" ]; then echo "::error::the installed tool holds no executable"; find "$RUNNER_TEMP/tool" | head -n 50; exit 1; fi
+          "$exe" testdata/eval/files/chrome-single-column-en.pdf --mode fixed -o "$RUNNER_TEMP/tool-out.html"
           test -s "$RUNNER_TEMP/tool-out.html"
+      - name: Run the installed tool through its shim
+        shell: pwsh
+        run: |
+          # On Windows the shim is onepdf-html.cmd, which a bash step does not find without its extension.
+          $shim = if ($IsWindows) { 'onepdf-html.cmd' } else { 'onepdf-html' }
+          & "$env:RUNNER_TEMP/tool/$shim" testdata/eval/files/chrome-single-column-en.pdf --mode fixed -o "$env:RUNNER_TEMP/tool-shim-out.html"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$env:RUNNER_TEMP/tool-shim-out.html") -or (Get-Item "$env:RUNNER_TEMP/tool-shim-out.html").Length -eq 0) { Write-Error 'the shim wrote no output'; exit 1 }
 
   pack:
     # Builds every package in the solution as an artifact only; nothing is pushed anywhere.
