@@ -181,6 +181,51 @@ internal static class HeldOutGen
             docs.Add(Make($"hn-{l.Code}-toc", l, new HeadingBlock(1, l.Title), new TocBlock(toc), new ParagraphBlock([new Run(l.Intro)])));
         }
 
+        // A table that a page break leaves with a single row on the last page, with and without the header repeated above it.
+        (string Code, TableLook Look, bool Repeat)[] lone = [("en", TableLook.None, false), ("en", TableLook.Full, false), ("de", TableLook.HeaderRule, false), ("ru", TableLook.Zebra, false), ("en", TableLook.RowRules, true)];
+        foreach ((string code, TableLook look, bool repeat) in lone)
+        {
+            seed++;
+            Lang l = Languages.First(x => x.Code == code);
+            docs.Add(LoneRowDocument($"h-cont-{l.Code}-{look.ToString().ToLowerInvariant()}-lonerow{(repeat ? "-head" : string.Empty)}", l, look, repeat, seed));
+        }
+
         return docs;
+    }
+
+    /// <summary>
+    /// A table of the given look with as many rows as leave exactly one body row on the last page: found by laying the table out with 20, 21, ... rows and
+    /// counting the baselines the last page carries (the one row, and the header when it repeats).
+    /// </summary>
+    private static GenDoc LoneRowDocument(string name, Lang l, TableLook look, bool repeat, ulong seed)
+    {
+        string probe = Path.Combine(Path.GetTempPath(), "onepdf-lonerow-" + Guid.NewGuid().ToString("N") + ".pdf");
+        try
+        {
+            for (int rows = 20; rows <= 200; rows++)
+            {
+                var r = new Rng(seed);
+                var d = new GenDoc(name, l.Title, [new HeadingBlock(1, l.Title), MakeTable(r, l, look, rows, 4, false, repeat, true)], A4: true, Lang: l.Code, Rtl: l.Rtl, Family: l.Family,
+                    FontFiles: l.Fonts.Length == 0 ? null : l.Fonts, TagCheck: false);
+                SemanticGen.WritePdf(d, probe);
+                using PdfDocument doc = PdfDocument.Open(probe);
+                if (doc.Pages.Count < 2)
+                {
+                    continue;
+                }
+
+                int lines = doc.Pages[doc.Pages.Count - 1].ExtractText().Words.Select(static w => (int)Math.Round(w.Bounds.Bottom)).Distinct().Count();
+                if (lines == (repeat ? 2 : 1))
+                {
+                    return d;
+                }
+            }
+
+            throw new InvalidOperationException("no row count leaves a single row on the last page for " + name);
+        }
+        finally
+        {
+            File.Delete(probe);
+        }
     }
 }

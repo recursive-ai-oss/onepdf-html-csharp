@@ -431,11 +431,13 @@ internal sealed partial class UntaggedBuilder
         int copied = 0;
         while (i < items.Count)
         {
-            if (!TryRows(items, i, MinRows, out int end, out double gutter, out List<List<PdfHtmlTextWord>> left, out List<List<PdfHtmlTextWord>> right, out PdfHtmlTextBlock first))
+            if (!TryRows(items, i, MinRows, out int end, out double gutter, out List<List<PdfHtmlTextWord>> left, out List<List<PdfHtmlTextWord>> right))
             {
                 i++;
                 continue;
             }
+
+            var first = (PdfHtmlTextBlock)items[i].Item;
 
             result ??= new List<(object, int)>(items.Count + 2);
             for (; copied < i; copied++)
@@ -485,13 +487,12 @@ internal sealed partial class UntaggedBuilder
         return new PdfHtmlTextBlock(lines, Bounds(lines.Select(static l => l.Bounds)), like.Role, false) { Kind = like.Kind };
     }
 
-    private static bool TryRows(List<(object Item, int Order)> items, int start, int minRows, out int end, out double gutter, out List<List<PdfHtmlTextWord>> left, out List<List<PdfHtmlTextWord>> right, out PdfHtmlTextBlock first)
+    private static bool TryRows(List<(object Item, int Order)> items, int start, int minRows, out int end, out double gutter, out List<List<PdfHtmlTextWord>> left, out List<List<PdfHtmlTextWord>> right)
     {
         end = start;
         gutter = 0;
         left = [];
         right = [];
-        first = null!;
         var rows = new List<List<List<PdfHtmlTextWord>>>();
         PdfHtmlTextLine? prev = null;
         int k = start;
@@ -548,13 +549,11 @@ internal sealed partial class UntaggedBuilder
         int openLeft = 0;
         int openRight = 0;
         double leftEdge = double.MinValue;
-        double rightStart = double.MaxValue;
         foreach (List<List<PdfHtmlTextWord>> row in rows)
         {
             openLeft += EndsTerminal(row[0][^1].Text) ? 0 : 1;
             openRight += EndsTerminal(row[1][^1].Text) ? 0 : 1;
             leftEdge = Math.Max(leftEdge, row[0].Max(static w => w.Bounds.Right));
-            rightStart = Math.Min(rightStart, row[1].Min(static w => w.Bounds.Left));
         }
 
         if (openLeft * 5 < rows.Count || openRight * 5 < rows.Count || rows.Any(static r => r[0].Count + r[1].Count < 5) || HasNumberColumn(rows, 0, rows.Count, 2))
@@ -564,14 +563,12 @@ internal sealed partial class UntaggedBuilder
 
         end = k;
         gutter = leftEdge;
-        first = (PdfHtmlTextBlock)items[start].Item;
         foreach (List<List<PdfHtmlTextWord>> row in rows)
         {
             left.Add(row[0]);
             right.Add(row[1]);
         }
 
-        _ = rightStart;
         return true;
     }
 

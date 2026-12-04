@@ -245,6 +245,13 @@ internal static class PageJoiner
         // second page opens with to say the table continues are not part of the text: it continues past them. The footnotes and captions keep their page.
         List<SNode> tail = PeelTail(a.Blocks);
         List<SNode> marks = DropContinuedMarks(b.Blocks);
+        SNode? row = ReadLoneRow(a, b);
+        SNode? paragraph = row is null ? null : b.Blocks[0];
+        if (row is not null)
+        {
+            b.Blocks[0] = row;
+        }
+
         SNode? first = b.Blocks.Count > 0 ? b.Blocks[0] : null;
         try
         {
@@ -252,6 +259,13 @@ internal static class PageJoiner
         }
         finally
         {
+            if (row is not null && paragraph is not null && b.Blocks.Count > 0 && ReferenceEquals(b.Blocks[0], row))
+            {
+                // The row did not join the table after all: the line stays the paragraph it was.
+                b.Blocks[0] = paragraph;
+                first = paragraph;
+            }
+
             a.Blocks.AddRange(tail);
             if (marks.Count > 0 && first is not null && b.Blocks.Count > 0 && ReferenceEquals(b.Blocks[0], first))
             {
@@ -259,6 +273,26 @@ internal static class PageJoiner
                 b.Blocks.InsertRange(0, marks);
             }
         }
+    }
+
+    /// <summary>
+    /// The table the first page ends with may go on in one row at the top of the second page. That row has no table of its own on its page and is a
+    /// paragraph there; when its words stand under the columns of the table above, it is written as a row, and the table join takes it from there.
+    /// </summary>
+    private static SNode? ReadLoneRow(SPage a, SPage b)
+    {
+        if (b.TopLine is not { } top || a.Blocks.Count == 0 || b.Blocks.Count == 0 || !ReferenceEquals(b.Blocks[0], top.Node) || a.Blocks[^1].Table is not { } previous)
+        {
+            return null;
+        }
+
+        // The paragraph is exactly the line: nothing was joined to it (a wrapped end, a note) that the row would lose.
+        if (top.Node.Kids.Count > 0 || top.Node.Runs is not { Count: > 0 } runs || Squash(RunBuilder.PlainText(runs)) != Squash(string.Concat(top.Words.Select(static w => w.Text))))
+        {
+            return null;
+        }
+
+        return PdfHtmlTables.LoneRow(previous, top.Words, top.Alone) is { } table ? top.Build(table) : null;
     }
 
     private static List<SNode> PeelTail(List<SNode> blocks)
