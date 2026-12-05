@@ -5,7 +5,7 @@ name: release
 # a short-lived API key, so no key is stored in the repository or its secrets.
 #
 # Four jobs, each with only the permissions it needs:
-#   verify   the tag is well formed, on main, CI passed on that commit, the changelog has the version
+#   verify   the tag is well formed, on main, the tests passed on that commit, the changelog has the version
 #   native   pack the command-line tool's native package on a runner of each operating system
 #   publish  build, test, pack, attest, push to nuget.org (the tool's top-level package last)
 #   release  create the GitHub release with the changelog section as notes and the packages attached
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
+      statuses: read
     steps:
       # Actions are pinned by commit because the publish job can obtain a publishing key.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,14 +46,15 @@ jobs:
           # Only commits that are already on main are published.
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::the tagged commit is not on main"; exit 1; }
-      - name: CI passed on the tagged commit
+      - name: Tests passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
-          if [ "$passed" -lt 1 ]; then
-            echo "::error::no successful ci run for $GITHUB_SHA; wait for CI on this commit and push the tag again"
+          # The tests run on self-hosted test machines, which post the commit status `matrix` (success only when every job passed).
+          state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status?per_page=100" \
+            --jq '[.statuses[] | select(.context == "matrix") | .state][0] // "missing"')
+          if [ "$state" != success ]; then
+            echo "::error::the matrix status for $GITHUB_SHA is $state; wait for the tests on this commit and push the tag again"
             exit 1
           fi
       - name: Changelog has a section for the version
