@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- OCR uses OneOcr 1.2.2. On the scanned test pages the text is the same as with 1.2.0 except one mixed Chinese and English page (content error 0.3 % to 0.4 %, order error 0.8 % to 0.6 %).
+
 ## [1.0.0] - 2026-12-04
 
 First release of OnePdf.Html: PDF to HTML (semantic and fixed-layout output, with OCR for scanned pages) and HTML to PDF, as a library and the `onepdf-html` tool.
