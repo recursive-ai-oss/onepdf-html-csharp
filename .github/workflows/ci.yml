@@ -3,10 +3,11 @@ name: ci
 # One Linux job for pull requests and the public badge. The full tests (Windows, macOS and the native tool packages, the AOT smoke apps)
 # run on our own test machines and post their results to each commit as `matrix/*` statuses; release.yml reads the `matrix` status.
 # There is no linux-arm64 job: there is no ARM test machine yet.
+# Runs on pushes to main and on pull requests; release candidates and other branches are tested on the self-hosted test machines.
 on:
   pull_request:
   push:
-    branches: [main, 'ci-check/**']
+    branches: [main]
 
 permissions:
   contents: read
