@@ -4,7 +4,7 @@
     <AssemblyName>$(LibName)</AssemblyName>
     <RootNamespace>$(LibName)</RootNamespace>
     <PackageId>$(PackagePrefix)$(LibName)</PackageId>
-    <Description>Converts PDF files to HTML in .NET: reflowing semantic HTML or fixed-layout HTML that matches the page, with selectable text, links, images and metadata. Built on RecursiveAI.OnePdf, OneImage and OneHtml.</Description>
+    <Description>Converts PDF to HTML in .NET, as reflowing semantic HTML or page-exact fixed-layout HTML with selectable text, in pure managed code with no native dependencies.</Description>
     <PackageTags>pdf;html;pdf-to-html;converter;nativeaot;trimmable</PackageTags>
   </PropertyGroup>
 

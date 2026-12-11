@@ -23,6 +23,16 @@
 
 Both modes read the same page analysis, so page ranges, passwords, limits, OCR, links, diagnostics and output sinks work alike.
 
+| | Semantic (default) | Fixed layout |
+|---|---|---|
+| Use it for | Reading, search, accessibility, content extraction, republishing | Looking like the PDF in a browser |
+| Output | `h1`..`h6`, `p`, `ul`/`ol`, `table`, `figure`, `aside`, links; in reading order | One box per page: SVG vector graphics, images, selectable text in positioned, transformed lines |
+| Structure from | The tag tree of a tagged PDF; otherwise inferred (headings from the outline and type sizes, hanging-indent lists, ruled and unruled tables, footnotes, captions) | Not applicable; the text is the extraction's text, so copying a selection gives the page's text |
+| Fonts | The reader's own, or the PDF's glyph shapes as WOFF2 subsets built once per document (`Fonts`, default web fonts) | The PDF's glyph shapes as WOFF2 subsets, or CSS families chosen from the font name |
+| What cannot be expressed | Vector figures become pictures cut from the page | Mesh and function shadings, a few pattern forms and some masks come from a page picture, always reported in a diagnostic |
+
+Tagged and untagged pages, partly tagged pages, headers and footers (marked, kept or dropped), page boundaries (markers or sections), form fields (text or controls), annotations and right-to-left text are described in the guide.
+
 ## The happy path: `PdfHtml`
 
 ```csharp
@@ -324,6 +334,21 @@ Console.WriteLine($"{document.Length} {converter.Options.Mode} {converter.Docume
 - A page that cannot be read, or whose output passes a limit, comes back empty with an error diagnostic (`page-failed`); the other pages are not affected. Cancelling raises `OperationCanceledException`.
 - `ConvertTo(sink, cancellationToken)` converts every selected page, a window at a time in parallel, and hands them to the sink in order.
 - `Diagnostics` lists what OnePDF recorded about the file (document diagnostics first, ordered by object number and offset), then the converter's, ordered by page; at most 10,000 are kept.
+
+A converter can also write a whole file through any sink, and report what it repaired or dropped:
+
+```csharp
+using OnePdf.Html;
+
+using PdfHtmlConverter converter = PdfHtmlConverter.Open("report.pdf", new PdfHtmlOptions { Password = "secret" });
+PdfHtmlPage page = converter.ConvertPage(0);                  // one page: HTML fragment, assets, diagnostics
+using var sink = new PdfHtmlFileSink("whole.html");
+converter.ConvertTo(sink);                                    // any IPdfHtmlSink; pages arrive in order
+foreach (PdfHtmlDiagnostic d in converter.Diagnostics)
+{
+    Console.WriteLine(d);                                     // repairs and dropped content
+}
+```
 
 ### Reading what the converter found
 
