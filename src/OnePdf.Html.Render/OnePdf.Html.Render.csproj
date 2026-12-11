@@ -4,7 +4,7 @@
     <AssemblyName>$(LibName).Render</AssemblyName>
     <RootNamespace>$(LibName).Render</RootNamespace>
     <PackageId>$(PackagePrefix)$(LibName).Render</PackageId>
-    <Description>Converts HTML to PDF in .NET: a string, file, stream or URL in, a tagged PDF out, with page size, margins, headers and footers, links, an outline, metadata, PDF/A and PDF/UA. Built on RecursiveAI.OneRender; runs no script and fetches nothing unless told to.</Description>
+    <Description>Converts HTML to tagged PDF in .NET from a string, file, stream or URL, with page setup, headers and footers, an outline, PDF/UA-1 and PDF/A-2a, running no script and fetching nothing unless told to.</Description>
     <PackageTags>html;pdf;html-to-pdf;converter;pdfa;pdfua;nativeaot;trimmable</PackageTags>
   </PropertyGroup>
 

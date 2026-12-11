@@ -15,7 +15,7 @@
     <ToolPackageRuntimeIdentifiers>linux-x64;linux-arm64;osx-arm64;win-x64;any</ToolPackageRuntimeIdentifiers>
     <!-- The top-level package holds no binaries, so it has no symbols; asking for a symbol package of it fails the pack. -->
     <IncludeSymbols Condition="'$(RuntimeIdentifier)' == '' and '$(PackageRid)' == ''">false</IncludeSymbols>
-    <Description>Command-line converter between PDF and HTML: onepdf-html in.pdf -o out.html (reflowing or fixed-layout) and onepdf-html in.html -o out.pdf.</Description>
+    <Description>The onepdf-html command-line tool: converts PDF to HTML (reflowing or fixed-layout) and HTML to PDF, in pure managed code.</Description>
     <PackageTags>pdf;html;pdf-to-html;html-to-pdf;converter;cli;dotnet-tool</PackageTags>
     <!-- A command-line run has the machine to itself and its pictures and buffers die young, so it collects eagerly and its peak memory follows
          the live data (measured: 1.1 GB down to 0.5 GB on one file). -->
