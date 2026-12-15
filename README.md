@@ -1,5 +1,7 @@
 # OnePdf.Html
 
+[Website](https://recursiveai.org/onepdf-html/) · [Docs](https://recursiveai.org/onepdf-html/docs/) · [Cookbook](https://recursiveai.org/onepdf-html/cookbook/)
+
 **Turn a PDF into clean, reflowing HTML or an HTML page that looks exactly like it, and turn HTML back into an accessible PDF, from .NET code or the command line.** It is pure managed code: one `dotnet add package`, nothing native to install or ship, and it runs wherever .NET runs, NativeAOT included. Optional OCR reads scans.
 
 [![NuGet](https://img.shields.io/nuget/v/RecursiveAI.OnePdf.Html)](https://www.nuget.org/packages/RecursiveAI.OnePdf.Html)
