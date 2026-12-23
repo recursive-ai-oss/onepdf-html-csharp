@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      statuses: read
+      actions: read
     steps:
       # Actions are pinned by commit because the publish job can obtain a publishing key.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,13 +50,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The tests run on self-hosted test machines, which post the commit status `matrix` (success only when every job passed).
-          state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status?per_page=100" \
-            --jq '[.statuses[] | select(.context == "matrix") | .state][0] // "missing"')
-          if [ "$state" != success ]; then
-            echo "::error::the matrix status for $GITHUB_SHA is $state; wait for the tests on this commit and push the tag again"
+          # A finished, successful ci run on exactly this commit, with the Linux, Windows and macOS test jobs successful in it.
+          # (A run counts as successful when jobs were skipped, so the jobs are checked one by one.)
+          passed=
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" --jq '.workflow_runs[].id'); do
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name')
+            if grep -qxF 'test (linux-x64)' <<<"$jobs" && grep -qxF 'test (win-x64)' <<<"$jobs" && grep -qxF 'test (osx-arm64)' <<<"$jobs"; then
+              passed=$run
+              break
+            fi
+          done
+          if [ -z "$passed" ]; then
+            echo "::error::no successful ci run with the Linux, Windows and macOS tests for $GITHUB_SHA; wait for CI on this commit and push the tag again"
             exit 1
           fi
+          echo "ci run $passed passed on $GITHUB_SHA"
       - name: Changelog has a section for the version
         env:
           TAG: ${{ github.ref_name }}
