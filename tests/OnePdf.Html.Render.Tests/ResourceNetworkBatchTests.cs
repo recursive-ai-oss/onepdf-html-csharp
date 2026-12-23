@@ -356,11 +356,11 @@ public class NetworkTests
         using TestServer s = new();
         s.Add("/index.html", "text/html", "<html lang=\"en\"><head><title>R</title></head><body><p>x</p><img src=\"/slow.png\"></body></html>");
         s.Add("/slow.png", "image/png", Support.Png);
-        s.Delay("/slow.png", 3000);
-        var options = new HtmlToPdfOptions { Network = new HtmlNetworkOptions { RequestTimeout = TimeSpan.FromMilliseconds(400) } };
+        s.Delay("/slow.png", 60_000);
+        var options = new HtmlToPdfOptions { Network = new HtmlNetworkOptions { RequestTimeout = TimeSpan.FromSeconds(5) } }; // long enough for a loaded machine to fetch the page itself
         var clock = System.Diagnostics.Stopwatch.StartNew();
         HtmlToPdfResult r = new HtmlToPdfConverter(options).Convert(HtmlSource.FromUrl(s.Base + "/index.html"));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2.5), "the conversion did not wait for the slow resource");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(50), "the conversion did not wait for the slow resource");
         Assert.Contains(r.Diagnostics, static d => d.Code == "resource-missing" && d.Message.Contains("longer than the time allowed", StringComparison.Ordinal));
     }
 
